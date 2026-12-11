@@ -77,9 +77,13 @@ void CVolumeCtrl::SetPosInternal(int pos)
 {
 	m_bRedraw = true;
 
-	SetPos(pos);
-
-	GetParent()->PostMessageW(WM_HSCROLL, MAKEWPARAM((short)pos, SB_THUMBPOSITION), (LPARAM)m_hWnd);
+	int lo, hi;
+	GetRange(lo, hi);
+	SetPos(std::clamp(pos, lo, hi));
+	const int actual = GetPos();
+	AfxGetAppSettings().nVolume = actual;
+	Invalidate(FALSE);
+	GetParent()->PostMessageW(WM_HSCROLL, MAKEWPARAM((short)actual, SB_THUMBPOSITION), (LPARAM)m_hWnd);
 }
 
 void CVolumeCtrl::IncreaseVolume()
@@ -447,6 +451,12 @@ void CVolumeCtrl::SetPosInternal(const CPoint& point, const bool bUpdateToolTip/
 			const int x = std::clamp(static_cast<int>(point.x) - left, 0, width);
 			SetPosInternal(start + ((stop - start) * x + width / 2) / width);
 		}
+		if (bUpdateToolTip && m_toolTipHandle) {
+			POINT tip = {std::clamp(static_cast<int>(point.x), left, left + std::max(0, width)), r.top};
+			ClientToScreen(&tip);
+			::SendMessageW(m_toolTipHandle, TTM_TRACKPOSITION, 0, MAKELPARAM(tip.x, tip.y - 22));
+			::SendMessageW(m_toolTipHandle, TTM_UPDATE, 0, 0);
+		}
 		return;
 	}
 
@@ -470,7 +480,7 @@ void CVolumeCtrl::SetPosInternal(const CPoint& point, const bool bUpdateToolTip/
 
 void CVolumeCtrl::OnLButtonDown(UINT nFlags, CPoint point)
 {
-	SetPosInternal(point);
+	SetPosInternal(point, true);
 
 	if (AfxGetAppSettings().bUseDarkTheme) {
 		m_bDrag = true;
