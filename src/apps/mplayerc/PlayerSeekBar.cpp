@@ -313,13 +313,7 @@ void CPlayerSeekBar::OnPaint()
 
 		GRADIENT_RECT gr = {0, 1};
 
-		if (m_pMainFrame->m_BackGroundGradient.Size()) {
-			m_pMainFrame->m_BackGroundGradient.Paint(&memdc, r, 0, s.nThemeBrightness, m_crBackground.R, m_crBackground.G, m_crBackground.B);
-		} else {
-			tvBackground[0].x = r.left; tvBackground[0].y = r.top;
-			tvBackground[1].x = r.right; tvBackground[1].y = r.bottom;
-			memdc.GradientFill(tvBackground, 2, &gr, 1, GRADIENT_FILL_RECT_V);
-		}
+		memdc.FillSolidRect(r, RGB(32, 32, 32));
 
 		memdc.SetBkMode(TRANSPARENT);
 
@@ -350,29 +344,13 @@ void CPlayerSeekBar::OnPaint()
 		}
 
 		if (bEnabled) {
-			if (m_pMainFrame->m_BackGroundGradient.Size()) {
-				rc.right = nposx;
-				rc.left = rc.left + 1;
-				rc.top = rc.top + 1;
-				rc.bottom = rc.bottom - 2;
-
-				m_pMainFrame->m_BackGroundGradient.Paint(&memdc, r, 0, s.nThemeBrightness, m_crBackground.R, m_crBackground.G, m_crBackground.B);
-
-				rc = channelRect;
-			} else {
-				tvBackgroundEnabledLeft[0].x = rc.left; tvBackgroundEnabledLeft[0].y = rc.top;
-				tvBackgroundEnabledLeft[1].x = nposx; tvBackgroundEnabledLeft[1].y = rc.bottom - 3;
-				memdc.GradientFill(tvBackgroundEnabledLeft, 2, &gr, 1, GRADIENT_FILL_RECT_V);
-
-				CRect rc2;
-				rc2.left = nposx - 5;
-				rc2.right = nposx;
-				rc2.top = rc.top;
-				rc2.bottom = rc.bottom;
-
-				tvBackgroundEnabledRight[0].x = rc2.left; tvBackgroundEnabledRight[0].y = rc2.top;
-				tvBackgroundEnabledRight[1].x = rc2.right; tvBackgroundEnabledRight[1].y = rc.bottom - 3;
-				memdc.GradientFill(tvBackgroundEnabledRight, 2, &gr, 1, GRADIENT_FILL_RECT_V);
+			// Flat purple progress track. Keep native seek coordinates and chapter markers.
+			CRect track(rc);
+			track.DeflateRect(0, 2, 0, 3);
+			if (track.Height() > 0 && track.Width() > 0) {
+				memdc.FillSolidRect(track, RGB(68, 68, 68));
+				track.right = std::clamp(static_cast<LONG>(nposx), track.left, track.right);
+				if (track.Width() > 0) memdc.FillSolidRect(track, RGB(148, 97, 217));
 			}
 
 			memdc.SelectObject(&m_penPlayed2);
