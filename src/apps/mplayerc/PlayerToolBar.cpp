@@ -416,7 +416,7 @@ BOOL CPlayerToolBar::Create(CWnd* pParentWnd)
 		   WS_CHILD | WS_VISIBLE | CBRS_ALIGN_BOTTOM | CBRS_TOOLTIPS));
 
 	m_volctrl.Create(this);
-	m_volctrl.SetRange(0, 200);
+	m_volctrl.SetRange(0, AfxGetAppSettings().CompactVolumeLimit());
 
 	m_nUseDarkTheme = 2; // needed for the first call SwitchTheme()
 	m_bMute = false;
