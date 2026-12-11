@@ -45,7 +45,6 @@
 #include "ShaderCombineDlg.h"
 #include "FullscreenWnd.h"
 #include "TunerScanDlg.h"
-#include "UpdateChecker.h"
 
 #include <ExtLib/BaseClasses/mtype.h>
 #include <Mpconfig.h>
@@ -10706,8 +10705,7 @@ void CMainFrame::OnHelpHomepage()
 
 void CMainFrame::OnHelpCheckForUpdate()
 {
-	UpdateChecker updatechecker;
-	updatechecker.CheckForUpdate();
+	// Updates are installed manually; no network request is permitted here.
 }
 
 /*
