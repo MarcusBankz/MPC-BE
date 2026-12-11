@@ -40,7 +40,7 @@ static CRect CompactControlRect(const CRect& area, int index)
 static CRect CompactTimelineRect(const CRect& area)
 {
 	const int unit = std::max(22, static_cast<int>(area.Height()));
-	return CRect(area.left + 6 * unit + 66, area.top, area.right - 130, area.bottom);
+	return CRect(area.left + 6 * unit + 66, area.top, area.right - 144, area.bottom);
 }
 
 static CString CompactTime(REFERENCE_TIME rt)
@@ -416,7 +416,7 @@ BOOL CPlayerToolBar::Create(CWnd* pParentWnd)
 		   WS_CHILD | WS_VISIBLE | CBRS_ALIGN_BOTTOM | CBRS_TOOLTIPS));
 
 	m_volctrl.Create(this);
-	m_volctrl.SetRange(0, 100);
+	m_volctrl.SetRange(0, 200);
 
 	m_nUseDarkTheme = 2; // needed for the first call SwitchTheme()
 	m_bMute = false;
@@ -689,7 +689,25 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 			GetItemRect(11, &area);
 			const COLORREF normal = RGB(210, 210, 210);
 			const COLORREF active = RGB(170, 131, 230);
-			const COLORREF inactive = RGB(105, 105, 105);
+			const COLORREF inactive = normal;
+			// Replace the stock boxed play/pause bitmap with a clean monochrome glyph.
+			CRect play;
+			GetItemRect(0, &play);
+			dc.FillSolidRect(play, RGB(32, 32, 32));
+			const int px = play.CenterPoint().x, py = play.CenterPoint().y;
+			if (m_pMainFrame->GetMediaState() == State_Running) {
+				dc.FillSolidRect(px - 5, py - 6, 3, 12, normal);
+				dc.FillSolidRect(px + 2, py - 6, 3, 12, normal);
+			} else {
+				POINT triangle[] = {{px - 5, py - 7}, {px - 5, py + 7}, {px + 6, py}};
+				CBrush brush(normal);
+				CBrush* oldBrush = dc.SelectObject(&brush);
+				CPen pen(PS_SOLID, 1, normal);
+				CPen* oldPen = dc.SelectObject(&pen);
+				dc.Polygon(triangle, 3);
+				dc.SelectObject(oldPen);
+				dc.SelectObject(oldBrush);
+			}
 			REFERENCE_TIME aPos = 0, bPos = 0;
 			bool a = false, b = false;
 			m_pMainFrame->CheckABRepeat(aPos, bPos, a, b);
@@ -702,7 +720,7 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 				const COLORREF color = index == 0 ? (s.bShufflePlaylistItems ? active : inactive) :
 					index == 1 ? (repeat ? active : inactive) :
 					index == 2 ? (a ? active : normal) : index == 3 ? (b ? active : normal) : normal;
-				CPen pen(PS_SOLID, 1, color);
+				CPen pen(PS_SOLID, 2, color);
 				CPen* old = dc.SelectObject(&pen);
 				auto line = [&](int x1, int y1, int x2, int y2) {
 					dc.MoveTo(x1, y1); dc.LineTo(x2, y2);
@@ -737,13 +755,15 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 				const REFERENCE_TIME position = std::clamp<REFERENCE_TIME>(m_pMainFrame->GetPos(), 0, std::max<REFERENCE_TIME>(0, duration));
 				CRect elapsed(timeline.left - 64, area.top, timeline.left - 4, area.bottom);
 				CRect remaining(timeline.right + 4, area.top, timeline.right + 66, area.bottom);
-				CRect total(timeline.right + 68, area.top, area.right, area.bottom);
+				CRect slash(timeline.right + 66, area.top, timeline.right + 78, area.bottom);
+				CRect total(timeline.right + 80, area.top, area.right, area.bottom);
 				dc.SetBkMode(TRANSPARENT);
 				dc.SetTextColor(normal);
 				dc.DrawTextW(CompactTime(position), &elapsed, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 				CString remainingText = L"-";
 				remainingText += CompactTime(duration - position);
 				dc.DrawTextW(remainingText, &remaining, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+				dc.DrawTextW(L"/", &slash, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 				dc.DrawTextW(CompactTime(duration), &total, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 				CRect track(timeline.left, timeline.CenterPoint().y - 3, timeline.right, timeline.CenterPoint().y + 3);
 				dc.FillSolidRect(track, RGB(68, 68, 68));
@@ -826,7 +846,7 @@ void CPlayerToolBar::OnInitialUpdate()
 			offset = (150 + offset_right) * r.Height() / 30 - offset_right;
 			m_nWidthIncrease = offset - 150;
 		}
-		vr2.SetRect(r.right + br.right - offset, r.top, r.right + br.right + offset_right, r.bottom);
+		vr2.SetRect(r.right - offset - 4, r.top, r.right - 4, r.bottom);
 	} else {
 		vr2.SetRect(r.right + br.right - offset, r.bottom - 25, r.right + br.right + offset_right, r.bottom);
 	}
