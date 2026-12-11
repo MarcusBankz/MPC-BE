@@ -27,6 +27,15 @@
 #include "PlayerToolBar.h"
 
 constexpr auto ID_GPU = 99999999;
+int CompactRepeatMode();
+
+// Compact controls occupy the flexible separator, leaving the native play and mute buttons intact.
+static CRect CompactControlRect(const CRect& area, int index)
+{
+	const int unit = std::max(22, static_cast<int>(area.Height()));
+	const int left = area.left + index * unit;
+	return CRect(left, area.top, left + (index == 4 ? unit * 2 : unit), area.bottom);
+}
 
 // CPlayerToolBar
 
@@ -638,7 +647,7 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 				dc.FillSolidRect(r, RGB(32, 32, 32));
 			}
 
-			if (bGPUIconShow) {
+			if (bGPUIconShow && !s.bUseDarkTheme) {
 				CRect rSub;
 				GetItemRect(10, &rSub);
 
@@ -659,6 +668,53 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 				}
 			}
 
+			// Paint custom controls after the native item/separator background.
+			CRect area;
+			GetItemRect(11, &area);
+			const COLORREF normal = RGB(210, 210, 210);
+			const COLORREF active = RGB(170, 131, 230);
+			const COLORREF inactive = RGB(105, 105, 105);
+			REFERENCE_TIME aPos = 0, bPos = 0;
+			bool a = false, b = false;
+			m_pMainFrame->CheckABRepeat(aPos, bPos, a, b);
+			const int repeat = CompactRepeatMode();
+			for (int index = 0; index < 5; ++index) {
+				CRect cell = CompactControlRect(area, index);
+				if (cell.right > area.right) break;
+				const int x = cell.CenterPoint().x, y = cell.CenterPoint().y;
+				const int h = std::max(4, std::min(8, static_cast<int>(cell.Height() / 3)));
+				const COLORREF color = index == 0 ? (s.bShufflePlaylistItems ? active : inactive) :
+					index == 1 ? (repeat ? active : inactive) :
+					index == 2 ? (a ? active : normal) : index == 3 ? (b ? active : normal) : normal;
+				CPen pen(PS_SOLID, 1, color);
+				CPen* old = dc.SelectObject(&pen);
+				auto line = [&](int x1, int y1, int x2, int y2) {
+					dc.MoveTo(x1, y1); dc.LineTo(x2, y2);
+				};
+				if (index == 0) {
+					line(x-h,y-h,x-h/2,y-h); line(x-h/2,y-h,x+h/2,y+h);
+					line(x+h/2,y+h,x+h,y+h); line(x+h-3,y+h-3,x+h,y+h); line(x+h-3,y+h+3,x+h,y+h);
+					line(x-h,y+h,x-h/2,y+h); line(x-h/2,y+h,x+h/2,y-h);
+					line(x+h/2,y-h,x+h,y-h); line(x+h-3,y-h-3,x+h,y-h); line(x+h-3,y-h+3,x+h,y-h);
+				} else if (index == 1) {
+					line(x-h,y,x-h,y-h); line(x-h,y-h,x+h,y-h); line(x+h,y-h,x+h,y-1);
+					line(x+h-3,y-4,x+h,y-1); line(x+h+3,y-4,x+h,y-1);
+					line(x+h,y,x+h,y+h); line(x+h,y+h,x-h,y+h); line(x-h,y+h,x-h,y+1);
+					line(x-h-3,y+4,x-h,y+1); line(x-h+3,y+4,x-h,y+1);
+					if (repeat == 2) {
+						dc.SetBkMode(TRANSPARENT); dc.SetTextColor(color);
+						dc.DrawTextW(L"1", &cell, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+					}
+				} else {
+					CString label;
+					if (index == 2) label = L"A";
+					else if (index == 3) label = L"B";
+					else label.Format(L"%.2fx", m_pMainFrame->CompactPlaybackRate());
+					dc.SetBkMode(TRANSPARENT); dc.SetTextColor(color);
+					dc.DrawTextW(label, &cell, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+				}
+				dc.SelectObject(old);
+			}
 			dc.Detach();
 
 			lr |= CDRF_SKIPDEFAULT;
@@ -744,7 +800,7 @@ void CPlayerToolBar::OnInitialUpdate()
 
 	m_volctrl.MoveWindow(vr2);
 
-	SetButtonInfo(7, GetItemID(7), TBBS_SEPARATOR | TBBS_DISABLED, 48);
+	SetButtonInfo(7, GetItemID(7), TBBS_SEPARATOR | TBBS_DISABLED, AfxGetAppSettings().bUseDarkTheme ? 1 : 48);
 	CRect r10, r12;
 	GetItemRect(10, &r10);
 	GetItemRect(12, &r12);
@@ -805,6 +861,17 @@ void CPlayerToolBar::OnNcPaint()
 
 void CPlayerToolBar::OnMouseMove(UINT nFlags, CPoint point)
 {
+	if (AfxGetAppSettings().bUseDarkTheme) {
+		CRect area;
+		GetItemRect(11, &area);
+		for (int index = 0; index < 5; ++index) {
+			const CRect cell = CompactControlRect(area, index);
+			if (cell.right <= area.right && cell.PtInRect(point)) {
+				::SetCursor(AfxGetApp()->LoadStandardCursor(IDC_HAND));
+				return;
+			}
+		}
+	}
 	int i = getHitButtonIdx(point);
 
 	if (i == -1 || (GetButtonStyle(i) & (TBBS_SEPARATOR | TBBS_DISABLED))) {
@@ -867,6 +934,23 @@ BOOL CPlayerToolBar::OnPause(UINT nID)
 
 void CPlayerToolBar::OnLButtonDown(UINT nFlags, CPoint point)
 {
+	if (AfxGetAppSettings().bUseDarkTheme) {
+		CRect area;
+		GetItemRect(11, &area);
+		for (int index = 0; index < 5; ++index) {
+			const CRect cell = CompactControlRect(area, index);
+			if (cell.right > area.right || !cell.PtInRect(point)) continue;
+			switch (index) {
+			case 0: AfxGetAppSettings().bShufflePlaylistItems = !AfxGetAppSettings().bShufflePlaylistItems; break;
+			case 1: m_pMainFrame->SendMessageW(WM_COMMAND, ID_REPEAT_FOREVER); break;
+			case 2: m_pMainFrame->SendMessageW(WM_COMMAND, ID_PLAY_REPEAT_AB_MARK_A); break;
+			case 3: m_pMainFrame->SendMessageW(WM_COMMAND, ID_PLAY_REPEAT_AB_MARK_B); break;
+			case 4: m_pMainFrame->SendMessageW(WM_COMMAND, ID_PLAY_RESETRATE); break;
+			}
+			Invalidate(FALSE);
+			return;
+		}
+	}
 	OAFilterState fs = m_pMainFrame->GetMediaState();
 	int i = getHitButtonIdx(point);
 
@@ -969,6 +1053,15 @@ BOOL CPlayerToolBar::OnToolTipNotify(UINT id, NMHDR* pNMHDR, LRESULT* pResult)
 
 void CPlayerToolBar::OnRButtonDown(UINT nFlags, CPoint point)
 {
+	if (AfxGetAppSettings().bUseDarkTheme) {
+		CRect area;
+		GetItemRect(11, &area);
+		if (CompactControlRect(area, 2).PtInRect(point) || CompactControlRect(area, 3).PtInRect(point)) {
+			m_pMainFrame->SendMessageW(WM_COMMAND, ID_PLAY_REPEAT_AB);
+			Invalidate(FALSE);
+			return;
+		}
+	}
 	int Idx = getHitButtonIdx(point);
 
 	if (Idx == 1) {
