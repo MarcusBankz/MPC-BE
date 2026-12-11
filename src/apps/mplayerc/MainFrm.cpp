@@ -1740,11 +1740,11 @@ void CMainFrame::OnGetMinMaxInfo(MINMAXINFO* lpMMI)
 		MONITORINFO mi = {sizeof(mi)};
 		if (::GetMonitorInfoW(::MonitorFromWindow(m_hWnd, MONITOR_DEFAULTTONEAREST), &mi)) {
 			// Maximize inside the monitor work area, including a taskbar on any edge.
-			const CSize border = GetInvisibleBorderSize();
-			lpMMI->ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left - border.cx;
-			lpMMI->ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top - border.cy;
-			lpMMI->ptMaxSize.x = mi.rcWork.right - mi.rcWork.left + 2 * border.cx;
-			lpMMI->ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top + 2 * border.cy;
+			const CRect border = GetInvisibleBorderSize();
+			lpMMI->ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left - border.left;
+			lpMMI->ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top - border.top;
+			lpMMI->ptMaxSize.x = mi.rcWork.right - mi.rcWork.left + border.left + border.right;
+			lpMMI->ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top + border.top + border.bottom;
 		}
 		lpMMI->ptMinTrackSize.y += ScaleY(30);
 	}
