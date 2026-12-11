@@ -1360,6 +1360,17 @@ BOOL CMainFrame::PreTranslateMessage(MSG* pMsg)
 void CMainFrame::RecalcLayout(BOOL bNotify)
 {
 	__super::RecalcLayout(bNotify);
+	// Reserve the custom caption above the video view.
+	if (AfxGetAppSettings().bUseDarkTheme && !m_bFullScreen && (GetStyle() & WS_CAPTION) == WS_CAPTION && m_wndView.GetSafeHwnd()) {
+		CRect view;
+		m_wndView.GetWindowRect(&view);
+		ScreenToClient(&view);
+		const int caption = ScaleY(32);
+		if (view.top < caption && view.bottom > caption) {
+			view.top = caption;
+			m_wndView.MoveWindow(view);
+		}
+	}
 
 	m_wndSeekBar.HideToolTip();
 
@@ -7581,7 +7592,7 @@ void CMainFrame::OnViewCaptionmenu()
 		VERIFY(SetWindowLong(m_hWnd, GWL_STYLE, (GetWindowLong(m_hWnd, GWL_STYLE) | dwAdd) & ~dwRemove));
 	}
 
-	SetMenuBarVisibility(dwMenuFlags);
+	SetMenuBarVisibility(s.bUseDarkTheme ? AFX_MBV_DISPLAYONFOCUS | AFX_MBV_DISPLAYONF10 : dwMenuFlags);
 
 	if (bZoomed) {
 		CMonitors::GetNearestMonitor(this).GetWorkAreaRect(windowRect);
@@ -10844,7 +10855,7 @@ void CMainFrame::SetDefaultWindowRect(int iMonitor, const bool bLastCall)
 	const auto ptLastWindowPos  = s.ptLastWindowPos;
 	const auto szLastWindowSize = s.szLastWindowSize;
 
-	if (s.iCaptionMenuMode != MODE_SHOWCAPTIONMENU) {
+	if (s.iCaptionMenuMode != MODE_SHOWCAPTIONMENU || s.bUseDarkTheme) {
 		if (s.iCaptionMenuMode == MODE_FRAMEONLY) {
 			ModifyStyle(WS_CAPTION, 0, SWP_NOZORDER);
 		} else if (s.iCaptionMenuMode == MODE_BORDERLESS) {
@@ -11242,7 +11253,7 @@ void CMainFrame::ToggleFullscreen(bool fToNearest, bool fSwitchScreenResWhenHasT
 
 	SetMenuBarState(AFX_MBS_HIDDEN);
 	if (!m_bFullScreen) {
-		SetMenuBarVisibility(s.iCaptionMenuMode == MODE_SHOWCAPTIONMENU ?
+		SetMenuBarVisibility(s.iCaptionMenuMode == MODE_SHOWCAPTIONMENU && !s.bUseDarkTheme ?
 							 AFX_MBV_KEEPVISIBLE : AFX_MBV_DISPLAYONFOCUS | AFX_MBV_DISPLAYONF10);
 	}
 
@@ -19432,27 +19443,73 @@ HRESULT CMainFrame::UpdateThumbnailClip()
 	return m_pTaskbarList->SetThumbnailClip(m_hWnd, &clientRect);
 }
 
-// Use the DWM caption-button bounds to reserve a pin target immediately left of minimize.
-static bool CompactPinRect(HWND hwnd, RECT& pin)
+// The compact caption is painted inside an extended client frame, not over DWM.
+static int CompactCaptionHeight(HWND hwnd)
 {
-	if (!(::GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CAPTION) || ::IsIconic(hwnd)) return false;
-	RECT buttons = {};
-	if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_CAPTION_BUTTON_BOUNDS, &buttons, sizeof(buttons)))) return false;
-	if (buttons.right <= buttons.left || buttons.bottom <= buttons.top) return false;
-	const LONG width = buttons.bottom - buttons.top;
-	pin = {buttons.left - width, buttons.top, buttons.left, buttons.bottom};
-	return pin.left > 100;
+	HDC dc = ::GetDC(hwnd);
+	const int dpi = dc ? ::GetDeviceCaps(dc, LOGPIXELSY) : 96;
+	if (dc) ::ReleaseDC(hwnd, dc);
+	return MulDiv(32, dpi, 96);
 }
 
 LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 {
-	if (message == WM_NCLBUTTONDOWN && wParam == HTCAPTION && AfxGetAppSettings().bUseDarkTheme && !m_bFullScreen) {
-		RECT pin, window;
-		if (CompactPinRect(m_hWnd, pin) && ::GetWindowRect(m_hWnd, &window)) {
-			POINT pt = { static_cast<short>(LOWORD(lParam)) - window.left, static_cast<short>(HIWORD(lParam)) - window.top };
-			if (::PtInRect(&pin, pt)) {
-				SetAlwaysOnTop((AfxGetAppSettings().iOnTop + 1) % 4);
-				RedrawWindow(nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
+	const bool compact = m_hWnd && AfxGetAppSettings().bUseDarkTheme && !m_bFullScreen
+		&& (GetStyle() & WS_CAPTION) == WS_CAPTION;
+	const int height = compact ? CompactCaptionHeight(m_hWnd) : 0;
+	if (compact && message == WM_NCCALCSIZE && wParam) {
+		LRESULT result = __super::WindowProc(message, wParam, lParam);
+		auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lParam);
+		params->rgrc[0].top -= height;
+		return result;
+	}
+	if (compact && message == WM_NCHITTEST) {
+		LRESULT result = 0;
+		if (DwmDefWindowProc(m_hWnd, message, wParam, lParam, &result)) return result;
+		result = __super::WindowProc(message, wParam, lParam);
+		POINT pt = {static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
+		ScreenToClient(&pt);
+		CRect client;
+		GetClientRect(&client);
+		if (pt.y >= 5 && pt.y < height && result == HTCLIENT) {
+			const int right = client.right;
+			if (pt.x >= right - height * 3) {
+				if (pt.x >= right - height) return HTCLOSE;
+				if (pt.x >= right - height * 2) return HTMAXBUTTON;
+				return HTMINBUTTON;
+			}
+			if (pt.x < height * 2 || pt.x >= right - height * 4) return HTCLIENT;
+			return HTCAPTION;
+		}
+		return result;
+	}
+	if (compact && message == WM_LBUTTONDOWN) {
+		const CPoint pt(static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam)));
+		CRect client;
+		GetClientRect(&client);
+		if (pt.y >= 0 && pt.y < height) {
+			if (pt.x < height * 2) {
+				CMenu menu;
+				if (menu.LoadMenuW(IDR_MAINFRAME)) {
+					SetColorMenu(menu);
+					CPoint anchor(0, height);
+					ClientToScreen(&anchor);
+					menu.TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON, anchor.x, anchor.y, this);
+				}
+				return 0;
+			}
+			if (pt.x >= client.right - height * 4 && pt.x < client.right - height * 3) {
+				CMenu pin;
+				pin.CreatePopupMenu();
+				const int mode = AfxGetAppSettings().iOnTop;
+				pin.AppendMenuW(MF_STRING | (mode == 0 ? MF_CHECKED : 0), 1, L"Never");
+				pin.AppendMenuW(MF_STRING | (mode == 1 ? MF_CHECKED : 0), 2, L"Always");
+				pin.AppendMenuW(MF_STRING | (mode == 4 ? MF_CHECKED : 0), 3, L"Fullscreen only");
+				CPoint anchor(client.right - height * 4, height);
+				ClientToScreen(&anchor);
+				const UINT choice = pin.TrackPopupMenu(TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, anchor.x, anchor.y, this);
+				if (choice) SetAlwaysOnTop(choice == 3 ? 4 : choice - 1);
+				Invalidate(FALSE);
 				return 0;
 			}
 		}
@@ -19510,22 +19567,32 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		ret = __super::WindowProc(message, wParam, lParam);
 	}
 
-	if ((message == WM_NCPAINT || message == WM_NCACTIVATE) && AfxGetAppSettings().bUseDarkTheme && !m_bFullScreen) {
-		RECT pin;
-		if (CompactPinRect(m_hWnd, pin)) {
-			HDC dc = ::GetWindowDC(m_hWnd);
-			if (dc) {
-				HBRUSH bg = ::CreateSolidBrush(RGB(32, 32, 32));
-				::FillRect(dc, &pin, bg);
-				::DeleteObject(bg);
-				const int mode = AfxGetAppSettings().iOnTop;
-				::SetBkMode(dc, TRANSPARENT);
-				::SetTextColor(dc, mode ? RGB(170, 131, 230) : RGB(180, 180, 180));
-				const wchar_t* labels[] = { L"\u25c7", L"\u25c6", L"P2", L"P3" };
-				::DrawTextW(dc, labels[std::clamp(mode, 0, 3)], -1, &pin, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-				::ReleaseDC(m_hWnd, dc);
-			}
+	if (compact && (message == WM_PAINT || message == WM_NCACTIVATE || message == WM_SETTEXT || message == WM_SIZE)) {
+		CClientDC dc(this);
+		CRect client;
+		GetClientRect(&client);
+		CRect bar(0, 0, client.right, height);
+		dc.FillSolidRect(bar, RGB(32, 32, 32));
+		dc.SetBkMode(TRANSPARENT);
+		dc.SetTextColor(RGB(221, 221, 221));
+		CFont* oldFont = dc.SelectObject(CFont::FromHandle(static_cast<HFONT>(::GetStockObject(DEFAULT_GUI_FONT))));
+		CRect menu(0, 0, height * 2, height);
+		dc.DrawTextW(L"Menu \u25be", &menu, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+		CString title;
+		GetWindowTextW(title);
+		CRect textRect(height * 2 + 6, 0, client.right - height * 4 - 4, height);
+		dc.DrawTextW(title, &textRect, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+		const int mode = AfxGetAppSettings().iOnTop;
+		dc.SetTextColor(mode ? RGB(170, 131, 230) : RGB(210, 210, 210));
+		CRect pin(client.right - height * 4, 0, client.right - height * 3, height);
+		dc.DrawTextW(mode == 4 ? L"F" : mode == 1 ? L"\u25c6" : L"\u25c7", &pin, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+		dc.SetTextColor(RGB(221, 221, 221));
+		const wchar_t* glyphs[] = {L"\u2013", IsZoomed() ? L"\u2750" : L"\u25a1", L"\u00d7"};
+		for (int i = 0; i < 3; ++i) {
+			CRect button(client.right - height * (3-i), 0, client.right - height * (2-i), height);
+			dc.DrawTextW(glyphs[i], &button, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 		}
+		dc.SelectObject(oldFont);
 	}
 	return ret;
 }
