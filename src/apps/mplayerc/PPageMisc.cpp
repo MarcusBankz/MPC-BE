@@ -101,6 +101,13 @@ BOOL CPPageMisc::OnInitDialog()
 	m_updaterAutoCheckCtrl.SetCheck(s.bUpdaterAutoCheck);
 	m_nUpdaterDelay = s.nUpdaterDelay;
 	m_updaterDelaySpin.SetRange32(1, 365);
+	// Manual ZIP updates only; hide updater controls even in translated dialogs.
+	for (const int id : {IDC_CHECK3, IDC_EDIT4, IDC_SPIN1, IDC_STATIC5, IDC_STATIC6}) {
+		if (CWnd* ctrl = GetDlgItem(id)) {
+			ctrl->ShowWindow(SW_HIDE);
+			ctrl->EnableWindow(FALSE);
+		}
+	}
 
 	UpdateData(FALSE);
 
@@ -129,7 +136,7 @@ BOOL CPPageMisc::OnApply()
 
     m_cbFFmpegExePath.GetWindowTextW(s.strFFmpegExePath);
 	CleanPath(s.strFFmpegExePath);
-	s.bUpdaterAutoCheck = !!m_updaterAutoCheckCtrl.GetCheck();
+	s.bUpdaterAutoCheck = false;
 	s.nUpdaterDelay     = (m_nUpdaterDelay = std::clamp(m_nUpdaterDelay, 1, 365));
 
 	return __super::OnApply();
@@ -148,7 +155,7 @@ void CPPageMisc::OnBnClickedButton1()
 
 void CPPageMisc::OnUpdateDelayEditBox(CCmdUI* pCmdUI)
 {
-	pCmdUI->Enable(m_updaterAutoCheckCtrl.GetCheck() == BST_CHECKED);
+	pCmdUI->Enable(FALSE);
 }
 
 void CPPageMisc::OnResetSettings()
