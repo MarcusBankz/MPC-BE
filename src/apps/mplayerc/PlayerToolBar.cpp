@@ -279,7 +279,7 @@ void CPlayerToolBar::SwitchTheme()
 		CBitmap bmp;
 		bmp.Attach(hBitmap);
 
-		SetSizes({ (LONG)height + 7, (LONG)height + 6 }, SIZE{ (LONG)height, (LONG)height });
+		SetSizes({ (LONG)height + 7, s.bUseDarkTheme ? std::max((LONG)height + 6, (LONG)m_pMainFrame->ScaleY(30)) : (LONG)height + 6 }, SIZE{ (LONG)height, (LONG)height });
 		VERIFY(m_imgListActive.Create(height, height, ILC_COLOR32 | ILC_MASK, 1, 0));
 		VERIFY(m_imgListActive.Add(&bmp, nullptr) != -1);
 
@@ -696,10 +696,13 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 			dc.FillSolidRect(play, RGB(32, 32, 32));
 			const int px = play.CenterPoint().x, py = play.CenterPoint().y;
 			if (m_pMainFrame->GetMediaState() == State_Running) {
-				dc.FillSolidRect(px - 5, py - 6, 3, 12, normal);
-				dc.FillSolidRect(px + 2, py - 6, 3, 12, normal);
+				const int half = std::max(6, m_pMainFrame->ScaleY(8));
+				const int bar = std::max(2, m_pMainFrame->ScaleY(3));
+				dc.FillSolidRect(px - half + 2, py - half, bar, 2 * half, normal);
+				dc.FillSolidRect(px + half - bar - 2, py - half, bar, 2 * half, normal);
 			} else {
-				POINT triangle[] = {{px - 5, py - 7}, {px - 5, py + 7}, {px + 6, py}};
+				const int half = std::max(6, m_pMainFrame->ScaleY(8));
+				POINT triangle[] = {{px - half + 2, py - half}, {px - half + 2, py + half}, {px + half, py}};
 				CBrush brush(normal);
 				CBrush* oldBrush = dc.SelectObject(&brush);
 				CPen pen(PS_SOLID, 1, normal);
@@ -716,7 +719,7 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 				CRect cell = CompactControlRect(area, index);
 				if (cell.right > area.right) break;
 				const int x = cell.CenterPoint().x, y = cell.CenterPoint().y;
-				const int h = std::max(4, std::min(8, static_cast<int>(cell.Height() / 3)));
+				const int h = std::max(4, static_cast<int>(cell.Height() * 8 / 30));
 				const COLORREF color = index == 0 ? (s.bShufflePlaylistItems ? active : inactive) :
 					index == 1 ? (repeat ? active : inactive) :
 					index == 2 ? (a ? active : normal) : index == 3 ? (b ? active : normal) : normal;
@@ -765,7 +768,8 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 				dc.DrawTextW(remainingText, &remaining, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 				dc.DrawTextW(L"/", &slash, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 				dc.DrawTextW(CompactTime(duration), &total, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-				CRect track(timeline.left, timeline.CenterPoint().y - 3, timeline.right, timeline.CenterPoint().y + 3);
+				const int trackHalf = std::max(2, m_pMainFrame->ScaleY(3));
+				CRect track(timeline.left, timeline.CenterPoint().y - trackHalf, timeline.right, timeline.CenterPoint().y + trackHalf);
 				dc.FillSolidRect(track, RGB(68, 68, 68));
 				if (duration > 0) {
 					track.right = track.left + static_cast<int>(static_cast<double>(position) / duration * track.Width());
