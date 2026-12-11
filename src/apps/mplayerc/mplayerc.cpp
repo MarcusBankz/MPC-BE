@@ -36,7 +36,6 @@
 #include "DSUtil/GUIDString.h"
 #include <ExtLib/Detours/src/detours.h>
 #include <afxsock.h>
-#include "UpdateChecker.h"
 
 #include "Version.h"
 
@@ -1084,11 +1083,8 @@ BOOL CMPlayerCApp::InitInstance()
 		m_s.WinLircClient.Connect(m_s.strWinLircAddr);
 	}
 
-	if (m_s.bUpdaterAutoCheck && m_s.slFiles.empty() && !m_s.fLaunchfullscreen) {
-		if (UpdateChecker::IsTimeToAutoUpdate(m_s.nUpdaterDelay, m_s.tUpdaterLastCheck)) {
-			UpdateChecker::CheckForUpdate(true);
-		}
-	}
+	// Portable custom build: updates are installed manually, never checked at startup.
+	m_s.bUpdaterAutoCheck = false;
 
 	SendCommandLine(m_pMainWnd->m_hWnd);
 	RegisterHotkeys();
