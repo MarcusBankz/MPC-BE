@@ -53,7 +53,7 @@ bool CVolumeCtrl::Create(CWnd* pParentWnd)
 	}
 
 	EnableToolTips(TRUE);
-	SetRange(0, 100);
+	SetRange(0, m_bSelfDrawn ? 200 : 100);
 	SetPos(s.nVolume);
 	SetPageSize(s.nVolumeStep);
 	SetLineSize(0);
@@ -130,11 +130,12 @@ void CVolumeCtrl::OnNMCustomdraw(NMHDR* pNMHDR, LRESULT* pResult)
 		int lo, hi;
 		GetRange(lo, hi);
 		const int value = GetPos();
-		const int labelWidth = 34;
+		const int labelWidth = 42;
 		CRect track(r.left + 5, r.CenterPoint().y - 3, r.right - labelWidth - 6, r.CenterPoint().y + 3);
 		if (track.Width() > 1 && hi > lo) {
 			dc.FillSolidRect(track, RGB(68, 68, 68));
 			const int filled = std::clamp((value - lo) * track.Width() / (hi - lo), 0, track.Width());
+			const int unity = track.left + (100 - lo) * track.Width() / (hi - lo);
 			if (!s.fMute) {
 				for (int x = 0; x < filled; ++x) {
 					const int percent = std::clamp(lo + x * (hi - lo) / track.Width(), 0, 100);
@@ -143,6 +144,7 @@ void CVolumeCtrl::OnNMCustomdraw(NMHDR* pNMHDR, LRESULT* pResult)
 					dc.FillSolidRect(track.left + x, track.top, 1, track.Height(), RGB(red, green, 56));
 				}
 			}
+			if (hi > 100) dc.FillSolidRect(unity, track.top - 2, 1, track.Height() + 4, RGB(180, 180, 180));
 		}
 		CString label;
 		label.Format(L"%d%%", value);
@@ -440,7 +442,7 @@ void CVolumeCtrl::SetPosInternal(const CPoint& point, const bool bUpdateToolTip/
 	if (m_bSelfDrawn && AfxGetAppSettings().bUseDarkTheme) {
 		GetClientRect(&r);
 		const int left = r.left + 5;
-		const int width = r.Width() - 45;
+		const int width = r.Width() - 53;
 		if (width > 0) {
 			const int x = std::clamp(static_cast<int>(point.x) - left, 0, width);
 			SetPosInternal(start + ((stop - start) * x + width / 2) / width);
