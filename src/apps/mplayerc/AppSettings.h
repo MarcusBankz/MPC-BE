@@ -580,6 +580,9 @@ public:
 
 	// Playback
 	int				nVolume;
+	int nCompactVolumeMax = 200;
+	bool bCompactDangerousVolume = false;
+	int CompactVolumeLimit() const { return std::clamp(nCompactVolumeMax, 100, bCompactDangerousVolume ? 500 : 200); }
 	int				nVolumeStep;
 	bool			fMute;
 	int				nBalance;
