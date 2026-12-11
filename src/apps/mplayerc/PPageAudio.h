@@ -58,6 +58,10 @@ public:
 	CSliderCtrl	m_volumectrl;
 	int			m_nBalance = 0;
 	CSliderCtrl	m_balancectrl;
+	CSliderCtrl m_ampctrl;
+	CButton m_dangerctrl;
+	void RefreshAmplification();
+	afx_msg void OnDangerousVolume();
 
 	BOOL		m_fAutoloadAudio = FALSE;
 	CString		m_sAudioPaths;
