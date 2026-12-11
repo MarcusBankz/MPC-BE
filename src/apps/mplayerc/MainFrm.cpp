@@ -1739,12 +1739,13 @@ void CMainFrame::OnGetMinMaxInfo(MINMAXINFO* lpMMI)
 			&& AfxGetAppSettings().iCaptionMenuMode < MODE_FRAMEONLY) {
 		MONITORINFO mi = {sizeof(mi)};
 		if (::GetMonitorInfoW(::MonitorFromWindow(m_hWnd, MONITOR_DEFAULTTONEAREST), &mi)) {
-			// Maximize inside the monitor work area, including a taskbar on any edge.
-			const CRect border = GetInvisibleBorderSize();
-			lpMMI->ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left - border.left;
-			lpMMI->ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top - border.top;
-			lpMMI->ptMaxSize.x = mi.rcWork.right - mi.rcWork.left + border.left + border.right;
-			lpMMI->ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top + border.top + border.bottom;
+			// Overscan the complete resize frame, not just its invisible DWM portion.
+			const int borderX = (GetStyle() & WS_THICKFRAME) ? GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER) : 0;
+			const int borderY = (GetStyle() & WS_THICKFRAME) ? GetSystemMetrics(SM_CYSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER) : 0;
+			lpMMI->ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left - borderX;
+			lpMMI->ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top - borderY;
+			lpMMI->ptMaxSize.x = mi.rcWork.right - mi.rcWork.left + 2 * borderX;
+			lpMMI->ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top + 2 * borderY;
 		}
 		lpMMI->ptMinTrackSize.y += ScaleY(30);
 	}
@@ -19487,6 +19488,19 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 	const bool compact = m_hWnd && AfxGetAppSettings().bUseDarkTheme && !m_bFullScreen
 		&& AfxGetAppSettings().iCaptionMenuMode < MODE_FRAMEONLY;
 	const int height = compact ? CompactCaptionHeight(m_hWnd) : 0;
+	if (compact && message == WM_NCCALCSIZE && lParam && (GetStyle() & WS_MAXIMIZE)) {
+		// Both forms of WM_NCCALCSIZE begin with the proposed window rectangle.
+		RECT* rect = wParam ? &reinterpret_cast<NCCALCSIZE_PARAMS*>(lParam)->rgrc[0] : reinterpret_cast<RECT*>(lParam);
+		const RECT proposed = *rect;
+		MONITORINFO monitor = {sizeof(monitor)};
+		if (::GetMonitorInfoW(::MonitorFromRect(&proposed, MONITOR_DEFAULTTONEAREST), &monitor)) {
+			RECT visible;
+			if (::IntersectRect(&visible, &proposed, &monitor.rcWork)) {
+				*rect = visible;
+				return 0;
+			}
+		}
+	}
 	if (compact && message == WM_NCHITTEST) {
 		const LRESULT result = __super::WindowProc(message, wParam, lParam);
 		POINT pt = {static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
@@ -19557,9 +19571,10 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				pin.AppendMenuW(MF_STRING | (mode == 0 ? MF_CHECKED : 0), 1, L"Never");
 				pin.AppendMenuW(MF_STRING | (mode == 1 ? MF_CHECKED : 0), 2, L"Always");
 				pin.AppendMenuW(MF_STRING | (mode == 4 ? MF_CHECKED : 0), 3, L"Fullscreen only");
+				SetColorMenu(pin);
 				CPoint anchor(client.right - height * 4, height);
 				ClientToScreen(&anchor);
-				const UINT choice = ::TrackPopupMenuEx(pin.GetSafeHmenu(), TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, anchor.x, anchor.y, m_hWnd, nullptr);
+				const UINT choice = ::TrackPopupMenuEx(pin.GetSafeHmenu(), TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, anchor.x, anchor.y, m_hWnd, nullptr);
 				if (choice) SetAlwaysOnTop(choice == 3 ? 4 : choice - 1);
 				Invalidate(FALSE);
 				return 0;
@@ -19628,16 +19643,18 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		dc.SetBkMode(TRANSPARENT);
 		dc.SetTextColor(RGB(221, 221, 221));
 		CFont* oldFont = dc.SelectObject(CFont::FromHandle(static_cast<HFONT>(::GetStockObject(DEFAULT_GUI_FONT))));
-		CRect menu(0, 0, height * 2, height);
+		// Optical alignment: raise the contents slightly without shrinking hit targets.
+		const int lift = std::max(1, MulDiv(2, height, 30));
+		CRect menu(0, -lift, height * 2, height - lift);
 		dc.DrawTextW(L"Menu \u25be", &menu, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 		CString title;
 		GetWindowTextW(title);
-		CRect textRect(height * 2 + 6, 0, client.right - height * 4 - 4, height);
+		CRect textRect(height * 2 + 6, -lift, client.right - height * 4 - 4, height - lift);
 		dc.DrawTextW(title, &textRect, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
 		const int mode = AfxGetAppSettings().iOnTop;
 		dc.SetTextColor(mode ? RGB(170, 131, 230) : RGB(210, 210, 210));
 		CRect pin(client.right - height * 4, 0, client.right - height * 3, height);
-		const int px = pin.CenterPoint().x, py = pin.CenterPoint().y;
+		const int px = pin.CenterPoint().x, py = pin.CenterPoint().y - lift;
 		const int unit = std::max(1, height / 30);
 		CPen pinPen(PS_SOLID, unit, mode ? RGB(170, 131, 230) : RGB(210, 210, 210));
 		CPen* oldPen = dc.SelectObject(&pinPen);
@@ -19661,7 +19678,7 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		CBrush* previousBrush = static_cast<CBrush*>(dc.SelectStockObject(NULL_BRUSH));
 		for (int i = 0; i < 3; ++i) {
 			const int x = client.right - height * (3-i) + height / 2;
-			const int y = height / 2;
+			const int y = height / 2 - lift;
 			if (i == 0) {
 				dc.MoveTo(x-half, y+half/2);
 				dc.LineTo(x+half+1, y+half/2);
