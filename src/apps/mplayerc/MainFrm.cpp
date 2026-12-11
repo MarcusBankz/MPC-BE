@@ -16367,7 +16367,7 @@ void CMainFrame::ShowControls(int nCS, bool fSave)
 
 	auto& s = AfxGetAppSettings();
 	// Compact toolbar provides its own timeline. Preserve standalone seek when toolbar is hidden.
-	if (s.bUseDarkTheme && (nCS & CS_TOOLBAR)) nCS &= ~CS_SEEKBAR;
+	if (s.bUseDarkTheme && (nCS & CS_TOOLBAR)) nCS &= ~(CS_SEEKBAR | CS_STATUSBAR);
 	int nCSprev = s.nCS;
 	int hbefore = 0, hafter = 0;
 
