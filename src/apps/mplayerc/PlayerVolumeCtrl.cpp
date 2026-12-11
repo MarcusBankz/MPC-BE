@@ -442,7 +442,7 @@ void CVolumeCtrl::SetPosInternal(const CPoint& point, const bool bUpdateToolTip/
 		const int left = r.left + 5;
 		const int width = r.Width() - 45;
 		if (width > 0) {
-			const int x = std::clamp(point.x - left, 0, width);
+			const int x = std::clamp(static_cast<int>(point.x) - left, 0, width);
 			SetPosInternal(start + ((stop - start) * x + width / 2) / width);
 		}
 		return;
