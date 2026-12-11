@@ -120,6 +120,41 @@ void CVolumeCtrl::OnNMCustomdraw(NMHDR* pNMHDR, LRESULT* pResult)
 	LRESULT lr = CDRF_DODEFAULT;
 	const auto& s = AfxGetAppSettings();
 
+	// Compact dark volume track: retain the native range and audio path for now.
+	if (m_bSelfDrawn && s.bUseDarkTheme && pNMCD->dwDrawStage == CDDS_PREPAINT) {
+		CDC dc;
+		dc.Attach(pNMCD->hdc);
+		CRect r;
+		GetClientRect(&r);
+		dc.FillSolidRect(r, RGB(32, 32, 32));
+		int lo, hi;
+		GetRange(lo, hi);
+		const int value = GetPos();
+		const int labelWidth = 34;
+		CRect track(r.left + 5, r.CenterPoint().y - 3, r.right - labelWidth - 6, r.CenterPoint().y + 3);
+		if (track.Width() > 1 && hi > lo) {
+			dc.FillSolidRect(track, RGB(68, 68, 68));
+			const int filled = std::clamp((value - lo) * track.Width() / (hi - lo), 0, track.Width());
+			if (!s.fMute) {
+				for (int x = 0; x < filled; ++x) {
+					const int percent = std::clamp(lo + x * (hi - lo) / track.Width(), 0, 100);
+					const int red = percent < 50 ? 54 + 166 * percent / 50 : 220 + 17 * (percent - 50) / 50;
+					const int green = percent < 50 ? 190 + 17 * percent / 50 : 207 - 151 * (percent - 50) / 50;
+					dc.FillSolidRect(track.left + x, track.top, 1, track.Height(), RGB(red, green, 56));
+				}
+			}
+		}
+		CString label;
+		label.Format(L"%d%%", value);
+		CRect textRect(r.right - labelWidth, r.top, r.right - 2, r.bottom);
+		dc.SetBkMode(TRANSPARENT);
+		dc.SetTextColor(RGB(221, 221, 221));
+		dc.DrawTextW(label, textRect, DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_NOPREFIX);
+		dc.Detach();
+		*pResult = CDRF_SKIPDEFAULT;
+		return;
+	}
+
 	int R, G, B, R2, G2, B2;
 
 	GRADIENT_RECT gr = {0, 1};
@@ -400,6 +435,17 @@ void CVolumeCtrl::SetPosInternal(const CPoint& point, const bool bUpdateToolTip/
 	} else if (point.x >= r.right) {
 		SetPos(stop);
 		posX = r.right;
+	}
+
+	if (m_bSelfDrawn && AfxGetAppSettings().bUseDarkTheme) {
+		GetClientRect(&r);
+		const int left = r.left + 5;
+		const int width = r.Width() - 45;
+		if (width > 0) {
+			const int x = std::clamp(point.x - left, 0, width);
+			SetPosInternal(start + ((stop - start) * x + width / 2) / width);
+		}
+		return;
 	}
 
 	int w = r.right - r.left - 4;
