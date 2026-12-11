@@ -478,7 +478,7 @@ int CPlayerToolBar::GetVolume()
 
 int CPlayerToolBar::GetMinWidth()
 {
-	return m_nButtonHeight * 12 + 245 + m_nWidthIncrease;
+	return m_nButtonHeight * 12 + 325 + m_nWidthIncrease;
 }
 
 void CPlayerToolBar::SetVolume(int volume)
