@@ -49,6 +49,8 @@ void CPPageAudio::DoDataExchange(CDataExchange* pDX)
 
 	DDX_Control(pDX, IDC_SLIDER1, m_volumectrl);
 	DDX_Control(pDX, IDC_SLIDER2, m_balancectrl);
+	DDX_Control(pDX, IDC_SLIDER3, m_ampctrl);
+	DDX_Control(pDX, IDC_CHECK4, m_dangerctrl);
 	DDX_Slider(pDX, IDC_SLIDER1, m_nVolume);
 	DDX_Slider(pDX, IDC_SLIDER2, m_nBalance);
 
@@ -73,6 +75,7 @@ BOOL CPPageAudio::PreTranslateMessage(MSG* pMsg)
 
 BEGIN_MESSAGE_MAP(CPPageAudio, CPPageBase)
 	ON_WM_HSCROLL()
+	ON_BN_CLICKED(IDC_CHECK4, OnDangerousVolume)
 	ON_CBN_SELCHANGE(IDC_AUDRND_COMBO, OnAudioRendererChange)
 	ON_BN_CLICKED(IDC_BUTTON1, OnAudioRenderPropClick)
 	ON_BN_CLICKED(IDC_CHECK1, OnDualAudioOutputCheck)
@@ -196,7 +199,10 @@ BOOL CPPageAudio::OnInitDialog()
 	m_DualAudioOutput.SetCheck(s.fDualAudioOutput);
 	OnDualAudioOutputCheck();
 
-	m_volumectrl.SetRange(0, 100);
+	m_dangerctrl.SetCheck(s.bCompactDangerousVolume);
+	m_ampctrl.SetRange(100, s.bCompactDangerousVolume ? 500 : 200);
+	m_ampctrl.SetPos(s.CompactVolumeLimit());
+	RefreshAmplification();
 	m_volumectrl.SetTicFreq(10);
 	m_balancectrl.SetRange(-100, 100);
 	m_balancectrl.SetLineSize(2);
@@ -231,7 +237,13 @@ BOOL CPPageAudio::OnApply()
 	s.strAudioRendererDisplayName2 = m_audioDevices[m_iSecAudioRenderer].displayName;
 	s.fDualAudioOutput             = !!m_DualAudioOutput.GetCheck();
 
-	s.nVolume = m_oldVolume = m_nVolume;
+	s.bCompactDangerousVolume = !!m_dangerctrl.GetCheck();
+	s.nCompactVolumeMax = m_ampctrl.GetPos();
+	s.nVolume = m_oldVolume = std::clamp(m_nVolume, 0, s.CompactVolumeLimit());
+	auto& toolbar = AfxGetMainFrame()->m_wndToolBar;
+	toolbar.m_volctrl.SetRange(0, s.CompactVolumeLimit());
+	toolbar.Volume = s.nVolume;
+	toolbar.m_volctrl.Invalidate(FALSE);
 	s.nBalance = m_nBalance;
 
 	s.fAutoloadAudio = !!m_fAutoloadAudio;
@@ -241,13 +253,37 @@ BOOL CPPageAudio::OnApply()
 	return __super::OnApply();
 }
 
+void CPPageAudio::RefreshAmplification()
+{
+	const int limit = m_dangerctrl.GetCheck() ? 500 : 200;
+	const int value = std::clamp(m_ampctrl.GetPos(), 100, limit);
+	m_ampctrl.SetRange(100, limit);
+	m_ampctrl.SetTicFreq(limit == 500 ? 50 : 10);
+	m_ampctrl.SetPos(value);
+	CString label;
+	label.Format(L"%d%%", value);
+	SetDlgItemText(IDC_STATIC4, label);
+	const int volume = m_volumectrl.GetPos();
+	m_volumectrl.SetRange(0, value);
+	m_volumectrl.SetPos(std::min(volume, value));
+}
+
+void CPPageAudio::OnDangerousVolume()
+{
+	RefreshAmplification();
+	SetModified();
+}
+
 void CPPageAudio::OnHScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
 {
-	if (*pScrollBar == m_volumectrl) {
+	if (pScrollBar && *pScrollBar == m_ampctrl) {
+		RefreshAmplification();
+	}
+	else if (pScrollBar && *pScrollBar == m_volumectrl) {
 		UpdateData();
 		AfxGetMainFrame()->m_wndToolBar.Volume = m_nVolume;
 	}
-	else if (*pScrollBar == m_balancectrl) {
+	else if (pScrollBar && *pScrollBar == m_balancectrl) {
 		UpdateData();
 		AfxGetMainFrame()->SetBalance(m_nBalance);
 	}
@@ -432,6 +468,9 @@ BOOL CPPageAudio::OnToolTipNotify(UINT id, NMHDR* pNMHDR, LRESULT* pResult)
 
 	if (nID == IDC_SLIDER1) {
 		strTipText.Format(L"%d%%", m_nVolume);
+	}
+	else if (nID == IDC_SLIDER3) {
+		strTipText.Format(L"%d%%", m_ampctrl.GetPos());
 	}
 	else if (nID == IDC_SLIDER2) {
 		if (m_nBalance > 0) {
