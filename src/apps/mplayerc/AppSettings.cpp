@@ -1036,7 +1036,10 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_BUFFERDURATION, iBufferDuration, APP_BUFDURATION_MIN, APP_BUFDURATION_MAX);
 
 	// Audio
-	profile.ReadInt(IDS_R_AUDIO, IDS_RS_VOLUME, nVolume, 0, 200);
+	profile.ReadBool(IDS_R_AUDIO, L"CompactDangerousVolume", bCompactDangerousVolume);
+	profile.ReadInt(IDS_R_AUDIO, L"CompactVolumeMax", nCompactVolumeMax, 100, 500);
+	nCompactVolumeMax = CompactVolumeLimit();
+	profile.ReadInt(IDS_R_AUDIO, IDS_RS_VOLUME, nVolume, 0, nCompactVolumeMax);
 	profile.ReadInt(IDS_R_AUDIO, IDS_RS_BALANCE, nBalance, -100, 100);
 	profile.ReadBool(IDS_R_AUDIO, IDS_RS_MUTE, fMute);
 	profile.ReadString(IDS_R_AUDIO, IDS_RS_AUDIORENDERER, strAudioRendererDisplayName);
@@ -1726,7 +1729,9 @@ void CAppSettings::SaveSettings()
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_SUBTITLE_AUTODETECTCODEPAGE, bSubtitleAutoDetectCodePage);
 
 	// Audio
-	profile.WriteInt(IDS_R_AUDIO, IDS_RS_VOLUME, nVolume);
+	profile.WriteBool(IDS_R_AUDIO, L"CompactDangerousVolume", bCompactDangerousVolume);
+	profile.WriteInt(IDS_R_AUDIO, L"CompactVolumeMax", CompactVolumeLimit());
+	profile.WriteInt(IDS_R_AUDIO, IDS_RS_VOLUME, std::clamp(nVolume, 0, CompactVolumeLimit()));
 	profile.WriteInt(IDS_R_AUDIO, IDS_RS_BALANCE, nBalance);
 	profile.WriteBool(IDS_R_AUDIO, IDS_RS_MUTE, fMute);
 	profile.WriteString(IDS_R_AUDIO, IDS_RS_AUDIORENDERER, strAudioRendererDisplayName);
