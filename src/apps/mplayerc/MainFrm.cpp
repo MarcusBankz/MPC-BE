@@ -20833,11 +20833,15 @@ void CMainFrame::SetColorTitle(const bool bSystemOnly/* = false*/)
 		const auto& s = AfxGetAppSettings();
 		if (s.bUseDarkTheme && s.bDarkTitle) {
 			if (!bSystemOnly) {
-				m_colTitleBk = ThemeRGB(45, 50, 55);
+				m_colTitleBk = RGB(32, 32, 32);
 				DwmSetWindowAttribute(m_hWnd, 35 /*DWMWA_CAPTION_COLOR*/, &m_colTitleBk, sizeof(m_colTitleBk));
+				const COLORREF textColor = RGB(221, 221, 221);
+				DwmSetWindowAttribute(m_hWnd, 36 /*DWMWA_TEXT_COLOR*/, &textColor, sizeof(textColor));
 			}
 		} else {
 			DwmSetWindowAttribute(m_hWnd, 35 /*DWMWA_CAPTION_COLOR*/, &m_colTitleBkSystem, sizeof(m_colTitleBkSystem));
+			const COLORREF textColor = 0xFFFFFFFF;
+			DwmSetWindowAttribute(m_hWnd, 36 /*DWMWA_TEXT_COLOR*/, &textColor, sizeof(textColor));
 		}
 	} else if (SysVersion::IsWin10v1809orLater()) {
 		static HMODULE hUser = GetModuleHandleW(L"user32.dll");
