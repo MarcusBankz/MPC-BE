@@ -3110,6 +3110,7 @@ bool CMainFrame::DoAfterPlaybackEvent()
 //
 // Compact repeat-one state is session-local; the existing playlist repeat setting is retained.
 namespace { bool g_compactRepeatOne = false; }
+int CompactRepeatMode() { return g_compactRepeatOne ? 2 : (AfxGetAppSettings().fLoopForever ? 1 : 0); }
 
 bool CMainFrame::GraphEventComplete()
 {
