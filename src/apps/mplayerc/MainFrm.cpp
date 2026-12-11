@@ -11142,7 +11142,7 @@ void CMainFrame::ToggleFullscreen(bool fToNearest, bool fSwitchScreenResWhenHasT
 			GetDesktopWindow()->GetWindowRect(&r);
 		}
 
-		pInsertAfter = &wndTopMost;
+		pInsertAfter = (s.bUseDarkTheme && s.iOnTop == 0) ? &wndNoTopMost : &wndTopMost;
 
 		SetMenuBarVisibility(AFX_MBV_DISPLAYONFOCUS | AFX_MBV_DISPLAYONF10);
 	} else {
@@ -16467,6 +16467,8 @@ void CMainFrame::SetAlwaysOnTop(int i)
 			pInsertAfter = &wndNoTopMost;
 		} else if (i == 1) {
 			pInsertAfter = &wndTopMost;
+		} else if (i == 4) {
+			pInsertAfter = &wndNoTopMost;
 		} else if (i == 2) {
 			pInsertAfter = (GetMediaState() == State_Running) ? &wndTopMost : &wndNoTopMost;
 		} else { // if (i == 3)
@@ -16481,6 +16483,8 @@ void CMainFrame::SetAlwaysOnTop(int i)
 		}
 	} else if (bD3DOnMain) {
 		SetWindowPos(&wndNoTopMost, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+	} else if (m_bFullScreen && AfxGetAppSettings().bUseDarkTheme) {
+		SetWindowPos(i == 0 ? &wndNoTopMost : &wndTopMost, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 	}
 }
 
