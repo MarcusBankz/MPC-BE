@@ -2625,6 +2625,7 @@ void CMainFrame::OnTimer(UINT_PTR nIDEvent)
 				m_wndSeekBar.Enable(!g_bNoDuration);
 				m_wndSeekBar.SetRange(rtDur);
 				m_wndSeekBar.SetPos(rtNow);
+				if (s.bUseDarkTheme && m_wndToolBar.IsWindowVisible()) m_wndToolBar.Invalidate(FALSE);
 				m_OSD.SetPosAndRange(rtNow, rtDur);
 				m_Lcd.SetMediaRange(0, rtDur);
 				m_Lcd.SetMediaPos(rtNow);
@@ -9399,6 +9400,12 @@ void CMainFrame::OnPlayVolume(UINT nID)
 	}
 
 	if (m_eMediaLoadState == MLS_LOADED) {
+		if (CComQIPtr<IAudioSwitcherFilter> pASF = m_pSwitcherFilter.p) {
+			const auto& settings = AfxGetAppSettings();
+			const int volume = m_wndToolBar.m_volctrl.GetPos();
+			const double boost = volume > 100 && !settings.bAudioAutoVolumeControl ? 20.0 * log10(volume / 100.0) : 0.0;
+			pASF->SetAudioGain(std::clamp(settings.dAudioGain_dB + boost, static_cast<double>(APP_AUDIOGAIN_MIN), static_cast<double>(APP_AUDIOGAIN_MAX)));
+		}
 		m_pBA->put_Volume(m_wndToolBar.Volume);
 		//strVolume.Format(L"Vol : %d dB", m_wndToolBar.Volume / 100);
 		SendStatusMessage(strVolume, 3000);
@@ -13367,6 +13374,12 @@ void CMainFrame::OpenSetupVideo()
 
 void CMainFrame::OpenSetupAudio()
 {
+		if (CComQIPtr<IAudioSwitcherFilter> pASF = m_pSwitcherFilter.p) {
+			const auto& settings = AfxGetAppSettings();
+			const int volume = m_wndToolBar.m_volctrl.GetPos();
+			const double boost = volume > 100 && !settings.bAudioAutoVolumeControl ? 20.0 * log10(volume / 100.0) : 0.0;
+			pASF->SetAudioGain(std::clamp(settings.dAudioGain_dB + boost, static_cast<double>(APP_AUDIOGAIN_MIN), static_cast<double>(APP_AUDIOGAIN_MAX)));
+		}
 	m_pBA->put_Volume(m_wndToolBar.Volume);
 
 	// FIXME
