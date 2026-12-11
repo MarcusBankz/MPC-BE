@@ -1036,7 +1036,7 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_BUFFERDURATION, iBufferDuration, APP_BUFDURATION_MIN, APP_BUFDURATION_MAX);
 
 	// Audio
-	profile.ReadInt(IDS_R_AUDIO, IDS_RS_VOLUME, nVolume, 0, 100);
+	profile.ReadInt(IDS_R_AUDIO, IDS_RS_VOLUME, nVolume, 0, 200);
 	profile.ReadInt(IDS_R_AUDIO, IDS_RS_BALANCE, nBalance, -100, 100);
 	profile.ReadBool(IDS_R_AUDIO, IDS_RS_MUTE, fMute);
 	profile.ReadString(IDS_R_AUDIO, IDS_RS_AUDIORENDERER, strAudioRendererDisplayName);
