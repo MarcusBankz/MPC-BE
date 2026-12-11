@@ -13624,14 +13624,15 @@ void CMainFrame::OpenSetupStatusBar()
 
 void CMainFrame::UpdateWindowTitle()
 {
-	const int style = AfxGetAppSettings().iTitleBarTextStyle;
+	const bool compact = AfxGetAppSettings().bUseDarkTheme;
+	const int style = compact ? TEXTBAR_FILENAME : AfxGetAppSettings().iTitleBarTextStyle;
 	CString title = GetTextForBar(style);
 
 	m_Lcd.SetMediaTitle(title);
 
-	if (style == TEXTBAR_EMPTY) {
+	if (style == TEXTBAR_EMPTY || title.IsEmpty()) {
 		title = s_strPlayerTitle;
-	} else {
+	} else if (!compact) {
 		title.Append(L" - ");
 		title.Append(s_strPlayerTitle);
 	}
@@ -19427,8 +19428,31 @@ HRESULT CMainFrame::UpdateThumbnailClip()
 	return m_pTaskbarList->SetThumbnailClip(m_hWnd, &clientRect);
 }
 
+// Use the DWM caption-button bounds to reserve a pin target immediately left of minimize.
+static bool CompactPinRect(HWND hwnd, RECT& pin)
+{
+	if (!(::GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CAPTION) || ::IsIconic(hwnd)) return false;
+	RECT buttons = {};
+	if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_CAPTION_BUTTON_BOUNDS, &buttons, sizeof(buttons)))) return false;
+	if (buttons.right <= buttons.left || buttons.bottom <= buttons.top) return false;
+	const LONG width = buttons.bottom - buttons.top;
+	pin = {buttons.left - width, buttons.top, buttons.left, buttons.bottom};
+	return pin.left > 100;
+}
+
 LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 {
+	if (message == WM_NCLBUTTONDOWN && wParam == HTCAPTION && AfxGetAppSettings().bUseDarkTheme && !m_bFullScreen) {
+		RECT pin, window;
+		if (CompactPinRect(m_hWnd, pin) && ::GetWindowRect(m_hWnd, &window)) {
+			POINT pt = { static_cast<short>(LOWORD(lParam)) - window.left, static_cast<short>(HIWORD(lParam)) - window.top };
+			if (::PtInRect(&pin, pt)) {
+				SetAlwaysOnTop((AfxGetAppSettings().iOnTop + 1) % 4);
+				RedrawWindow(nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
+				return 0;
+			}
+		}
+	}
 	if ((message == WM_COMMAND) && (THBN_CLICKED == HIWORD(wParam))) {
 		int const wmId = LOWORD(wParam);
 		switch (wmId) {
@@ -19482,6 +19506,23 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		ret = __super::WindowProc(message, wParam, lParam);
 	}
 
+	if ((message == WM_NCPAINT || message == WM_NCACTIVATE) && AfxGetAppSettings().bUseDarkTheme && !m_bFullScreen) {
+		RECT pin;
+		if (CompactPinRect(m_hWnd, pin)) {
+			HDC dc = ::GetWindowDC(m_hWnd);
+			if (dc) {
+				HBRUSH bg = ::CreateSolidBrush(RGB(32, 32, 32));
+				::FillRect(dc, &pin, bg);
+				::DeleteObject(bg);
+				const int mode = AfxGetAppSettings().iOnTop;
+				::SetBkMode(dc, TRANSPARENT);
+				::SetTextColor(dc, mode ? RGB(170, 131, 230) : RGB(180, 180, 180));
+				const wchar_t* labels[] = { L"\u25c7", L"\u25c6", L"P2", L"P3" };
+				::DrawTextW(dc, labels[std::clamp(mode, 0, 3)], -1, &pin, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+				::ReleaseDC(m_hWnd, dc);
+			}
+		}
+	}
 	return ret;
 }
 
