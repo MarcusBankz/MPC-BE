@@ -463,7 +463,7 @@ int CPlayerToolBar::GetVolume()
 
 int CPlayerToolBar::GetMinWidth()
 {
-	return m_nButtonHeight * 12 + 155 + m_nWidthIncrease;
+	return m_nButtonHeight * 12 + 245 + m_nWidthIncrease;
 }
 
 void CPlayerToolBar::SetVolume(int volume)
@@ -722,9 +722,10 @@ void CPlayerToolBar::OnInitialUpdate()
 	const int offset_right = 6;
 	int offset = 60;
 	if (AfxGetAppSettings().bUseDarkTheme) {
+		offset = 150;
 		if (r.Height() > 30) {
-			offset = (60 + offset_right) * r.Height() / 30 - offset_right;
-			m_nWidthIncrease = offset - 60;
+			offset = (150 + offset_right) * r.Height() / 30 - offset_right;
+			m_nWidthIncrease = offset - 150;
 		}
 		vr2.SetRect(r.right + br.right - offset, r.top, r.right + br.right + offset_right, r.bottom);
 	} else {
@@ -741,7 +742,7 @@ void CPlayerToolBar::OnInitialUpdate()
 	CRect r10, r12;
 	GetItemRect(10, &r10);
 	GetItemRect(12, &r12);
-	SetButtonInfo(11, GetItemID(11), TBBS_SEPARATOR | TBBS_DISABLED, vr2.left - r10.right - r12.Width());
+	SetButtonInfo(11, GetItemID(11), TBBS_SEPARATOR | TBBS_DISABLED, std::max(0L, vr2.left - r10.right - r12.Width()));
 }
 
 BOOL CPlayerToolBar::OnVolumeMute(UINT nID)
