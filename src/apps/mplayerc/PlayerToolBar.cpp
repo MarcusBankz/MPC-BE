@@ -549,6 +549,8 @@ BEGIN_MESSAGE_MAP(CPlayerToolBar, CToolBar)
 
 	ON_WM_NCPAINT()
 	ON_WM_LBUTTONDOWN()
+	ON_WM_LBUTTONUP()
+	ON_WM_CAPTURECHANGED()
 	ON_WM_RBUTTONDOWN()
 	ON_NOTIFY_EX_RANGE(TTN_NEEDTEXTW, 0, 0xFFFF, OnToolTipNotify)
 	ON_WM_MOUSEMOVE()
@@ -900,6 +902,12 @@ void CPlayerToolBar::OnMouseMove(UINT nFlags, CPoint point)
 		CRect area;
 		GetItemRect(11, &area);
 		const CRect timeline = CompactTimelineRect(area);
+		if (m_compactSeeking && GetCapture() == this && timeline.Width() >= 24) {
+			const double fraction = std::clamp(static_cast<double>(point.x - timeline.left) / timeline.Width(), 0.0, 1.0);
+			if (m_pMainFrame->GetDur() > 0) m_pMainFrame->SeekTo(static_cast<REFERENCE_TIME>(fraction * m_pMainFrame->GetDur()), false);
+			Invalidate(FALSE);
+			return;
+		}
 		if (timeline.Width() >= 24 && timeline.PtInRect(point)) {
 			::SetCursor(AfxGetApp()->LoadStandardCursor(IDC_HAND));
 			return;
@@ -979,6 +987,8 @@ void CPlayerToolBar::OnLButtonDown(UINT nFlags, CPoint point)
 		GetItemRect(11, &area);
 		const CRect timeline = CompactTimelineRect(area);
 		if (timeline.Width() >= 24 && timeline.PtInRect(point) && m_pMainFrame->GetDur() > 0) {
+			m_compactSeeking = true;
+			SetCapture();
 			const double fraction = std::clamp(static_cast<double>(point.x - timeline.left) / timeline.Width(), 0.0, 1.0);
 			m_pMainFrame->SeekTo(static_cast<REFERENCE_TIME>(fraction * m_pMainFrame->GetDur()));
 			Invalidate(FALSE);
@@ -1017,12 +1027,30 @@ void CPlayerToolBar::OnLButtonDown(UINT nFlags, CPoint point)
 	}
 }
 
+void CPlayerToolBar::OnLButtonUp(UINT nFlags, CPoint point)
+{
+	if (m_compactSeeking) {
+		m_compactSeeking = false;
+		if (GetCapture() == this) ReleaseCapture();
+		Invalidate(FALSE);
+		return;
+	}
+	__super::OnLButtonUp(nFlags, point);
+}
+
+void CPlayerToolBar::OnCaptureChanged(CWnd* pWnd)
+{
+	m_compactSeeking = false;
+	__super::OnCaptureChanged(pWnd);
+}
+
 int CPlayerToolBar::getHitButtonIdx(CPoint point)
 {
 	int hit = -1;
 	CRect r;
 
 	for (int i = 0, j = GetToolBarCtrl().GetButtonCount(); i < j; i++) {
+		if (GetToolBarCtrl().IsButtonHidden(GetItemID(i))) continue;
 		GetItemRect(i, r);
 
 		if (r.PtInRect(point)) {
