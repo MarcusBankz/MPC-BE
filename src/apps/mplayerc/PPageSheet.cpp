@@ -21,9 +21,45 @@
 
 #include "stdafx.h"
 #include "PPageSheet.h"
+#include "MainFrm.h"
 #include "controls/DarkTheme.h"
 #include <ExtLib/ui/TreePropSheet/PropPageFrameDefault.h>
 #include <HighDPI.h>
+
+BOOL CCompactABPrefs::OnInitDialog()
+{
+	CPPageBase::OnInitDialog();
+	const auto& s = AfxGetAppSettings();
+	CheckDlgButton(IDC_AB_AUTO, s.abAutomatic ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_AB_ONLY, s.abOnly ? BST_CHECKED : BST_UNCHECKED);
+	SetDlgItemInt(IDC_AB_REPEATS, s.abRepeats, FALSE);
+	CString rate; rate.Format(L"%.3g", s.abRate);
+	SetDlgItemText(IDC_AB_RATE, rate);
+	return TRUE;
+}
+BOOL CCompactABPrefs::OnCommand(WPARAM w, LPARAM l)
+{
+	if (l && LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE &&
+		(HIWORD(w) == BN_CLICKED || HIWORD(w) == EN_CHANGE)) SetModified();
+	return CPPageBase::OnCommand(w,l);
+}
+BOOL CCompactABPrefs::OnApply()
+{
+	BOOL ok = FALSE;
+	const UINT repeats = GetDlgItemInt(IDC_AB_REPEATS, &ok, FALSE);
+	CString value; GetDlgItemText(IDC_AB_RATE, value);
+	wchar_t* end = nullptr;
+	const double rate = wcstod(value.GetString(), &end);
+	if (!ok || repeats > 100000 || !end || *end || !std::isfinite(rate) || rate < 0.125 || rate > 8.0) {
+		AfxMessageBox(L"Enter a repeat count from 0 to 100000 and a speed from 0.125 to 8.");
+		return FALSE;
+	}
+	auto& s = AfxGetAppSettings();
+	s.abOnly = IsDlgButtonChecked(IDC_AB_ONLY) == BST_CHECKED;
+	s.abAutomatic = s.abOnly || IsDlgButtonChecked(IDC_AB_AUTO) == BST_CHECKED;
+	s.abRepeats = repeats; s.abRate = rate;
+	return CPPageBase::OnApply();
+}
 
 // CPPageSheet
 
@@ -55,6 +91,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_windowsize);
 	AddPage(&m_webserver);
 	AddPage(&m_playback);
+	AddPage(&m_abPrefs);
 	AddPage(&m_dvd);
 	AddPage(&m_tuner);
 	AddPage(&m_youtube);

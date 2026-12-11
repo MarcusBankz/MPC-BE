@@ -22,6 +22,11 @@
 #include "stdafx.h"
 
 #include "MainFrm.h"
+#include "rapidjsonHelper.h"
+#include "ExtLib/rapidjson/include/rapidjson/writer.h"
+#include "ExtLib/rapidjson/include/rapidjson/stringbuffer.h"
+#include <fstream>
+#include <iterator>
 #include <afxglobals.h>
 #include <..\src\mfc\afximpl.h>
 
@@ -285,6 +290,8 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND(ID_REPEAT_FOREVER, OnRepeatForever)
 	ON_UPDATE_COMMAND_UI(ID_REPEAT_FOREVER, OnUpdateRepeatForever)
 	ON_COMMAND_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnABRepeat)
+	ON_COMMAND_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnCompactABCommand)
+	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnUpdateCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnUpdateABRepeat)
 
 	ON_COMMAND(ID_VIEW_CAPTIONMENU, OnViewCaptionmenu)
@@ -2594,7 +2601,8 @@ void CMainFrame::OnTimer(UINT_PTR nIDEvent)
 						m_pMS->GetDuration(&rtDur);
 						m_pMS->GetCurrentPosition(&rtNow);
 
-						if (m_abRepeatPositionBEnabled && rtNow >= m_abRepeatPositionB) {
+						if (AdvanceCompactAB(rtNow)) return;
+						if (!m_abSeeking && m_compactAB.enabled && !m_compactAB.hasActive() && m_abRepeatPositionBEnabled && rtNow >= m_abRepeatPositionB && GetMediaState() == State_Running) {
 							PerformABRepeat();
 							return;
 						}
@@ -3157,7 +3165,10 @@ bool CMainFrame::GraphEventComplete()
 
 	CAppSettings& s = AfxGetAppSettings();
 
-	if (m_abRepeatPositionAEnabled || m_abRepeatPositionBEnabled) {
+	if (m_compactAB.hasActive() && AdvanceCompactAB(m_wndSeekBar.GetRange())) {
+		return true;
+	}
+	if (m_compactAB.enabled && !m_compactAB.hasActive() && m_abRepeatPositionBEnabled) {
 		PerformABRepeat();
 	}
 	else if (g_compactRepeatOne && GetPlaybackMode() == PM_FILE && !m_bIsLiveOnline && m_pMS) {
@@ -4771,6 +4782,7 @@ void CMainFrame::OnFilePostOpenMedia(std::unique_ptr<OpenMediaData>& pOMD)
 		SendMessageW(WM_COMMAND, ID_PLAY_PAUSE);
 	}
 	s.nCLSwitches &= ~CLSW_OPEN;
+	LoadCompactAB();
 
 	SendNowPlayingToApi();
 
@@ -4878,6 +4890,10 @@ void CMainFrame::OnFilePostOpenMedia(std::unique_ptr<OpenMediaData>& pOMD)
 void CMainFrame::OnFilePostCloseMedia()
 {
 	DLog(L"CMainFrame::OnFilePostCloseMedia() : start");
+	m_compactAB.resetMedia();
+	m_abDataPath.Empty();
+	m_abStorageOK = true;
+	DisableABRepeat();
 
 	SetPlaybackMode(PM_NONE);
 	SetLoadState(MLS_CLOSED);
@@ -17204,10 +17220,9 @@ void CMainFrame::SeekTo(REFERENCE_TIME rtPos, bool bShowOSD/* = true*/)
 	m_bGraphEventComplete = false;
 	m_nStepForwardCount = 0;
 
-	if (m_abRepeatPositionAEnabled && rtPos < m_abRepeatPositionA ||
-		m_abRepeatPositionBEnabled && rtPos > m_abRepeatPositionB)
-	{
-		DisableABRepeat();
+	if (!m_abSeeking && m_compactAB.enabled && (m_abRepeatPositionAEnabled && rtPos < m_abRepeatPositionA ||
+		m_abRepeatPositionBEnabled && rtPos > m_abRepeatPositionB)) {
+		m_compactAB.suspend();
 	}
 
 	OnTimer(TIMER_STREAMPOSPOLLER);
@@ -21268,6 +21283,229 @@ LRESULT CALLBACK CMainFrame::MenuHookProc(int nCode, WPARAM wParam, LPARAM lPara
 	return ::CallNextHookEx(m_MenuHook, nCode, wParam, lParam);
 }
 
+namespace {
+class CompactABManager : public CDialog {
+public:
+	CompactAB::SavedList data;
+	int playIndex = -1;
+	CompactABManager(const CompactAB::SavedList& list, CWnd* parent)
+		: CDialog(IDD_COMPACT_AB_MANAGER, parent), data(list) {}
+protected:
+	CListBox* List() { return static_cast<CListBox*>(GetDlgItem(IDC_AB_LIST)); }
+	void Refresh(int selected) {
+		auto* list = List(); list->ResetContent();
+		for (const auto& seg : data.segments) {
+			CString line; line.Format(L"%.3f - %.3f s    %.3gx    %u passes", seg.start / 1000.0, seg.end / 1000.0, seg.rate, seg.repeats);
+			list->AddString(line);
+		}
+		if (!data.segments.empty()) list->SetCurSel(std::clamp(selected, 0, static_cast<int>(data.segments.size()) - 1));
+		Fill();
+	}
+	void Fill() {
+		int i = List()->GetCurSel();
+		if (i < 0) return;
+		const auto& seg = data.segments[i];
+		CString v; v.Format(L"%lld", static_cast<long long>(seg.start)); SetDlgItemText(IDC_AB_START,v);
+		v.Format(L"%lld", static_cast<long long>(seg.end)); SetDlgItemText(IDC_AB_END,v);
+		v.Format(L"%.6g",seg.rate); SetDlgItemText(IDC_AB_RATE,v);
+		SetDlgItemInt(IDC_AB_REPEATS,seg.repeats,FALSE);
+	}
+	BOOL OnInitDialog() override {
+		CDialog::OnInitDialog();
+		CheckDlgButton(IDC_AB_CHRONO,data.chronological ? BST_CHECKED : BST_UNCHECKED);
+		Refresh(0); return TRUE;
+	}
+	void OnOK() override {
+		data.chronological = IsDlgButtonChecked(IDC_AB_CHRONO) == BST_CHECKED;
+		CDialog::OnOK();
+	}
+	BOOL OnCommand(WPARAM w, LPARAM l) override {
+		const int id = LOWORD(w), i = List()->GetCurSel();
+		if (id == IDC_AB_LIST && HIWORD(w) == LBN_SELCHANGE) { Fill(); return TRUE; }
+		if (i >= 0 && id == IDC_AB_EDIT) {
+			CString a,b,r; GetDlgItemText(IDC_AB_START,a); GetDlgItemText(IDC_AB_END,b); GetDlgItemText(IDC_AB_RATE,r);
+			BOOL ok = FALSE; auto repeats = GetDlgItemInt(IDC_AB_REPEATS,&ok,FALSE);
+			wchar_t *ae=nullptr,*be=nullptr,*re=nullptr;
+			CompactAB::Segment seg{_wcstoi64(a.GetString(),&ae,10),_wcstoi64(b.GetString(),&be,10),wcstod(r.GetString(),&re),repeats};
+			if (!ok || repeats > 100000 || a.IsEmpty() || b.IsEmpty() || !ae || *ae || !be || *be || !re || *re || !seg.valid() || seg.rate < 0.125 || seg.rate > 8.0) {
+				AfxMessageBox(L"Invalid segment values."); return TRUE;
+			}
+			data.segments[i] = seg; Refresh(i); return TRUE;
+		}
+		if (i >= 0 && id == IDC_AB_DELETE) { data.segments.erase(data.segments.begin()+i); Refresh(i); return TRUE; }
+		if (i >= 0 && (id == IDC_AB_UP || id == IDC_AB_DOWN)) {
+			int j = i + (id == IDC_AB_UP ? -1 : 1);
+			if (j >= 0 && j < static_cast<int>(data.segments.size())) { std::swap(data.segments[i],data.segments[j]); Refresh(j); }
+			return TRUE;
+		}
+		if (i >= 0 && id == IDC_AB_PLAY) { playIndex=i; OnOK(); return TRUE; }
+		return CDialog::OnCommand(w,l);
+	}
+};
+}
+
+void CMainFrame::LoadCompactAB()
+{
+	m_compactAB.resetMedia();
+	m_abStorageOK = true;
+	m_abDataPath.Empty();
+	if (GetPlaybackMode() != PM_FILE) return;
+	const CString name = GetCurFileName();
+	if (name.IsEmpty() || ::PathIsURLW(name) || !::PathFileExistsW(name) || ::PathIsDirectoryW(name)) return;
+	const std::filesystem::path video(name.GetString());
+	const auto path = video.parent_path() / L"MPC-BE Data" / (video.filename().wstring() + L".json");
+	m_abDataPath = path.c_str();
+	std::error_code ec;
+	if (std::filesystem::exists(path,ec)) {
+		std::ifstream in(path,std::ios::binary);
+		std::string bytes((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
+		rapidjson::Document doc;
+		doc.Parse(bytes.c_str());
+		if (!in.is_open() || doc.HasParseError() || !doc.IsObject() || !doc.HasMember("abSegments") || !doc["abSegments"].IsArray()) {
+			m_abStorageOK = false;
+			m_OSD.DisplayMessage(OSD_TOPLEFT,L"A-B metadata could not be read; file preserved.");
+			return;
+		}
+		if (doc.HasMember("abChronological") && doc["abChronological"].IsBool()) m_compactAB.saved.chronological=doc["abChronological"].GetBool();
+		for (const auto& v : doc["abSegments"].GetArray()) {
+			if (!v.IsObject() || !v.HasMember("startMs") || !v["startMs"].IsInt64() || !v.HasMember("endMs") || !v["endMs"].IsInt64() || !v.HasMember("rate") || !v["rate"].IsNumber() || !v.HasMember("repeats") || !v["repeats"].IsUint()) { m_abStorageOK=false; break; }
+			CompactAB::Segment seg{v["startMs"].GetInt64(),v["endMs"].GetInt64(),v["rate"].GetDouble(),v["repeats"].GetUint()};
+			if (!seg.valid() || seg.rate < 0.125 || seg.rate > 8.0 || seg.repeats > 100000) { m_abStorageOK=false; break; }
+			m_compactAB.saved.segments.push_back(seg);
+		}
+		if (!m_abStorageOK) { m_compactAB.saved.segments.clear(); m_OSD.DisplayMessage(OSD_TOPLEFT,L"Invalid A-B metadata; file preserved."); return; }
+	} else if (ec) { m_abStorageOK=false; return; }
+	const auto& s=AfxGetAppSettings();
+	m_compactAB.automatic=s.abAutomatic || s.abOnly; m_compactAB.segmentsOnly=s.abOnly;
+	if (m_compactAB.enabled && m_compactAB.automatic) {
+		const auto order=m_compactAB.saved.order(false);
+		if (!order.empty()) ActivateCompactAB(order.front());
+	}
+}
+
+bool CMainFrame::SaveCompactAB()
+{
+	if (!m_abStorageOK || m_abDataPath.IsEmpty()) return false;
+	const std::filesystem::path path(m_abDataPath.GetString());
+	std::error_code ec;
+	rapidjson::Document doc; doc.SetObject();
+	if (std::filesystem::exists(path,ec)) {
+		std::ifstream in(path,std::ios::binary);
+		std::string bytes((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
+		doc.Parse(bytes.c_str());
+		if (!in.is_open() || doc.HasParseError() || !doc.IsObject()) return false;
+	} else if (ec) return false;
+	auto& alloc=doc.GetAllocator();
+	rapidjson::Value list(rapidjson::kArrayType);
+	for (const auto& seg : m_compactAB.saved.segments) {
+		rapidjson::Value v(rapidjson::kObjectType);
+		v.AddMember("startMs",static_cast<int64_t>(seg.start),alloc);
+		v.AddMember("endMs",static_cast<int64_t>(seg.end),alloc);
+		v.AddMember("rate",seg.rate,alloc); v.AddMember("repeats",seg.repeats,alloc);
+		list.PushBack(v,alloc);
+	}
+	doc.RemoveMember("abSegments"); doc.RemoveMember("abChronological");
+	doc.AddMember("abSegments",list,alloc); doc.AddMember("abChronological",m_compactAB.saved.chronological,alloc);
+	rapidjson::StringBuffer buffer; rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+	if (!doc.Accept(writer)) return false;
+	std::filesystem::create_directories(path.parent_path(),ec); if (ec) return false;
+	const auto temp=path.wstring()+L".tmp."+std::to_wstring(GetCurrentProcessId());
+	std::ofstream out(std::filesystem::path(temp),std::ios::binary|std::ios::trunc);
+	out.write(buffer.GetString(),static_cast<std::streamsize>(buffer.GetSize())); out.close();
+	if (!out || !::MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
+		::DeleteFileW(temp.c_str()); return false;
+	}
+	return true;
+}
+
+void CMainFrame::StopCompactAB()
+{
+	if (m_compactAB.hasActive()) {
+		if (m_pMS && GetPlaybackMode()==PM_FILE && SUCCEEDED(m_pMS->SetRate(m_abPreviousRate))) m_PlaybackRate=m_abPreviousRate;
+		m_abRepeatPositionAEnabled=m_abRepeatPositionBEnabled=false;
+		m_abRepeatPositionA=m_abRepeatPositionB=0;
+	}
+	m_compactAB.active=std::numeric_limits<size_t>::max();
+	m_compactAB.pass.reset();
+}
+
+bool CMainFrame::ActivateCompactAB(size_t index)
+{
+	if (!m_pMS || GetPlaybackMode()!=PM_FILE || index>=m_compactAB.saved.segments.size()) return false;
+	const auto seg=m_compactAB.saved.segments[index];
+	REFERENCE_TIME duration=0;
+	if (FAILED(m_pMS->GetDuration(&duration)) || !seg.valid() || seg.end>duration/10000) return false;
+	const bool wasActive=m_compactAB.hasActive();
+	if (!wasActive) m_abPreviousRate=m_PlaybackRate;
+	if (FAILED(m_pMS->SetRate(seg.rate))) { m_OSD.DisplayMessage(OSD_TOPLEFT,L"A-B segment speed is not supported."); return false; }
+	if (!m_compactAB.activate(index)) return false;
+	m_PlaybackRate=seg.rate;
+	m_compactAB.resume();
+	m_abRepeatPositionA=seg.start*10000; m_abRepeatPositionB=seg.end*10000;
+	m_abRepeatPositionAEnabled=m_abRepeatPositionBEnabled=true;
+	m_abSeeking=true; SeekTo(m_abRepeatPositionA,false); m_abSeeking=false;
+	m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
+	return true;
+}
+
+bool CMainFrame::AdvanceCompactAB(REFERENCE_TIME position)
+{
+	if (m_abSeeking || !m_compactAB.enabled || !m_compactAB.hasActive() || (!m_bGraphEventComplete && GetMediaState()!=State_Running)) return false;
+	const auto& seg=m_compactAB.saved.segments[m_compactAB.active];
+	if (position/10000<seg.end) return false;
+	if (m_compactAB.pass.atEnd(seg)==CompactAB::Boundary::repeat) {
+		PerformABRepeat(); return true;
+	}
+	const auto order=m_compactAB.saved.order(false);
+	const auto it=std::find(order.begin(),order.end(),m_compactAB.active);
+	if (m_compactAB.automatic && it!=order.end() && it+1!=order.end() && ActivateCompactAB(*(it+1))) return true;
+	const bool only=m_compactAB.segmentsOnly;
+	StopCompactAB(); m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
+	if (only) { SendMessageW(WM_COMMAND,ID_PLAY_PAUSE); return true; }
+	return false;
+}
+
+void CMainFrame::OnUpdateCompactABCommand(CCmdUI* ui)
+{
+	const bool file=m_eMediaLoadState==MLS_LOADED && GetPlaybackMode()==PM_FILE && !m_abDataPath.IsEmpty();
+	ui->Enable(file && (ui->m_nID!=ID_AB_FINISH && ui->m_nID!=ID_AB_INFINITE || m_compactAB.hasActive()));
+	if (ui->m_nID==ID_AB_TOGGLE) ui->SetCheck(m_compactAB.enabled);
+	if (ui->m_nID==ID_AB_INFINITE) ui->SetCheck(m_compactAB.pass.infiniteOverride);
+}
+
+void CMainFrame::OnCompactABCommand(UINT id)
+{
+	if (m_eMediaLoadState!=MLS_LOADED || GetPlaybackMode()!=PM_FILE || m_abDataPath.IsEmpty()) return;
+	switch(id) {
+	case ID_AB_TOGGLE:
+		if (m_compactAB.enabled) m_compactAB.suspend();
+		else { m_compactAB.resume(); if (m_compactAB.hasActive()) { m_abSeeking=true; SeekTo(m_abRepeatPositionA,false); m_abSeeking=false; } }
+		m_OSD.DisplayMessage(OSD_TOPLEFT,m_compactAB.enabled?L"A-B enabled":L"A-B suspended");
+		break;
+	case ID_AB_SAVE: {
+		if (!m_abRepeatPositionAEnabled || !m_abRepeatPositionBEnabled || m_abRepeatPositionB<=m_abRepeatPositionA) { AfxMessageBox(L"Set both A and B markers first."); break; }
+		const auto& s=AfxGetAppSettings();
+		m_compactAB.markers.setA(m_abRepeatPositionA/10000); m_compactAB.markers.setB(m_abRepeatPositionB/10000);
+		if (!m_compactAB.saveMarkers(s.abRate,s.abRepeats)) break;
+		if (!SaveCompactAB()) { m_compactAB.saved.segments.pop_back(); AfxMessageBox(L"Could not save A-B metadata."); }
+		else m_OSD.DisplayMessage(OSD_TOPLEFT,L"A-B segment saved");
+		break;
+	}
+	case ID_AB_MANAGER: {
+		CompactABManager dialog(m_compactAB.saved,this);
+		if (dialog.DoModal()!=IDOK) break;
+		const auto old=m_compactAB.saved;
+		StopCompactAB(); m_compactAB.saved=dialog.data;
+		if (!SaveCompactAB()) { m_compactAB.saved=old; AfxMessageBox(L"Could not save A-B metadata."); break; }
+		if (dialog.playIndex>=0 && ActivateCompactAB(static_cast<size_t>(dialog.playIndex))) SendMessageW(WM_COMMAND,ID_PLAY_PLAY);
+		break;
+	}
+	case ID_AB_FINISH: if (m_compactAB.hasActive()) m_compactAB.pass.finish(); break;
+	case ID_AB_INFINITE: if (m_compactAB.hasActive()) m_compactAB.pass.toggleInfinite(); break;
+	}
+	m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
+}
+
 void CMainFrame::OnUpdateABRepeat(CCmdUI* pCmdUI)
 {
 	bool canABRepeat = GetPlaybackMode() == PM_FILE || GetPlaybackMode() == PM_DVD;
@@ -21297,6 +21535,7 @@ void CMainFrame::OnUpdateABRepeat(CCmdUI* pCmdUI)
 
 void CMainFrame::OnABRepeat(UINT nID)
 {
+	if (m_compactAB.hasActive()) StopCompactAB();
 	switch (nID) {
 	case ID_PLAY_REPEAT_AB:
 		if (m_abRepeatPositionAEnabled || m_abRepeatPositionBEnabled) { //only support disabling from the menu
@@ -21359,7 +21598,7 @@ void CMainFrame::OnABRepeat(UINT nID)
 			else if (SUCCEEDED(m_pMS->GetCurrentPosition(&m_abRepeatPositionB))) {
 				if (m_abRepeatPositionB > 0 && m_abRepeatPositionB > m_abRepeatPositionA && rtDur >= m_abRepeatPositionB) {
 					m_abRepeatPositionBEnabled = true;
-					if (GetMediaState() == State_Running) {
+					if (GetMediaState() == State_Running && m_compactAB.enabled && !m_compactAB.hasActive()) {
 						PerformABRepeat(); //we just set loop point B, so we need to repeat right now
 					}
 				}
@@ -21376,7 +21615,10 @@ void CMainFrame::OnABRepeat(UINT nID)
 
 void CMainFrame::PerformABRepeat()
 {
+	if (m_abSeeking) return;
+	m_abSeeking = true;
 	SeekTo(m_abRepeatPositionA);
+	m_abSeeking = false;
 
 	if (GetMediaState() == State_Stopped) {
 		SendMessage(WM_COMMAND, ID_PLAY_PLAY);
@@ -21385,6 +21627,7 @@ void CMainFrame::PerformABRepeat()
 
 void CMainFrame::DisableABRepeat()
 {
+	StopCompactAB();
 	m_abRepeatPositionAEnabled = false;
 	m_abRepeatPositionBEnabled = false;
 	m_abRepeatPositionA = 0;

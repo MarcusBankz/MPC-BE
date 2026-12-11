@@ -27,6 +27,15 @@
 #include "PPageMouse.h"
 #include "PPageLogo.h"
 #include "PPagePlayback.h"
+#include "PPageBase.h"
+class CCompactABPrefs : public CPPageBase {
+public:
+	CCompactABPrefs() : CPPageBase(IDD_COMPACT_AB_PREFS, IDD_COMPACT_AB_PREFS) {}
+protected:
+	BOOL OnInitDialog() override;
+	BOOL OnApply() override;
+	BOOL OnCommand(WPARAM w, LPARAM l) override;
+};
 #include "PPageDVD.h"
 #include "PPageVideo.h"
 #include "PPageColor.h"
@@ -83,6 +92,7 @@ private:
 	CPPageWindowSize      m_windowsize;
 	CPPageWebServer       m_webserver;
 	CPPagePlayback        m_playback;
+	CCompactABPrefs       m_abPrefs;
 	CPPageDVD             m_dvd;
 	CPPageCapture         m_tuner;
 	CPPageYoutube         m_youtube;

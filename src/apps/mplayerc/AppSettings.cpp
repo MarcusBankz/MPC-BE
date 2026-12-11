@@ -254,6 +254,11 @@ void CAppSettings::CreateCommands()
 	addcmd(ID_PLAY_REPEAT_AB,			IDS_PLAYLOOPMODE_AB);
 	addcmd(ID_PLAY_REPEAT_AB_MARK_A,	IDS_PLAYLOOPMODE_AB_MARK_A,	VK_OEM_4);
 	addcmd(ID_PLAY_REPEAT_AB_MARK_B,	IDS_PLAYLOOPMODE_AB_MARK_B,	VK_OEM_6);
+	addcmd(ID_AB_TOGGLE, IDS_AB_TOGGLE);
+	addcmd(ID_AB_SAVE, IDS_AB_SAVE);
+	addcmd(ID_AB_MANAGER, IDS_AB_MANAGER);
+	addcmd(ID_AB_FINISH, IDS_AB_FINISH);
+	addcmd(ID_AB_INFINITE, IDS_AB_INFINITE);
 	addcmd(ID_NAVIGATE_TUNERSCAN,		IDS_NAVIGATE_TUNERSCAN,		'T', FSHIFT);
 
 	addcmd(ID_MENU_RECENT_FILES,		IDS_AG_MENU_RECENT_FILES);
@@ -469,6 +474,8 @@ void CAppSettings::ResetSettings()
 	nVolumeStep = 5;
 	nSpeedStep = 0; // auto
 	bSpeedNotReset = false;
+	abAutomatic = abOnly = false;
+	abRepeats = 3; abRate = 1.0;
 
 	strAudioRendererDisplayName = L"MPC Audio Renderer";
 	strAudioRendererDisplayName2.Empty();
@@ -918,6 +925,10 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_SPEED_STEP, nSpeedStep);
 	nSpeedStep = discard(nSpeedStep, 0, g_SpeedSteps);
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_SPEED_NOTRESET, bSpeedNotReset);
+	profile.ReadBool(L"A-B Playback", L"Automatic", abAutomatic);
+	profile.ReadBool(L"A-B Playback", L"SegmentsOnly", abOnly);
+	profile.ReadUInt(L"A-B Playback", L"Repeats", abRepeats, 0, 100000);
+	profile.ReadDouble(L"A-B Playback", L"Rate", abRate, 0.125, 8.0);
 
 	m_VRSettings.Load();
 
@@ -1648,6 +1659,10 @@ void CAppSettings::SaveSettings()
 	profile.WriteInt(IDS_R_SETTINGS, IDS_RS_VOLUME_STEP, nVolumeStep);
 	profile.WriteInt(IDS_R_SETTINGS, IDS_RS_SPEED_STEP, nSpeedStep);
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_SPEED_NOTRESET, bSpeedNotReset);
+	profile.WriteBool(L"A-B Playback", L"Automatic", abAutomatic);
+	profile.WriteBool(L"A-B Playback", L"SegmentsOnly", abOnly);
+	profile.WriteUInt(L"A-B Playback", L"Repeats", abRepeats);
+	profile.WriteDouble(L"A-B Playback", L"Rate", abRate);
 
 	profile.WriteInt(IDS_R_SETTINGS, IDS_RS_ONTOP, iOnTop);
 

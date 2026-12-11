@@ -22,6 +22,7 @@
 #pragma once
 
 #include "Misc.h"
+#include "CompactABPlayback.h"
 #include "PlayerChildView.h"
 #include "PlayerPreView.h"
 #include "PlayerFlyBar.h"
@@ -333,6 +334,18 @@ class CMainFrame : public CFrameWnd, public CDropTarget, public CDPI
 	int m_nLoops;
 	REFERENCE_TIME m_abRepeatPositionA, m_abRepeatPositionB, m_fileEndPosition;
 	bool m_abRepeatPositionAEnabled, m_abRepeatPositionBEnabled;
+	CompactAB::Playback m_compactAB;
+	bool m_abSeeking = false;
+	bool m_abStorageOK = true;
+	CString m_abDataPath;
+	double m_abPreviousRate = 1.0;
+	void LoadCompactAB();
+	bool SaveCompactAB();
+	bool ActivateCompactAB(size_t index);
+	bool AdvanceCompactAB(REFERENCE_TIME position);
+	void StopCompactAB();
+	void OnCompactABCommand(UINT id);
+	void OnUpdateCompactABCommand(CCmdUI* ui);
 
 	bool m_bCustomGraph;
 	bool m_bShockwaveGraph;

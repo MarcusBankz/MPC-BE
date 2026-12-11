@@ -327,6 +327,45 @@ BEGIN
     CONTROL         "Start playback from Main Title",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,164,220,9
 END
 
+IDD_COMPACT_AB_PREFS DIALOGEX 0, 0, 296, 264
+STYLE DS_SETFONT | WS_CHILD
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    GROUPBOX "Saved segments",IDC_STATIC,5,5,286,89
+    CONTROL "Automatically play saved A-B segments",IDC_AB_AUTO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,18,270,12
+    CONTROL "Only play saved A-B segments",IDC_AB_ONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,34,270,12
+    LTEXT "Default repeat count (0 = infinite):",IDC_STATIC,12,52,190,10
+    EDITTEXT IDC_AB_REPEATS,210,49,66,14,ES_NUMBER | WS_TABSTOP
+    LTEXT "Default segment speed (x):",IDC_STATIC,12,73,190,10
+    EDITTEXT IDC_AB_RATE,210,70,66,14,ES_AUTOHSCROLL | WS_TABSTOP
+    GROUPBOX "Storage",IDC_STATIC,5,100,286,46
+    LTEXT "One JSON per video in the shared MPC-BE Data folder alongside your videos.",IDC_STATIC,12,114,270,25
+END
+
+IDD_COMPACT_AB_MANAGER DIALOGEX 0, 0, 310, 210
+STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+CAPTION "Saved A-B Segments"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    LISTBOX IDC_AB_LIST,7,7,296,87,LBS_NOTIFY | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Start (ms)",IDC_STATIC,7,101,60,10
+    LTEXT "End (ms)",IDC_STATIC,83,101,60,10
+    LTEXT "Speed (x)",IDC_STATIC,159,101,60,10
+    LTEXT "Passes (0 = inf.)",IDC_STATIC,235,101,68,10
+    EDITTEXT IDC_AB_START,7,113,70,14,ES_NUMBER | WS_TABSTOP
+    EDITTEXT IDC_AB_END,83,113,70,14,ES_NUMBER | WS_TABSTOP
+    EDITTEXT IDC_AB_RATE,159,113,70,14,ES_AUTOHSCROLL | WS_TABSTOP
+    EDITTEXT IDC_AB_REPEATS,235,113,68,14,ES_NUMBER | WS_TABSTOP
+    PUSHBUTTON "Update",IDC_AB_EDIT,7,134,56,15
+    PUSHBUTTON "Up",IDC_AB_UP,68,134,45,15
+    PUSHBUTTON "Down",IDC_AB_DOWN,118,134,45,15
+    PUSHBUTTON "Delete",IDC_AB_DELETE,168,134,56,15
+    PUSHBUTTON "Play",IDC_AB_PLAY,229,134,74,15
+    CONTROL "Chronological order",IDC_AB_CHRONO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,158,170,12
+    DEFPUSHBUTTON "OK",IDOK,197,187,50,15
+    PUSHBUTTON "Cancel",IDCANCEL,253,187,50,15
+END
+
 IDD_PPAGEPLAYBACK DIALOGEX 0, 0, 296, 264
 STYLE DS_SETFONT | WS_CHILD
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
@@ -1755,6 +1794,11 @@ BEGIN
             MENUITEM "A-B (&Reset)",                ID_PLAY_REPEAT_AB
             MENUITEM "A-B (Mark &A)",               ID_PLAY_REPEAT_AB_MARK_A
             MENUITEM "A-B (Mark &B)",               ID_PLAY_REPEAT_AB_MARK_B
+            MENUITEM "A-B Enable / Disable", ID_AB_TOGGLE
+            MENUITEM "Save A-B Segment", ID_AB_SAVE
+            MENUITEM "Saved A-B Segments...", ID_AB_MANAGER
+            MENUITEM "Finish Current Segment", ID_AB_FINISH
+            MENUITEM "Temporary Infinite Repeat", ID_AB_INFINITE
         END
         MENUITEM SEPARATOR
         MENUITEM "&Increase Rate",              ID_PLAY_INCRATE
@@ -1827,6 +1871,11 @@ BEGIN
             MENUITEM "A-B (&Reset)",                ID_PLAY_REPEAT_AB
             MENUITEM "A-B (Mark &A)",               ID_PLAY_REPEAT_AB_MARK_A
             MENUITEM "A-B (Mark &B)",               ID_PLAY_REPEAT_AB_MARK_B
+            MENUITEM "A-B Enable / Disable", ID_AB_TOGGLE
+            MENUITEM "Save A-B Segment", ID_AB_SAVE
+            MENUITEM "Saved A-B Segments...", ID_AB_MANAGER
+            MENUITEM "Finish Current Segment", ID_AB_FINISH
+            MENUITEM "Temporary Infinite Repeat", ID_AB_INFINITE
         END
         MENUITEM SEPARATOR
         MENUITEM "Fu&ll Screen",                ID_VIEW_FULLSCREEN
@@ -2024,6 +2073,11 @@ BEGIN
                 MENUITEM "A-B (&Reset)",                ID_PLAY_REPEAT_AB
                 MENUITEM "A-B (Mark &A)",               ID_PLAY_REPEAT_AB_MARK_A
                 MENUITEM "A-B (Mark &B)",               ID_PLAY_REPEAT_AB_MARK_B
+            MENUITEM "A-B Enable / Disable", ID_AB_TOGGLE
+            MENUITEM "Save A-B Segment", ID_AB_SAVE
+            MENUITEM "Saved A-B Segments...", ID_AB_MANAGER
+            MENUITEM "Finish Current Segment", ID_AB_FINISH
+            MENUITEM "Temporary Infinite Repeat", ID_AB_INFINITE
             END
             MENUITEM SEPARATOR
             MENUITEM "&Increase Rate",              ID_PLAY_INCRATE
@@ -2463,6 +2517,12 @@ BEGIN
     IDS_PLAYLOOPMODE_AB     "A-B Repeat: Reset Positions"
     IDS_PLAYLOOPMODE_AB_MARK_A "A-B Repeat: Mark A Position"
     IDS_PLAYLOOPMODE_AB_MARK_B "A-B Repeat: Mark B Position"
+    IDS_AB_TOGGLE "A-B: Enable or disable"
+    IDS_AB_SAVE "A-B: Save marked segment"
+    IDS_AB_MANAGER "A-B: Saved segment manager"
+    IDS_AB_FINISH "A-B: Finish current segment"
+    IDS_AB_INFINITE "A-B: Temporary infinite repeat"
+    IDD_COMPACT_AB_PREFS "Playback|A-B Playback"
     IDS_ADDTOPLAYLISTROMCLIPBOARD "Add to playlist from clipboard"
     IDS_MOVEWINDOWBYVIDEO_ONOFF "Move window by the video area: On/Off"
     IDS_MOVEWINDOWBYVIDEO_ON "Move window by the video area: On"

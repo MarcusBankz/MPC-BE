@@ -591,6 +591,9 @@ public:
 	bool			fRewind;
 	int				nSpeedStep;
 	bool			bSpeedNotReset;
+	bool abAutomatic = false, abOnly = false;
+	unsigned abRepeats = 3;
+	double abRate = 1.0;
 	bool			fUseInternalSelectTrackLogic;
 	CStringW		strSubtitlesLanguageOrder;
 	CStringW		strAudiosLanguageOrder;
