@@ -708,6 +708,7 @@ public:
 	void HideVideoWindow(bool fHide);
 
 	OAFilterState GetMediaState();
+	double CompactPlaybackRate() const { return m_PlaybackRate; }
 	REFERENCE_TIME GetPos(), GetDur();
 	bool GetNeighbouringKeyFrames(REFERENCE_TIME rtTarget, std::pair<REFERENCE_TIME, REFERENCE_TIME>& keyframes) const;
 	REFERENCE_TIME const GetClosestKeyFrame(REFERENCE_TIME rtTarget);
