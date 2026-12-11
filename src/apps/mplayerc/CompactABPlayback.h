@@ -1,0 +1,111 @@
+#pragma once
+
+// Saved A/B playback model. Times are milliseconds; repeat count is total passes.
+// No graph/UI dependencies: the player adapter owns seeking and speed changes.
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <vector>
+
+namespace CompactAB {
+
+using Time = std::int64_t;
+struct Segment {
+    Time start = 0;
+    Time end = 0;
+    double rate = 1.0;
+    unsigned repeats = 1; // zero means indefinitely
+    bool valid() const {
+        return start >= 0 && end > start && std::isfinite(rate) && rate > 0;
+    }
+};
+
+struct SavedList {
+    std::vector<Segment> segments;
+    bool chronological = false;
+    std::vector<std::size_t> order(bool continuous) const {
+        std::vector<std::size_t> result;
+        for (std::size_t i = 0; i < segments.size(); ++i)
+            if (segments[i].valid()) result.push_back(i);
+        if (continuous || chronological)
+            std::stable_sort(result.begin(), result.end(), [&](auto a, auto b) {
+                return segments[a].start < segments[b].start;
+            });
+        return result;
+    }
+};
+
+enum class Boundary { none, repeat, advance };
+struct PassState {
+    unsigned completed = 0;
+    bool infiniteOverride = false;
+    bool finishCurrent = false;
+
+    void reset() { completed = 0; infiniteOverride = false; finishCurrent = false; }
+    void toggleInfinite() {
+        infiniteOverride = !infiniteOverride;
+        completed = 0;
+        finishCurrent = false;
+    }
+    void finish() { finishCurrent = true; }
+    Boundary atEnd(const Segment& segment) {
+        if (finishCurrent) { reset(); return Boundary::advance; }
+        if (infiniteOverride || segment.repeats == 0) return Boundary::repeat;
+        if (completed < std::numeric_limits<unsigned>::max()) ++completed;
+        if (completed < segment.repeats) return Boundary::repeat;
+        reset();
+        return Boundary::advance;
+    }
+};
+
+struct TemporaryMarkers {
+    Time a = 0, b = 0;
+    bool hasA = false, hasB = false;
+    void setA(Time position) {
+        if (position < 0) return;
+        a = position; hasA = true;
+        if (hasB && b <= a) clearB();
+    }
+    void setB(Time position) {
+        if (position <= 0 || (hasA && position <= a)) return;
+        b = position; hasB = true;
+    }
+    void clearA() { a = 0; hasA = false; }
+    void clearB() { b = 0; hasB = false; }
+    void clear() { clearA(); clearB(); }
+    bool complete() const { return hasA && hasB && b > a; }
+};
+
+struct Playback {
+    bool enabled = true;
+    bool automatic = false;
+    bool segmentsOnly = false;
+    TemporaryMarkers markers;
+    SavedList saved;
+    PassState pass;
+    std::size_t active = std::numeric_limits<std::size_t>::max();
+
+    bool hasActive() const { return active < saved.segments.size(); }
+    void suspend() { enabled = false; }
+    void resume() { enabled = true; }
+    void resetMedia() { markers.clear(); saved = {}; pass.reset(); active = std::numeric_limits<std::size_t>::max(); }
+    bool saveMarkers(double rate, unsigned repeats) {
+        if (!markers.complete()) return false;
+        Segment segment{markers.a, markers.b, rate, repeats};
+        if (!segment.valid()) return false;
+        saved.segments.push_back(segment);
+        return true;
+    }
+    bool activate(std::size_t index) {
+        if (index >= saved.segments.size() || !saved.segments[index].valid()) return false;
+        active = index; pass.reset(); return true;
+    }
+    Boundary boundary(Time position) {
+        if (!enabled || !automatic || !hasActive() || position < saved.segments[active].end)
+            return Boundary::none;
+        return pass.atEnd(saved.segments[active]);
+    }
+};
+
+} // namespace CompactAB
