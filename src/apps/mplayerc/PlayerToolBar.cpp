@@ -37,6 +37,20 @@ static CRect CompactControlRect(const CRect& area, int index)
 	return CRect(left, area.top, left + (index == 4 ? unit * 2 : unit), area.bottom);
 }
 
+static CRect CompactTimelineRect(const CRect& area)
+{
+	const int unit = std::max(22, static_cast<int>(area.Height()));
+	return CRect(area.left + 6 * unit + 66, area.top, area.right - 130, area.bottom);
+}
+
+static CString CompactTime(REFERENCE_TIME rt)
+{
+	const auto seconds = std::max<REFERENCE_TIME>(0, rt) / 10000000;
+	CString value;
+	value.Format(L"%02lld:%02lld:%02lld", seconds / 3600, (seconds / 60) % 60, seconds % 60);
+	return value;
+}
+
 // CPlayerToolBar
 
 typedef HRESULT (__stdcall * SetWindowThemeFunct)(HWND hwnd, LPCWSTR pszSubAppName, LPCWSTR pszSubIdList);
@@ -478,7 +492,7 @@ int CPlayerToolBar::GetVolume()
 
 int CPlayerToolBar::GetMinWidth()
 {
-	return m_nButtonHeight * 12 + 325 + m_nWidthIncrease;
+	return m_nButtonHeight * 12 + 470 + m_nWidthIncrease;
 }
 
 void CPlayerToolBar::SetVolume(int volume)
@@ -715,6 +729,27 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 				}
 				dc.SelectObject(old);
 			}
+			const CRect timeline = CompactTimelineRect(area);
+			if (timeline.Width() >= 24) {
+				const REFERENCE_TIME duration = m_pMainFrame->GetDur();
+				const REFERENCE_TIME position = std::clamp<REFERENCE_TIME>(m_pMainFrame->GetPos(), 0, std::max<REFERENCE_TIME>(0, duration));
+				CRect elapsed(timeline.left - 64, area.top, timeline.left - 4, area.bottom);
+				CRect remaining(timeline.right + 4, area.top, timeline.right + 66, area.bottom);
+				CRect total(timeline.right + 68, area.top, area.right, area.bottom);
+				dc.SetBkMode(TRANSPARENT);
+				dc.SetTextColor(normal);
+				dc.DrawTextW(CompactTime(position), &elapsed, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+				CString remainingText = L"-";
+				remainingText += CompactTime(duration - position);
+				dc.DrawTextW(remainingText, &remaining, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+				dc.DrawTextW(CompactTime(duration), &total, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+				CRect track(timeline.left, timeline.CenterPoint().y - 3, timeline.right, timeline.CenterPoint().y + 3);
+				dc.FillSolidRect(track, RGB(68, 68, 68));
+				if (duration > 0) {
+					track.right = track.left + static_cast<int>(static_cast<double>(position) / duration * track.Width());
+					if (track.Width() > 0) dc.FillSolidRect(track, RGB(148, 97, 217));
+				}
+			}
 			dc.Detach();
 
 			lr |= CDRF_SKIPDEFAULT;
@@ -864,6 +899,11 @@ void CPlayerToolBar::OnMouseMove(UINT nFlags, CPoint point)
 	if (AfxGetAppSettings().bUseDarkTheme) {
 		CRect area;
 		GetItemRect(11, &area);
+		const CRect timeline = CompactTimelineRect(area);
+		if (timeline.Width() >= 24 && timeline.PtInRect(point)) {
+			::SetCursor(AfxGetApp()->LoadStandardCursor(IDC_HAND));
+			return;
+		}
 		for (int index = 0; index < 5; ++index) {
 			const CRect cell = CompactControlRect(area, index);
 			if (cell.right <= area.right && cell.PtInRect(point)) {
@@ -937,6 +977,13 @@ void CPlayerToolBar::OnLButtonDown(UINT nFlags, CPoint point)
 	if (AfxGetAppSettings().bUseDarkTheme) {
 		CRect area;
 		GetItemRect(11, &area);
+		const CRect timeline = CompactTimelineRect(area);
+		if (timeline.Width() >= 24 && timeline.PtInRect(point) && m_pMainFrame->GetDur() > 0) {
+			const double fraction = std::clamp(static_cast<double>(point.x - timeline.left) / timeline.Width(), 0.0, 1.0);
+			m_pMainFrame->SeekTo(static_cast<REFERENCE_TIME>(fraction * m_pMainFrame->GetDur()));
+			Invalidate(FALSE);
+			return;
+		}
 		for (int index = 0; index < 5; ++index) {
 			const CRect cell = CompactControlRect(area, index);
 			if (cell.right > area.right || !cell.PtInRect(point)) continue;
