@@ -50,6 +50,7 @@ private:
 	CImageList	m_imgListDisabled;
 
 	int			m_nWidthIncrease = 0;
+	bool m_compactSeeking = false;
 
 	struct t_color {
 		int R, G, B;
@@ -106,6 +107,8 @@ protected:
 
 	afx_msg void OnNcPaint();
 	afx_msg void OnLButtonDown(UINT nFlags, CPoint point);
+	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
+	afx_msg void OnCaptureChanged(CWnd* pWnd);
 	afx_msg void OnRButtonDown(UINT nFlags, CPoint point);
 	afx_msg BOOL OnToolTipNotify(UINT id, NMHDR* pNMHDR, LRESULT* pResult);
 	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
