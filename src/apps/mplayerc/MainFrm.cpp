@@ -3109,6 +3109,9 @@ bool CMainFrame::DoAfterPlaybackEvent()
 //
 // graph event EC_COMPLETE handler
 //
+// Compact repeat-one state is session-local; the existing playlist repeat setting is retained.
+namespace { bool g_compactRepeatOne = false; }
+
 bool CMainFrame::GraphEventComplete()
 {
 	m_bGraphEventComplete = true;
@@ -3117,6 +3120,19 @@ bool CMainFrame::GraphEventComplete()
 
 	if (m_abRepeatPositionAEnabled || m_abRepeatPositionBEnabled) {
 		PerformABRepeat();
+	}
+	else if (g_compactRepeatOne && GetPlaybackMode() == PM_FILE && !m_bIsLiveOnline && m_pMS) {
+		LONGLONG pos = 0;
+		if (GetMediaState() == State_Stopped) {
+			SendMessageW(WM_COMMAND, ID_PLAY_PLAY);
+		} else if (SUCCEEDED(m_pMS->SetPositions(&pos, AM_SEEKING_AbsolutePositioning, nullptr, AM_SEEKING_NoPositioning))) {
+			if (GetMediaState() == State_Paused) {
+				SendMessageW(WM_COMMAND, ID_PLAY_PLAY);
+			}
+		} else {
+			m_bEndOfStream = true;
+			SendMessageW(WM_COMMAND, ID_PLAY_PAUSE);
+		}
 	}
 	else if (m_wndPlaylistBar.GetCount(true) <= 1) {
 		m_nLoops++;
@@ -7134,10 +7150,18 @@ void CMainFrame::OnFileCloseMedia()
 void CMainFrame::OnRepeatForever()
 {
 	CAppSettings& s = AfxGetAppSettings();
-	s.fLoopForever = !s.fLoopForever;
+	if (g_compactRepeatOne) {
+		g_compactRepeatOne = false;
+		s.fLoopForever = false;
+	} else if (s.fLoopForever) {
+		s.fLoopForever = false;
+		g_compactRepeatOne = true;
+	} else {
+		s.fLoopForever = true;
+	}
 
-	m_OSD.DisplayMessage(OSD_TOPLEFT,
-						 s.fLoopForever ? ResStr(IDS_REPEAT_FOREVER_ON) : ResStr(IDS_REPEAT_FOREVER_OFF));
+	m_OSD.DisplayMessage(OSD_TOPLEFT, g_compactRepeatOne ? L"Repeat one" :
+		(s.fLoopForever ? L"Repeat playlist" : L"Repeat off"));
 }
 
 void CMainFrame::OnUpdateViewTearingTest(CCmdUI* pCmdUI)
@@ -21146,7 +21170,7 @@ void CMainFrame::OnUpdateRepeatForever(CCmdUI* pCmdUI)
 	CAppSettings& s = AfxGetAppSettings();
 
 	if (pCmdUI->m_pMenu) {
-		pCmdUI->m_pMenu->CheckMenuItem(ID_REPEAT_FOREVER, MF_BYCOMMAND | (s.fLoopForever ? MF_CHECKED : MF_UNCHECKED));
+		pCmdUI->m_pMenu->CheckMenuItem(ID_REPEAT_FOREVER, MF_BYCOMMAND | ((s.fLoopForever || g_compactRepeatOne) ? MF_CHECKED : MF_UNCHECKED));
 	}
 }
 
