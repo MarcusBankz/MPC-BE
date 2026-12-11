@@ -167,6 +167,12 @@ void CPlayerToolBar::SwitchTheme()
 			SetButtonStyle(i, styles[i] | TBBS_DISABLED);
 		}
 
+		// Keep the stock indexes intact while removing nonessential visible controls.
+		if (s.bUseDarkTheme) {
+			for (const UINT id : {ID_PLAY_STOP, ID_NAVIGATE_SKIPBACK, ID_NAVIGATE_SKIPFORWARD, ID_PLAY_FRAMESTEP, ID_FILE_OPENFILE, ID_NAVIGATE_AUDIO, ID_NAVIGATE_SUBTITLES}) {
+				tb.HideButton(id, TRUE);
+			}
+		}
 		m_nUseDarkTheme = (int)s.bUseDarkTheme;
 	}
 
