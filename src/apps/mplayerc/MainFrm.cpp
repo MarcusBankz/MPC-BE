@@ -1361,7 +1361,7 @@ void CMainFrame::RecalcLayout(BOOL bNotify)
 {
 	__super::RecalcLayout(bNotify);
 	// Reserve the custom caption above the video view.
-	if (AfxGetAppSettings().bUseDarkTheme && !m_bFullScreen && (GetStyle() & WS_CAPTION) == WS_CAPTION && m_wndView.GetSafeHwnd()) {
+	if (AfxGetAppSettings().bUseDarkTheme && !m_bFullScreen && AfxGetAppSettings().iCaptionMenuMode < MODE_FRAMEONLY && m_wndView.GetSafeHwnd()) {
 		CRect view;
 		m_wndView.GetWindowRect(&view);
 		ScreenToClient(&view);
@@ -7592,6 +7592,9 @@ void CMainFrame::OnViewCaptionmenu()
 		VERIFY(SetWindowLong(m_hWnd, GWL_STYLE, (GetWindowLong(m_hWnd, GWL_STYLE) | dwAdd) & ~dwRemove));
 	}
 
+	if (s.bUseDarkTheme && s.iCaptionMenuMode < MODE_FRAMEONLY) {
+		ModifyStyle(WS_CAPTION, 0, SWP_FRAMECHANGED | SWP_NOZORDER);
+	}
 	SetMenuBarVisibility(s.bUseDarkTheme ? AFX_MBV_DISPLAYONFOCUS | AFX_MBV_DISPLAYONF10 : dwMenuFlags);
 
 	if (bZoomed) {
@@ -10856,7 +10859,7 @@ void CMainFrame::SetDefaultWindowRect(int iMonitor, const bool bLastCall)
 	const auto szLastWindowSize = s.szLastWindowSize;
 
 	if (s.iCaptionMenuMode != MODE_SHOWCAPTIONMENU || s.bUseDarkTheme) {
-		if (s.iCaptionMenuMode == MODE_FRAMEONLY) {
+		if (s.iCaptionMenuMode == MODE_FRAMEONLY || (s.bUseDarkTheme && s.iCaptionMenuMode < MODE_FRAMEONLY)) {
 			ModifyStyle(WS_CAPTION, 0, SWP_NOZORDER);
 		} else if (s.iCaptionMenuMode == MODE_BORDERLESS) {
 			ModifyStyle(WS_CAPTION | WS_THICKFRAME, 0, SWP_NOZORDER);
@@ -11175,7 +11178,7 @@ void CMainFrame::ToggleFullscreen(bool fToNearest, bool fSwitchScreenResWhenHasT
 			}
 		}
 
-		dwAdd = (s.iCaptionMenuMode == MODE_BORDERLESS ? 0 : s.iCaptionMenuMode == MODE_FRAMEONLY? WS_THICKFRAME: WS_CAPTION | WS_THICKFRAME);
+		dwAdd = (s.iCaptionMenuMode == MODE_BORDERLESS ? 0 : (s.iCaptionMenuMode == MODE_FRAMEONLY || s.bUseDarkTheme) ? WS_THICKFRAME : WS_CAPTION | WS_THICKFRAME);
 		if (!m_bFirstFSAfterLaunchOnFullScreen) {
 			r = m_lastWindowRect;
 		}
@@ -19455,29 +19458,16 @@ static int CompactCaptionHeight(HWND hwnd)
 LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 {
 	const bool compact = m_hWnd && AfxGetAppSettings().bUseDarkTheme && !m_bFullScreen
-		&& (GetStyle() & WS_CAPTION) == WS_CAPTION;
+		&& AfxGetAppSettings().iCaptionMenuMode < MODE_FRAMEONLY;
 	const int height = compact ? CompactCaptionHeight(m_hWnd) : 0;
-	if (compact && message == WM_NCCALCSIZE && wParam) {
-		LRESULT result = __super::WindowProc(message, wParam, lParam);
-		auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lParam);
-		params->rgrc[0].top -= height;
-		return result;
-	}
 	if (compact && message == WM_NCHITTEST) {
-		LRESULT result = 0;
-		if (DwmDefWindowProc(m_hWnd, message, wParam, lParam, &result)) return result;
-		result = __super::WindowProc(message, wParam, lParam);
+		const LRESULT result = __super::WindowProc(message, wParam, lParam);
 		POINT pt = {static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
 		ScreenToClient(&pt);
 		CRect client;
 		GetClientRect(&client);
-		if (pt.y >= 5 && pt.y < height && result == HTCLIENT) {
+		if (pt.y >= 0 && pt.y < height && result == HTCLIENT) {
 			const int right = client.right;
-			if (pt.x >= right - height * 3) {
-				if (pt.x >= right - height) return HTCLOSE;
-				if (pt.x >= right - height * 2) return HTMAXBUTTON;
-				return HTMINBUTTON;
-			}
 			if (pt.x < height * 2 || pt.x >= right - height * 4) return HTCLIENT;
 			return HTCAPTION;
 		}
@@ -19489,16 +19479,51 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		GetClientRect(&client);
 		if (pt.y >= 0 && pt.y < height) {
 			if (pt.x < height * 2) {
-				CMenu menu;
-				if (menu.LoadMenuW(IDR_MAINFRAME)) {
-					SetColorMenu(menu);
+				CMenu source, popup;
+				if (source.LoadMenuW(IDR_MAINFRAME) && popup.CreatePopupMenu()) {
+					while (source.GetMenuItemCount() > 0) {
+						CMenu* submenu = source.GetSubMenu(0);
+						if (!submenu) {
+							source.DeleteMenu(0, MF_BYPOSITION);
+							continue;
+						}
+						CString label;
+						source.GetMenuString(0, label, MF_BYPOSITION);
+						const HMENU handle = submenu->GetSafeHmenu();
+						if (!source.RemoveMenu(0, MF_BYPOSITION)) break;
+						if (!popup.AppendMenuW(MF_POPUP | MF_STRING, reinterpret_cast<UINT_PTR>(handle), label)) {
+							::DestroyMenu(handle);
+						}
+					}
+					SetColorMenu(popup);
 					CPoint anchor(0, height);
 					ClientToScreen(&anchor);
-					menu.TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON, anchor.x, anchor.y, this);
+					MONITORINFO monitor = {sizeof(monitor)};
+					if (::GetMonitorInfoW(::MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST), &monitor)) {
+						anchor.x = std::clamp(anchor.x, monitor.rcWork.left, monitor.rcWork.right - 1);
+						anchor.y = std::clamp(anchor.y, monitor.rcWork.top, monitor.rcWork.bottom - 1);
+					}
+					TPMPARAMS params = {sizeof(params)};
+					CRect exclusion(0, 0, height * 2, height);
+					ClientToScreen(&exclusion);
+					params.rcExclude = exclusion;
+					::TrackPopupMenuEx(popup.GetSafeHmenu(), TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, anchor.x, anchor.y, m_hWnd, &params);
 				}
 				return 0;
 			}
-			if (pt.x >= client.right - height * 4 && pt.x < client.right - height * 3) {
+			if (pt.x >= client.right - height) {
+				PostMessageW(WM_SYSCOMMAND, SC_CLOSE);
+				return 0;
+			}
+			if (pt.x >= client.right - height * 2) {
+				PostMessageW(WM_SYSCOMMAND, IsZoomed() ? SC_RESTORE : SC_MAXIMIZE);
+				return 0;
+			}
+			if (pt.x >= client.right - height * 3) {
+				PostMessageW(WM_SYSCOMMAND, SC_MINIMIZE);
+				return 0;
+			}
+			if (pt.x >= client.right - height * 4) {
 				CMenu pin;
 				pin.CreatePopupMenu();
 				const int mode = AfxGetAppSettings().iOnTop;
@@ -19507,7 +19532,7 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				pin.AppendMenuW(MF_STRING | (mode == 4 ? MF_CHECKED : 0), 3, L"Fullscreen only");
 				CPoint anchor(client.right - height * 4, height);
 				ClientToScreen(&anchor);
-				const UINT choice = pin.TrackPopupMenu(TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, anchor.x, anchor.y, this);
+				const UINT choice = ::TrackPopupMenuEx(pin.GetSafeHmenu(), TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, anchor.x, anchor.y, m_hWnd, nullptr);
 				if (choice) SetAlwaysOnTop(choice == 3 ? 4 : choice - 1);
 				Invalidate(FALSE);
 				return 0;
@@ -19585,7 +19610,22 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		const int mode = AfxGetAppSettings().iOnTop;
 		dc.SetTextColor(mode ? RGB(170, 131, 230) : RGB(210, 210, 210));
 		CRect pin(client.right - height * 4, 0, client.right - height * 3, height);
-		dc.DrawTextW(mode == 4 ? L"F" : mode == 1 ? L"\u25c6" : L"\u25c7", &pin, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+		const int px = pin.CenterPoint().x, py = pin.CenterPoint().y;
+		const int unit = std::max(1, height / 32);
+		CPen pinPen(PS_SOLID, unit, mode ? RGB(170, 131, 230) : RGB(210, 210, 210));
+		CPen* oldPen = dc.SelectObject(&pinPen);
+		POINT shape[] = {{px - 5*unit, py - 7*unit}, {px + 5*unit, py - 7*unit},
+			{px + 3*unit, py - 2*unit}, {px + 6*unit, py + 2*unit},
+			{px - 6*unit, py + 2*unit}, {px - 3*unit, py - 2*unit},
+			{px - 5*unit, py - 7*unit}};
+		dc.Polyline(shape, static_cast<int>(std::size(shape)));
+		dc.MoveTo(px, py + 2*unit);
+		dc.LineTo(px, py + 8*unit);
+		if (mode == 4) {
+			dc.MoveTo(px + 8*unit, py - 5*unit);
+			dc.LineTo(px + 8*unit, py + 5*unit);
+		}
+		dc.SelectObject(oldPen);
 		dc.SetTextColor(RGB(221, 221, 221));
 		const wchar_t* glyphs[] = {L"\u2013", IsZoomed() ? L"\u2750" : L"\u25a1", L"\u00d7"};
 		for (int i = 0; i < 3; ++i) {
