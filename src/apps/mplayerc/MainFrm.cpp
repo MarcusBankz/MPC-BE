@@ -1392,7 +1392,7 @@ void CMainFrame::RecalcLayout(BOOL bNotify)
 					CRect bar; m_wndPlaylistBar.GetWindowRect(&bar); dock->ScreenToClient(&bar);
 					CRect area; dock->GetClientRect(&area);
 					bar.top = area.top; bar.bottom = area.bottom;
-					if (bar.Height() > 0) m_wndPlaylistBar.MoveWindow(bar);
+					if (bar.Height() > 0 && bar.Width() > 0) m_wndPlaylistBar.MoveWindow(bar);
 				}
 			}
 		}
