@@ -29,6 +29,8 @@
 #include "DSUtil/UrlParser.h"
 #include "SaveTextFileDialog.h"
 #include "PlayerPlaylistBar.h"
+#include "controls/DarkTheme.h"
+#include <dwmapi.h>
 #include "FileDialogs.h"
 #include "Content.h"
 #include "PlaylistNameDlg.h"
@@ -887,8 +889,8 @@ void CPlayerPlaylistBar::ScaleFontInternal()
 void CPlayerPlaylistBar::ScaleFont()
 {
 	ScaleFontInternal();
-	ResizeListColumn();
 	TCalcLayout();
+	ResizeListColumn();
 	TCalcREdit();
 }
 
@@ -2890,6 +2892,15 @@ void CPlayerPlaylistBar::ResizeListColumn()
 void CPlayerPlaylistBar::OnWindowPosChanged(WINDOWPOS* lpwndpos)
 {
 	__super::OnWindowPosChanged(lpwndpos);
+	if (IsFloating()) {
+		CFrameWnd* frame = GetParentFrame();
+		if (frame && frame != m_pMainFrame && DarkTheme::IsActive()) {
+			DarkTheme::EnableForWindow(frame->GetSafeHwnd());
+			const COLORREF caption = RGB(32,32,32), text = RGB(210,210,210);
+			::DwmSetWindowAttribute(frame->GetSafeHwnd(),35,&caption,sizeof(caption));
+			::DwmSetWindowAttribute(frame->GetSafeHwnd(),36,&text,sizeof(text));
+		} else if (frame && frame != m_pMainFrame) DarkTheme::DisableForWindow(frame->GetSafeHwnd());
+	}
 
 	if (lpwndpos->flags & SWP_HIDEWINDOW) {
 		m_bVisible = false;
@@ -5042,14 +5053,14 @@ static COLORREF ColorBrightness(const int lSkale, const COLORREF color)
 void CPlayerPlaylistBar::SetColor()
 {
 	if (AfxGetAppSettings().bUseDarkTheme) {
-		m_crBkBar = ThemeRGB(45, 50, 55);           // background tab bar
+		m_crBkBar = RGB(32, 32, 32);           // background tab bar
 
 		m_crBN = m_crBkBar;                         // backgroung normal
 		m_crBNL = ColorBrightness(+15, m_crBN);     // backgroung normal lighten (for light edge)
 		m_crBND = ColorBrightness(-15, m_crBN);     // backgroung normal darken (for dark edge)
 
-		m_crBS = ColorBrightness(-15, m_crBN);      // backgroung selected background
-		m_crBSL = ColorBrightness(+30, m_crBS);     // backgroung selected lighten (for light edge)
+		m_crBS = RGB(48,38,62);      // backgroung selected background
+		m_crBSL = RGB(120,91,165);     // backgroung selected lighten (for light edge)
 		m_crBSD = ColorBrightness(-15, m_crBS);     // backgroung selected darken (for dark edge)
 
 		m_crBH = ColorBrightness(+20, m_crBN);      // backgroung highlighted background
@@ -5062,25 +5073,25 @@ void CPlayerPlaylistBar::SetColor()
 
 		m_crTN = ColorBrightness(+60, m_crBN);      // text normal
 		m_crTH = ColorBrightness(+80, m_crTN);      // text normal lighten
-		m_crTS = ThemeRGB(0xFF, 0xFF, 0xFF);        // text selected
+		m_crTS = RGB(170,131,230);        // text selected
 
-		m_crBackground = ThemeRGB(10, 15, 20);      // background
+		m_crBackground = RGB(25,25,25);      // background
 		m_crDragImage = m_crBackground;             // drag'n'drop image
 		m_crActiveItem = m_crTS;                    // active item
-		m_crSelectedItem = ThemeRGB(165, 170, 175); // selected item
-		m_crNormalItem = ThemeRGB(135, 140, 145);   // normal item
+		m_crSelectedItem = RGB(220,210,235); // selected item
+		m_crNormalItem = RGB(185,185,185);   // normal item
 
-		m_crAvtiveItem3dRectTopLeft = ThemeRGB(80, 85, 90);
-		m_crAvtiveItem3dRectBottomRight = ThemeRGB(30, 35, 40);
+		m_crAvtiveItem3dRectTopLeft = RGB(120,91,165);
+		m_crAvtiveItem3dRectBottomRight = RGB(75,56,105);
 
 		// gradients
 		int R, G, B;
-		ThemeRGB(60, 65, 70, R, G, B);
+		R=62; G=47; B=86;
 		tvSelected[0] = { 0, 0, COLOR16(R * 256), COLOR16(G * 256), COLOR16(B * 256), 255 * 256 };
-		ThemeRGB(50, 55, 60, R, G, B);
+		R=52; G=40; B=73;
 		tvSelected[1] = { 0, 0, COLOR16(R * 256), COLOR16(G * 256), COLOR16(B * 256), 255 * 256 };
 
-		ThemeRGB(10, 15, 20, R, G, B);
+		R=25; G=25; B=25;
 		tvNormal[0] = tvNormal[1] = { 0, 0, COLOR16(R * 256), COLOR16(G * 256), COLOR16(B * 256), 255 * 256 };
 	}
 	else {

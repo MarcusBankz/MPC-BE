@@ -592,6 +592,7 @@ public:
 	int				nSpeedStep;
 	bool			bSpeedNotReset;
 	bool abAutomatic = false, abOnly = false;
+	bool bRememberRotation = true;
 	unsigned abRepeats = 3;
 	double abRate = 1.0;
 	bool			fUseInternalSelectTrackLogic;

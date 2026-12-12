@@ -48,6 +48,7 @@ void CPPagePlayback::DoDataExchange(CDataExchange* pDX)
 	DDX_Control(pDX, IDC_COMBOVOLUME, m_nVolumeStepCtrl);
 	DDX_Control(pDX, IDC_COMBOSPEEDSTEP, m_nSpeedStepCtrl);
 	DDX_Check(pDX, IDC_CHECK9, m_bSpeedNotReset);
+	DDX_Check(pDX, IDC_REMEMBER_ROTATION, m_bRememberRotation);
 
 	DDX_Check(pDX, IDC_CHECK4, m_fUseInternalSelectTrackLogic);
 	DDX_Text(pDX, IDC_EDIT2, m_subtitlesLanguageOrder);
@@ -99,6 +100,7 @@ BOOL CPPagePlayback::OnInitDialog()
 	}
 	SelectByItemData(m_nSpeedStepCtrl, s.nSpeedStep);
 	m_bSpeedNotReset = s.bSpeedNotReset;
+	m_bRememberRotation = s.bRememberRotation;
 
 	m_fUseInternalSelectTrackLogic	= s.fUseInternalSelectTrackLogic;
 	m_subtitlesLanguageOrder		= s.strSubtitlesLanguageOrder;
@@ -148,6 +150,7 @@ BOOL CPPagePlayback::OnApply()
 
 	s.nSpeedStep = GetCurItemData(m_nSpeedStepCtrl);
 	s.bSpeedNotReset = !!m_bSpeedNotReset;
+	s.bRememberRotation = !!m_bRememberRotation;
 
 	s.fUseInternalSelectTrackLogic = !!m_fUseInternalSelectTrackLogic;
 

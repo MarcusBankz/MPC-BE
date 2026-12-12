@@ -498,6 +498,7 @@ private:
 
 	double m_ZoomX, m_ZoomY, m_PosX, m_PosY;
 	int m_iDefRotation;
+	int m_sessionRotationOffset = 0;
 
 	struct {
 		SessionInfo Session;           // data for history

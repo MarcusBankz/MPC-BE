@@ -403,6 +403,7 @@ BEGIN
     CONTROL         "Fast seek (on keyframe)",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,209,264,9
     CONTROL         "Pause the video playback when minimized",IDC_CHECK5,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,221,280,9
+    CONTROL "Remember video rotation between videos",IDC_REMEMBER_ROTATION,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,233,280,12
 END
 
 IDD_PPAGESUBRENDERING DIALOGEX 0, 0, 296, 264
@@ -1789,11 +1790,15 @@ BEGIN
         MENUITEM "&Go To...",                   ID_PLAY_GOTO
         POPUP "&Repeat"
         BEGIN
-            MENUITEM "F&orever",                    ID_REPEAT_FOREVER
+            MENUITEM "Cycle &Repeat Mode", ID_REPEAT_FOREVER
             MENUITEM SEPARATOR
             MENUITEM "A-B (&Reset)",                ID_PLAY_REPEAT_AB
             MENUITEM "A-B (Mark &A)",               ID_PLAY_REPEAT_AB_MARK_A
             MENUITEM "A-B (Mark &B)",               ID_PLAY_REPEAT_AB_MARK_B
+            MENUITEM "Set A", ID_AB_SET_A
+            MENUITEM "Remove A", ID_AB_REMOVE_A
+            MENUITEM "Set B", ID_AB_SET_B
+            MENUITEM "Remove B", ID_AB_REMOVE_B
             MENUITEM "A-B Enable / Disable", ID_AB_TOGGLE
             MENUITEM "Save A-B Segment", ID_AB_SAVE
             MENUITEM "Saved A-B Segments...", ID_AB_MANAGER
@@ -1866,11 +1871,15 @@ BEGIN
         MENUITEM "&Stop",                       ID_PLAY_STOP
         POPUP "&Repeat"
         BEGIN
-            MENUITEM "F&orever",                    ID_REPEAT_FOREVER
+            MENUITEM "Cycle &Repeat Mode", ID_REPEAT_FOREVER
             MENUITEM SEPARATOR
             MENUITEM "A-B (&Reset)",                ID_PLAY_REPEAT_AB
             MENUITEM "A-B (Mark &A)",               ID_PLAY_REPEAT_AB_MARK_A
             MENUITEM "A-B (Mark &B)",               ID_PLAY_REPEAT_AB_MARK_B
+            MENUITEM "Set A", ID_AB_SET_A
+            MENUITEM "Remove A", ID_AB_REMOVE_A
+            MENUITEM "Set B", ID_AB_SET_B
+            MENUITEM "Remove B", ID_AB_REMOVE_B
             MENUITEM "A-B Enable / Disable", ID_AB_TOGGLE
             MENUITEM "Save A-B Segment", ID_AB_SAVE
             MENUITEM "Saved A-B Segments...", ID_AB_MANAGER
@@ -2068,11 +2077,15 @@ BEGIN
             MENUITEM "&Go To...",                   ID_PLAY_GOTO
             POPUP "&Repeat"
             BEGIN
-                MENUITEM "F&orever",                    ID_REPEAT_FOREVER
+                MENUITEM "Cycle &Repeat Mode", ID_REPEAT_FOREVER
                 MENUITEM SEPARATOR
                 MENUITEM "A-B (&Reset)",                ID_PLAY_REPEAT_AB
                 MENUITEM "A-B (Mark &A)",               ID_PLAY_REPEAT_AB_MARK_A
                 MENUITEM "A-B (Mark &B)",               ID_PLAY_REPEAT_AB_MARK_B
+            MENUITEM "Set A", ID_AB_SET_A
+            MENUITEM "Remove A", ID_AB_REMOVE_A
+            MENUITEM "Set B", ID_AB_SET_B
+            MENUITEM "Remove B", ID_AB_REMOVE_B
             MENUITEM "A-B Enable / Disable", ID_AB_TOGGLE
             MENUITEM "Save A-B Segment", ID_AB_SAVE
             MENUITEM "Saved A-B Segments...", ID_AB_MANAGER
@@ -2515,13 +2528,17 @@ BEGIN
     IDS_FILTERS_COPY_TO_CLIPBOARD "&Copy filters list to clipboard"
     IDS_AG_COPY_IMAGE       "Copy image to clipboard"
     IDS_PLAYLOOPMODE_AB     "A-B Repeat: Reset Positions"
-    IDS_PLAYLOOPMODE_AB_MARK_A "A-B Repeat: Mark A Position"
-    IDS_PLAYLOOPMODE_AB_MARK_B "A-B Repeat: Mark B Position"
+    IDS_PLAYLOOPMODE_AB_MARK_A "A-B: Toggle A position"
+    IDS_PLAYLOOPMODE_AB_MARK_B "A-B: Toggle B position"
     IDS_AB_TOGGLE "A-B: Enable or disable"
     IDS_AB_SAVE "A-B: Save marked segment"
     IDS_AB_MANAGER "A-B: Saved segment manager"
     IDS_AB_FINISH "A-B: Finish current segment"
     IDS_AB_INFINITE "A-B: Temporary infinite repeat"
+    IDS_AB_SET_A "A-B: Set A position"
+    IDS_AB_REMOVE_A "A-B: Remove A position"
+    IDS_AB_SET_B "A-B: Set B position"
+    IDS_AB_REMOVE_B "A-B: Remove B position"
     IDD_COMPACT_AB_PREFS "Playback|A-B Playback"
     IDS_ADDTOPLAYLISTROMCLIPBOARD "Add to playlist from clipboard"
     IDS_MOVEWINDOWBYVIDEO_ONOFF "Move window by the video area: On/Off"
@@ -3095,7 +3112,7 @@ BEGIN
     IDS_AG_SUBTITLE_RELOAD  "Reload Subtitles"
     IDS_AG_NEXT_VIDEO       "Next Video/DVD Angle"
     IDS_AG_PREV_VIDEO       "Prev Video/DVD Angle"
-    IDS_REPEAT_FOREVER      "Repeat forever"
+    IDS_REPEAT_FOREVER      "Cycle repeat mode (Off / All / One)"
     IDS_REPEAT_FOREVER_OFF  "Repeat forever: Off"
     IDS_REPEAT_FOREVER_ON   "Repeat forever: On"
     IDS_MPLAYERC_98         "OSD: Remaining Time"

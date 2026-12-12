@@ -43,6 +43,7 @@ public:
 	CComboBox	m_nVolumeStepCtrl;
 	CComboBox	m_nSpeedStepCtrl;
 	BOOL		m_bSpeedNotReset = FALSE;
+	BOOL m_bRememberRotation = TRUE;
 
 	BOOL		m_fUseInternalSelectTrackLogic = TRUE;
 	CString		m_subtitlesLanguageOrder;

@@ -290,6 +290,8 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND(ID_REPEAT_FOREVER, OnRepeatForever)
 	ON_UPDATE_COMMAND_UI(ID_REPEAT_FOREVER, OnUpdateRepeatForever)
 	ON_COMMAND_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnABRepeat)
+	ON_COMMAND_RANGE(ID_AB_SET_A, ID_AB_REMOVE_B, OnABRepeat)
+	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_SET_A, ID_AB_REMOVE_B, OnUpdateABRepeat)
 	ON_COMMAND_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnUpdateCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnUpdateABRepeat)
@@ -1373,6 +1375,27 @@ void CMainFrame::RecalcLayout(BOOL bNotify)
 		m_wndView.GetWindowRect(&view);
 		ScreenToClient(&view);
 		const int caption = ScaleY(30);
+		// Reserve the extended client caption for the side dock as well as video.
+		if (m_wndPlaylistBar.GetSafeHwnd() && m_wndPlaylistBar.IsWindowVisible() && !m_wndPlaylistBar.IsFloating()) {
+			CWnd* dock = m_wndPlaylistBar.GetParent();
+			if (dock && (dock->GetDlgCtrlID() == AFX_IDW_DOCKBAR_LEFT || dock->GetDlgCtrlID() == AFX_IDW_DOCKBAR_RIGHT)) {
+				CRect bounds; dock->GetWindowRect(&bounds); ScreenToClient(&bounds);
+				CRect client; GetClientRect(&client);
+				bounds.top = (std::max)(bounds.top, static_cast<LONG>(caption));
+				bounds.bottom = (std::min)(bounds.bottom, client.bottom);
+				if (m_wndToolBar.GetSafeHwnd() && m_wndToolBar.IsWindowVisible()) {
+					CRect toolbar; m_wndToolBar.GetWindowRect(&toolbar); ScreenToClient(&toolbar);
+					bounds.bottom = (std::min)(bounds.bottom, toolbar.top);
+				}
+				if (bounds.Height() > 0) {
+					dock->MoveWindow(bounds);
+					CRect bar; m_wndPlaylistBar.GetWindowRect(&bar); dock->ScreenToClient(&bar);
+					CRect area; dock->GetClientRect(&area);
+					bar.top = area.top; bar.bottom = area.bottom;
+					if (bar.Height() > 0) m_wndPlaylistBar.MoveWindow(bar);
+				}
+			}
+		}
 		if (view.top < caption && view.bottom > caption) {
 			view.top = caption;
 			m_wndView.MoveWindow(view);
@@ -2602,7 +2625,7 @@ void CMainFrame::OnTimer(UINT_PTR nIDEvent)
 						m_pMS->GetCurrentPosition(&rtNow);
 
 						if (AdvanceCompactAB(rtNow)) return;
-						if (!m_abSeeking && m_compactAB.enabled && !m_compactAB.hasActive() && m_abRepeatPositionBEnabled && rtNow >= m_abRepeatPositionB && GetMediaState() == State_Running) {
+						if (!m_abSeeking && m_compactAB.enabled && !m_compactAB.hasActive() && m_abRepeatPositionAEnabled && m_abRepeatPositionBEnabled && rtNow >= m_abRepeatPositionB && GetMediaState() == State_Running) {
 							PerformABRepeat();
 							return;
 						}
@@ -2633,7 +2656,7 @@ void CMainFrame::OnTimer(UINT_PTR nIDEvent)
 
 								rtNow = HMSF2RT(Location.TimeCode, fps);
 
-								if (m_abRepeatPositionBEnabled && rtNow >= m_abRepeatPositionB) {
+								if (!m_abSeeking && m_compactAB.enabled && m_abRepeatPositionAEnabled && m_abRepeatPositionBEnabled && rtNow >= m_abRepeatPositionB) {
 									PerformABRepeat();
 									return;
 								}
@@ -3168,7 +3191,7 @@ bool CMainFrame::GraphEventComplete()
 	if (m_compactAB.hasActive() && AdvanceCompactAB(m_wndSeekBar.GetRange())) {
 		return true;
 	}
-	if (m_compactAB.enabled && !m_compactAB.hasActive() && m_abRepeatPositionBEnabled) {
+	if (m_compactAB.enabled && !m_compactAB.hasActive() && m_abRepeatPositionAEnabled && m_abRepeatPositionBEnabled) {
 		PerformABRepeat();
 	}
 	else if (g_compactRepeatOne && GetPlaybackMode() == PM_FILE && !m_bIsLiveOnline && m_pMS) {
@@ -7219,6 +7242,7 @@ void CMainFrame::OnRepeatForever()
 		s.fLoopForever = true;
 	}
 
+	m_wndToolBar.Invalidate(FALSE);
 	m_OSD.DisplayMessage(OSD_TOPLEFT, g_compactRepeatOne ? L"Repeat one" :
 		(s.fLoopForever ? L"Repeat playlist" : L"Repeat off"));
 }
@@ -7935,6 +7959,8 @@ void CMainFrame::OnViewPanNScan(UINT nID)
 			m_PosX = m_PosY = 0.5;
 			if (m_pCAP) {
 				m_pCAP->SetRotation(m_iDefRotation);
+				m_sessionRotationOffset = 0;
+				if (m_pCAP_preview) m_pCAP_preview->SetRotation(m_iDefRotation);
 				m_pCAP->SetFlip(false);
 			}
 			break;
@@ -8130,6 +8156,8 @@ void CMainFrame::OnViewRotate(UINT nID)
 
 		hr = m_pCAP->SetRotation(rotation);
 		if (S_OK == hr) {
+			m_sessionRotationOffset = (rotation - m_iDefRotation + 360) % 360;
+			if (m_pCAP_preview) m_pCAP_preview->SetRotation(rotation);
 			if (!m_pMVRC) {
 				MoveVideoWindow(); // need for EVRcp and Sync renderer
 			}
@@ -13393,12 +13421,14 @@ void CMainFrame::OpenSetupVideo()
 		m_bAudioOnly = false;
 	}
 
+	if (!AfxGetAppSettings().bRememberRotation) m_sessionRotationOffset = 0;
+	const int rotation = (m_iDefRotation + m_sessionRotationOffset + 360) % 360;
 	if (m_pCAP) {
-		m_pCAP->SetRotation(m_iDefRotation);
+		m_pCAP->SetRotation(rotation);
 		SetShaders();
 	}
 	if (m_pCAP_preview) {
-		m_pCAP_preview->SetRotation(m_iDefRotation);
+		m_pCAP_preview->SetRotation(rotation);
 	}
 
 	{
@@ -21512,6 +21542,16 @@ void CMainFrame::OnUpdateABRepeat(CCmdUI* pCmdUI)
 	bool abRepeatActive = m_abRepeatPositionAEnabled || m_abRepeatPositionBEnabled;
 
 	switch (pCmdUI->m_nID) {
+	case ID_AB_SET_A:
+	case ID_AB_SET_B:
+		pCmdUI->Enable(canABRepeat && m_eMediaLoadState == MLS_LOADED);
+		break;
+	case ID_AB_REMOVE_A:
+		pCmdUI->Enable(canABRepeat && m_abRepeatPositionAEnabled);
+		break;
+	case ID_AB_REMOVE_B:
+		pCmdUI->Enable(canABRepeat && m_abRepeatPositionBEnabled);
+		break;
 	case ID_PLAY_REPEAT_AB:
 		pCmdUI->Enable(canABRepeat && abRepeatActive);
 		break;
@@ -21535,82 +21575,52 @@ void CMainFrame::OnUpdateABRepeat(CCmdUI* pCmdUI)
 
 void CMainFrame::OnABRepeat(UINT nID)
 {
-	if (m_compactAB.hasActive()) StopCompactAB();
-	switch (nID) {
-	case ID_PLAY_REPEAT_AB:
-		if (m_abRepeatPositionAEnabled || m_abRepeatPositionBEnabled) { //only support disabling from the menu
-			m_abRepeatPositionAEnabled = false;
-			m_abRepeatPositionBEnabled = false;
-			m_abRepeatPositionA = 0;
-			m_abRepeatPositionB = 0;
-			m_wndSeekBar.Invalidate();
-		}
-		break;
-	case ID_PLAY_REPEAT_AB_MARK_A:
-	case ID_PLAY_REPEAT_AB_MARK_B:
-		REFERENCE_TIME rtDur = 0;
-		int playmode = GetPlaybackMode();
-
-		if (playmode == PM_FILE && m_pMS) {
-			m_pMS->GetDuration(&rtDur);
-		}
-		else if (playmode == PM_DVD && m_pDVDI) {
-			DVD_PLAYBACK_LOCATION2 Location;
-			if (m_pDVDI->GetCurrentLocation(&Location) == S_OK) {
-				double fps = Location.TimeCodeFlags == DVD_TC_FLAG_25fps ? 25.0
-					: Location.TimeCodeFlags == DVD_TC_FLAG_30fps ? 30.0
-					: Location.TimeCodeFlags == DVD_TC_FLAG_DropFrame ? 30 / 1.001
-					: 25.0;
-				DVD_HMSF_TIMECODE tcDur;
-				ULONG ulFlags;
-				if (SUCCEEDED(m_pDVDI->GetTotalTitleTime(&tcDur, &ulFlags))) {
-					rtDur = HMSF2RT(tcDur, fps);
-				}
-			}
-		}
-		else {
-			return;
-		}
-
-		if (nID == ID_PLAY_REPEAT_AB_MARK_A) {
-			if (m_abRepeatPositionAEnabled) {
-				m_abRepeatPositionAEnabled = false;
-				m_abRepeatPositionA = 0;
-			}
-			else if (SUCCEEDED(m_pMS->GetCurrentPosition(&m_abRepeatPositionA))) {
-				if (m_abRepeatPositionA < rtDur) {
-					m_abRepeatPositionAEnabled = true;
-					if (m_abRepeatPositionBEnabled && m_abRepeatPositionA >= m_abRepeatPositionB) {
-						m_abRepeatPositionBEnabled = false;
-						m_abRepeatPositionB = 0;
-					}
-				}
-				else {
-					m_abRepeatPositionA = 0;
-				}
-			}
-		}
-		else if (nID == ID_PLAY_REPEAT_AB_MARK_B) {
-			if (m_abRepeatPositionBEnabled) {
-				m_abRepeatPositionBEnabled = false;
-				m_abRepeatPositionB = 0;
-			}
-			else if (SUCCEEDED(m_pMS->GetCurrentPosition(&m_abRepeatPositionB))) {
-				if (m_abRepeatPositionB > 0 && m_abRepeatPositionB > m_abRepeatPositionA && rtDur >= m_abRepeatPositionB) {
-					m_abRepeatPositionBEnabled = true;
-					if (GetMediaState() == State_Running && m_compactAB.enabled && !m_compactAB.hasActive()) {
-						PerformABRepeat(); //we just set loop point B, so we need to repeat right now
-					}
-				}
-				else {
-					m_abRepeatPositionB = 0;
-				}
-			}
-		}
-
-		m_wndSeekBar.Invalidate();
-		break;
+	if (m_eMediaLoadState != MLS_LOADED) return;
+	if (nID == ID_PLAY_REPEAT_AB_MARK_A || nID == ID_PLAY_REPEAT_AB_MARK_B) {
+		const bool a = nID == ID_PLAY_REPEAT_AB_MARK_A;
+		OnABRepeat(a ? (m_abRepeatPositionAEnabled ? ID_AB_REMOVE_A : ID_AB_SET_A) :
+			(m_abRepeatPositionBEnabled ? ID_AB_REMOVE_B : ID_AB_SET_B));
+		return;
 	}
+	if (nID == ID_PLAY_REPEAT_AB) {
+		DisableABRepeat();
+		m_wndToolBar.Invalidate(FALSE);
+		return;
+	}
+	const bool setA = nID == ID_AB_SET_A, setB = nID == ID_AB_SET_B;
+	if (!setA && !setB && nID != ID_AB_REMOVE_A && nID != ID_AB_REMOVE_B) return;
+	REFERENCE_TIME now = 0, duration = 0;
+	if (setA || setB) {
+		if (GetPlaybackMode() == PM_FILE && m_pMS) {
+			if (FAILED(m_pMS->GetCurrentPosition(&now)) || FAILED(m_pMS->GetDuration(&duration))) return;
+		} else if (GetPlaybackMode() == PM_DVD && m_pDVDI) {
+			DVD_PLAYBACK_LOCATION2 loc;
+			DVD_HMSF_TIMECODE tc;
+			ULONG flags;
+			if (FAILED(m_pDVDI->GetCurrentLocation(&loc)) || FAILED(m_pDVDI->GetTotalTitleTime(&tc,&flags))) return;
+			const double fps = loc.TimeCodeFlags == DVD_TC_FLAG_25fps ? 25.0 :
+				loc.TimeCodeFlags == DVD_TC_FLAG_DropFrame ? 30.0/1.001 : 30.0;
+			now = HMSF2RT(loc.TimeCode,fps); duration = HMSF2RT(tc,fps);
+		} else return;
+		if (now < 0 || now > duration) return;
+		if (setA && (now >= duration || (m_abRepeatPositionBEnabled && now >= m_abRepeatPositionB))) return;
+		if (setB && (now <= 0 || (m_abRepeatPositionAEnabled && now <= m_abRepeatPositionA))) return;
+	}
+	if (m_compactAB.hasActive()) {
+		const auto a = m_abRepeatPositionA, b = m_abRepeatPositionB;
+		const bool hasA = m_abRepeatPositionAEnabled, hasB = m_abRepeatPositionBEnabled;
+		StopCompactAB();
+		m_abRepeatPositionA = a; m_abRepeatPositionB = b;
+		m_abRepeatPositionAEnabled = hasA; m_abRepeatPositionBEnabled = hasB;
+	}
+	if (setA || nID == ID_AB_REMOVE_A) {
+		m_abRepeatPositionAEnabled = setA; m_abRepeatPositionA = setA ? now : 0;
+	} else {
+		m_abRepeatPositionBEnabled = setB; m_abRepeatPositionB = setB ? now : 0;
+	}
+	if (setA || setB) m_compactAB.resume();
+	if (setB && m_abRepeatPositionAEnabled && GetMediaState() == State_Running) PerformABRepeat();
+	m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
 }
 
 void CMainFrame::PerformABRepeat()
