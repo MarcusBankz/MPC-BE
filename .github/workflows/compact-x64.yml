@@ -1,0 +1,67 @@
+name: Compact x64 build
+on:
+  push:
+    branches: [compact-custom, compact-ab-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare upstream GCC environment
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe --fail --location --retry 3 https://github.com/Aleksoid1978/MSYS/raw/main/MSYS_MinGW-w64_GCC_1521_x86-x64.7z -o "$env:RUNNER_TEMP\mpc-msys.7z"
+          if ($LASTEXITCODE -ne 0) { throw 'Toolchain download failed' }
+          & 'C:\Program Files\7-Zip\7z.exe' x "$env:RUNNER_TEMP\mpc-msys.7z" -oC:\MSYS -y
+          if ($LASTEXITCODE -ne 0) { throw 'Toolchain extraction failed' }
+          if (!(Test-Path C:\MSYS\mingw\bin\gcc.exe)) { throw 'Unexpected toolchain layout' }
+          @('@ECHO OFF','SET "MPCBE_MSYS=C:\MSYS"','SET "MPCBE_MINGW=C:\MSYS\mingw"') | Set-Content environments.bat -Encoding ascii
+          $gcc = 'C:\MSYS\mingw'
+          $version = (& "$gcc\bin\gcc.exe" -dumpversion).Trim()
+          foreach ($arch in @('i686','x86_64')) {
+            $dir = if ($arch -eq 'i686') { 'lib' } else { 'lib64' }
+            $target = "$arch-w64-mingw32"
+            $mingwex = "$gcc\mpcbe_libs\$dir\libmingwex.a"
+            if (!(Test-Path $mingwex)) { $mingwex = "$gcc\$target\lib\libmingwex.a" }
+            Copy-Item $mingwex "$dir\libmingwex.a" -Force
+            Copy-Item "$gcc\lib\gcc\$target\$version\libgcc.a" "$dir\libgcc.a" -Force
+          }
+      - name: Build x64 release
+        shell: cmd
+        run: |
+          call build.bat Build x64 Release VS2022 Zip NoWait
+          if errorlevel 1 exit /b 1
+      - name: Prepare portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Get-ChildItem _bin\Packages -Recurse -Filter 'MPC-BE*.x64.7z' | Select-Object -First 1
+          if (!$archive) { throw 'Upstream package missing' }
+          $stage = Join-Path $env:RUNNER_TEMP 'mpc-portable'
+          & 'C:\Program Files\7-Zip\7z.exe' x $archive.FullName "-o$stage" -y
+          if ($LASTEXITCODE -ne 0) { throw 'Package extraction failed' }
+          $exe = Get-ChildItem $stage -Recurse -Filter mpc-be64.exe | Select-Object -First 1
+          if (!$exe) { throw 'Player executable missing' }
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          New-Item -ItemType File -Force (Join-Path $exe.DirectoryName 'mpc-be64.ini') | Out-Null
+          Compress-Archive -Path "$($exe.DirectoryName)\*" -DestinationPath artifacts\MPC-BE-Compact-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MPC-BE-Compact-x64
+          path: artifacts/MPC-BE-Compact-x64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-logs
+          path: _bin/logs
+          if-no-files-found: ignore
