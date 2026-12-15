@@ -662,7 +662,7 @@ public:
 	bool baseHasA,baseHasB,paused=false,closing=false,dirty=false;
 	CToolTipCtrl tips;
 	CFont rowFont;
-	bool draggingList=false,manualHeight=false;
+	bool draggingList=false,manualHeight=false,refreshing=false,ready=false;
 	int lastDragY=0,baseListHeight=0;
 	int ListHeight() { CRect r; List()->GetWindowRect(r); return r.Height(); }
 	void ResizeList(int wanted) {
@@ -740,15 +740,16 @@ public:
 		SetDlgItemText(IDC_AB_CURRENT,v); GetDlgItem(IDC_AB_ADD)->EnableWindow(valid);
 	}
 	void Fill() {
+		const bool wasRefreshing=refreshing; refreshing=true;
 		const bool valid=selected>=0 && selected<static_cast<int>(data.segments.size());
 		for(UINT id:{IDC_AB_START,IDC_AB_END,IDC_AB_RATE,IDC_AB_REPEATS,IDC_AB_NAME,IDC_AB_DELETE,IDC_AB_UP,IDC_AB_DOWN,IDC_AB_PLAY}) GetDlgItem(id)->EnableWindow(valid);
 		for(UINT id=IDC_AB_A_MINUS5;id<=IDC_AB_B_PLUS5;++id) GetDlgItem(id)->EnableWindow(valid);
-		if(!valid) { for(UINT id:{IDC_AB_START,IDC_AB_END,IDC_AB_RATE,IDC_AB_REPEATS,IDC_AB_NAME,IDC_AB_DURATION}) SetDlgItemText(id,L""); CurrentLabel(); return; }
+		if(!valid) { for(UINT id:{IDC_AB_START,IDC_AB_END,IDC_AB_RATE,IDC_AB_REPEATS,IDC_AB_NAME,IDC_AB_DURATION}) SetDlgItemText(id,L""); CurrentLabel(); refreshing=wasRefreshing; return; }
 		const auto& seg=data.segments[selected];
 		SetDlgItemText(IDC_AB_START,ABTime(seg.start)); SetDlgItemText(IDC_AB_END,ABTime(seg.end));
 		CString v; v.Format(L"%.6g",seg.rate); SetDlgItemText(IDC_AB_RATE,v);
 		SetDlgItemInt(IDC_AB_REPEATS,seg.repeats,TRUE); SetDlgItemText(IDC_AB_NAME,seg.name.c_str());
-		ShowTimes(seg); CurrentLabel();
+		ShowTimes(seg); CurrentLabel(); refreshing=wasRefreshing;
 	}
 	void Refresh(int index) {
 		auto* list=List(); list->ResetContent();
@@ -765,7 +766,7 @@ public:
 			if(ms>=static_cast<long double>(std::numeric_limits<CompactAB::Time>::max())) total=L"Too long";
 			else { total=ABTime(static_cast<CompactAB::Time>(std::llround(ms))); total.SetAt(total.ReverseFind(L':'),L'.'); }
 		}
-		text.Format(L"Duration: %s\nTotal Time: %s",duration.GetString(),total.GetString()); SetDlgItemText(IDC_AB_DURATION,text);
+		text.Format(L"Duration: %s    Total Time: %s",duration.GetString(),total.GetString()); SetDlgItemText(IDC_AB_DURATION,text);
 	}
 	bool ReadFields(CompactAB::Segment& seg,bool warn=true) {
 		CString a,b,r; GetDlgItemText(IDC_AB_START,a); GetDlgItemText(IDC_AB_END,b); GetDlgItemText(IDC_AB_RATE,r);
@@ -979,8 +980,10 @@ protected:
 		RefreshPlaylists();
 		for (UINT id : {IDC_AB_AUTO,IDC_AB_ONLY,IDC_AB_SWITCH}) tips.AddTool(GetDlgItem(id),id);
 		CheckDlgButton(IDC_AB_PAUSE,s.abPauseList?BST_CHECKED:BST_UNCHECKED);
-		DarkTheme::ThemeDialog(GetSafeHwnd()); Refresh(frame->m_compactAB.hasActive()?static_cast<int>(frame->m_compactAB.active):0);
-		Pause(s.abPauseList); return TRUE;
+		DarkTheme::ThemeDialog(GetSafeHwnd());
+		if(DarkTheme::IsActive()) { const COLORREF border=RGB(46,48,52); ::DwmSetWindowAttribute(m_hWnd,34,&border,sizeof(border)); }
+		Refresh(frame->m_compactAB.hasActive()?static_cast<int>(frame->m_compactAB.active):0);
+		ready=true; Pause(s.abPauseList); return TRUE;
 	}
 	void OnOK() override { Finish(true); }
 	void OnCancel() override { Finish(false); }
@@ -991,7 +994,7 @@ protected:
 		if(msg==WM_NCHITTEST) { CPoint p(static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))); ScreenToClient(&p); CRect band(0,0,330,21); MapDialogRect(&band); if(band.PtInRect(p) && ChildWindowFromPoint(p,CWP_SKIPINVISIBLE)==this) return HTCAPTION; }
 		if(msg==WM_DRAWITEM && w==IDC_AB_LIST && l) { DrawSegmentRow(*reinterpret_cast<DRAWITEMSTRUCT*>(l)); return TRUE; }
 		if(msg==WM_CLOSE) { Finish(true); return 0; }
-		if(msg==WM_ACTIVATE && LOWORD(w)!=WA_INACTIVE && GetDlgItem(IDC_AB_CURRENT)) CurrentLabel();
+		if(msg==WM_ACTIVATE && ready && !closing && LOWORD(w)!=WA_INACTIVE && GetDlgItem(IDC_AB_CURRENT)) CurrentLabel();
 		return CDialog::WindowProc(msg,w,l);
 	}
 	BOOL PreTranslateMessage(MSG* msg) override {
@@ -1015,7 +1018,7 @@ protected:
 	}
 	BOOL OnCommand(WPARAM w,LPARAM l) override {
 		const UINT id=LOWORD(w);
-		if(closing || !GetSafeHwnd() || !List()) return CDialog::OnCommand(w,l);
+		if(closing || refreshing || !ready || !GetSafeHwnd() || !List()) return CDialog::OnCommand(w,l);
 		if(HIWORD(w)==EN_KILLFOCUS && (id==IDC_AB_START || id==IDC_AB_END || id==IDC_AB_RATE || id==IDC_AB_REPEATS || id==IDC_AB_NAME)) { Capture(false); return TRUE; }
         if(id==IDC_AB_PLAYLIST && HIWORD(w)==CBN_SELCHANGE) {
             const int next=static_cast<CComboBox*>(GetDlgItem(id))->GetCurSel();
@@ -21991,12 +21994,13 @@ static bool ABReadSegments(const rapidjson::Value& list,CompactAB::SavedList& sa
     for(const auto& v:list.GetArray()) {
         if(!v.IsObject() || !v.HasMember("startMs") || !v["startMs"].IsInt64() || !v.HasMember("endMs") || !v["endMs"].IsInt64() || !v.HasMember("rate") || !v["rate"].IsNumber() || !v.HasMember("repeats") || !v["repeats"].IsInt()) return false;
         CompactAB::Segment seg{v["startMs"].GetInt64(),v["endMs"].GetInt64(),v["rate"].GetDouble(),legacy && v["repeats"].GetInt()==0 ? -1 : v["repeats"].GetInt()};
-        if(!seg.valid() || seg.rate<0.125 || seg.rate>8 || (v.HasMember("name") && !ABReadName(v["name"],seg.name))) return false;
+        if(!seg.valid() || seg.end>std::numeric_limits<REFERENCE_TIME>::max()/10000 || seg.rate<0.125 || seg.rate>8 || (v.HasMember("name") && !ABReadName(v["name"],seg.name))) return false;
         saved.segments.push_back(std::move(seg));
     }
     return true;
 }
 void CMainFrame::LoadCompactAB()
+try
 {
 	m_compactAB.resetMedia();
 	m_abStorageOK = true;
@@ -22048,9 +22052,12 @@ void CMainFrame::LoadCompactAB()
 	const auto playlist=m_compactAB.playlists.current(); const bool localAuto=playlist && playlist->autoplay;
 	m_compactAB.automatic=s.abAutomatic; m_compactAB.segmentsOnly=s.abOnly || (localAuto && !s.abAutomatic);
 	m_compactAB.autoSession=localAuto || (s.abSwitch && (s.abAutomatic || s.abOnly));
-	if (m_compactAB.autoSession && m_compactAB.segmentsOnly) {
-		for (auto index : m_compactAB.saved.order(false)) if (ActivateCompactAB(index)) break;
-	}
+	// The normal position timer starts the saved segment after media-open initialization.
+	// Never seek or change graph rate synchronously from the metadata loader.
+}
+catch(const std::exception&) {
+    m_compactAB.resetMedia(); m_abStorageOK=false;
+    m_OSD.DisplayMessage(OSD_TOPLEFT,L"A-B metadata could not be loaded; file preserved.");
 }
 
 bool CMainFrame::SaveCompactAB()
@@ -22065,6 +22072,11 @@ bool CMainFrame::SaveCompactAB()
 		doc.Parse(bytes.c_str());
 		if (!in.is_open() || doc.HasParseError() || !doc.IsObject()) return false;
 	} else if (ec) return false;
+    // Preserve the exact legacy file once before replacing its schema.
+    if(doc.HasMember("abSegments") && !doc.HasMember("abPlaylists")) {
+        const auto backup=path.wstring()+L".legacy.bak";
+        if(!::CopyFileW(path.c_str(),backup.c_str(),TRUE) && GetLastError()!=ERROR_FILE_EXISTS && GetLastError()!=ERROR_ALREADY_EXISTS) return false;
+    }
     auto lists=m_compactAB.playlists;
     if(!lists.current() && !m_compactAB.saved.segments.empty()) ABNewPlaylist(lists);
     if(auto p=lists.current()) p->list=m_compactAB.saved;
@@ -22136,7 +22148,7 @@ void CMainFrame::ResumeCompactAB()
 
 bool CMainFrame::ActivateCompactAB(size_t index)
 {
-	if (!m_pMS || GetPlaybackMode()!=PM_FILE || index>=m_compactAB.saved.segments.size()) return false;
+	if (m_eMediaLoadState!=MLS_LOADED || !m_pMS || GetPlaybackMode()!=PM_FILE || index>=m_compactAB.saved.segments.size()) return false;
 	const auto seg=m_compactAB.saved.segments[index];
 	REFERENCE_TIME duration=0;
 	if (FAILED(m_pMS->GetDuration(&duration)) || !seg.valid() || seg.repeats==0 || seg.end>duration/10000) return false;
@@ -22156,7 +22168,7 @@ bool CMainFrame::ActivateCompactAB(size_t index)
 
 bool CMainFrame::AdvanceCompactAB(REFERENCE_TIME position)
 {
-	if (m_abSeeking || !m_compactAB.enabled || (!m_bGraphEventComplete && GetMediaState()!=State_Running)) return false;
+	if (m_eMediaLoadState!=MLS_LOADED || !m_pMS || m_abSeeking || !m_compactAB.enabled || (!m_bGraphEventComplete && GetMediaState()!=State_Running)) return false;
 	if (!m_compactAB.hasActive()) {
 		if (!m_compactAB.autoSession || m_abRepeatPositionAEnabled || m_abRepeatPositionBEnabled) return false;
 		if (m_compactAB.segmentsOnly) {
