@@ -22,6 +22,7 @@
 #include "stdafx.h"
 #include "PPageSheet.h"
 #include "MainFrm.h"
+#include "RateControl.h"
 #include "controls/DarkTheme.h"
 #include <ExtLib/ui/TreePropSheet/PropPageFrameDefault.h>
 #include <HighDPI.h>
@@ -33,6 +34,7 @@ void CCompactABPrefs::SyncModes()
 	CheckDlgButton(IDC_AB_AUTO,s.abAutomatic?BST_CHECKED:BST_UNCHECKED);
 	CheckDlgButton(IDC_AB_ONLY,s.abOnly?BST_CHECKED:BST_UNCHECKED);
 	CheckDlgButton(IDC_AB_SWITCH,s.abSwitch?BST_CHECKED:BST_UNCHECKED);
+	CheckDlgButton(IDC_AB_SEEK_ACROSS,s.abSeekAcross?BST_CHECKED:BST_UNCHECKED);
 }
 BOOL CCompactABPrefs::OnInitDialog()
 {
@@ -41,13 +43,13 @@ BOOL CCompactABPrefs::OnInitDialog()
 	SyncModes();
 	CreateToolTip();
 	SetDlgItemInt(IDC_AB_REPEATS, s.abRepeats, TRUE);
-	CString rate; rate.Format(L"%.3g", s.abRate);
+	CString rate=Rate2String(s.abRate);
 	SetDlgItemText(IDC_AB_RATE, rate);
 	return TRUE;
 }
 BOOL CCompactABPrefs::OnCommand(WPARAM w, LPARAM l)
 {
-	if (l && ((LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE) || LOWORD(w)==IDC_AB_SWITCH) &&
+	if (l && ((LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE) || LOWORD(w)==IDC_AB_SWITCH || LOWORD(w)==IDC_AB_SEEK_ACROSS) &&
 		(HIWORD(w) == BN_CLICKED || HIWORD(w) == EN_CHANGE)) SetModified();
 	return CPPageBase::OnCommand(w,l);
 }
@@ -66,7 +68,8 @@ BOOL CCompactABPrefs::OnApply()
 	s.abOnly = IsDlgButtonChecked(IDC_AB_ONLY) == BST_CHECKED;
 	s.abAutomatic = IsDlgButtonChecked(IDC_AB_AUTO) == BST_CHECKED;
 	s.abSwitch = IsDlgButtonChecked(IDC_AB_SWITCH) == BST_CHECKED;
-	s.abRepeats = repeats; s.abRate = rate;
+	s.abSeekAcross = IsDlgButtonChecked(IDC_AB_SEEK_ACROSS) == BST_CHECKED;
+	s.abRepeats = repeats; if(value!=Rate2String(s.abRate)) s.abRate=std::round(rate*1000.0)/1000.0;
 	AfxGetMainFrame()->UpdateCompactABPreferences();
 	return CPPageBase::OnApply();
 }

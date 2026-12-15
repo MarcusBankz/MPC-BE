@@ -52,7 +52,7 @@ BOOL CAboutDlg::OnInitDialog()
 #endif
 
 	m_strVersionNumber.Append(MPC_VERSION_WSTR);
-	m_strVersionNumber.Append(L" (Custom V2.0.6.5)");
+	m_strVersionNumber.Append(L" (Custom V2.0.6.6)");
 #if (MPC_VERSION_STATUS == 0)
 	m_strVersionNumber.Append(L" dev");
 #endif

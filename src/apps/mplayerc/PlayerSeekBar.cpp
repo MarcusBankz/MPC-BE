@@ -386,6 +386,15 @@ void CPlayerSeekBar::OnPaint()
 				}
 			}
 
+			// Selection preview is separate from the actual loop and seek position.
+			REFERENCE_TIME pa=0,pb=0;
+			if(m_stop>0 && rc.Width()>0 && m_pMainFrame->CompactPreviewABRange(pa,pb) && pb<=m_stop) {
+				const COLORREF teal=RGB(96,185,191);
+				auto xAt=[&](REFERENCE_TIME t) { return static_cast<int>(rc.left)+static_cast<int>(static_cast<double>(t)/m_stop*(rc.Width()-1)); };
+				memdc.FillSolidRect(xAt(pa),rc.bottom-2,std::max(1,xAt(pb)-xAt(pa)),2,teal);
+				const int half=std::max(1,m_pMainFrame->ScaleY(5));
+				for(auto t:{pa,pb}) memdc.FillSolidRect(xAt(t),rc.CenterPoint().y-half,1,half*2,teal);
+			}
 			// Assigned markers remain visible independently of loop activation.
 			REFERENCE_TIME aPos = 0, bPos = 0;
 			bool hasA = false, hasB = false;
@@ -555,6 +564,10 @@ void CPlayerSeekBar::OnPaint()
 			}
 		}
 
+		REFERENCE_TIME pa=0,pb=0;
+		if(m_pMainFrame->CompactPreviewABRange(pa,pb) && pb<=m_stop) {
+			funcMarkChannel(pa,1,RGB(96,185,191)); funcMarkChannel(pb,1,RGB(96,185,191));
+		}
 		REFERENCE_TIME aPos, bPos;
 		bool aEnabled=false, hasB=false;
 		if (m_pMainFrame->CheckABRepeat(aPos, bPos, aEnabled, hasB)) {

@@ -25,6 +25,7 @@
 #include "DSUtil/FileHandle.h"
 #include "WicUtils.h"
 #include "PlayerToolBar.h"
+#include "RateControl.h"
 
 constexpr auto ID_GPU = 99999999;
 int CompactRepeatMode();
@@ -750,7 +751,7 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 					CString label;
 					if (index == 2) label = L"A";
 					else if (index == 3) label = L"B";
-					else label.Format(L"%.2fx", m_pMainFrame->CompactPlaybackRate());
+					else label = Rate2String(m_pMainFrame->CompactPlaybackRate()) + L"x";
 					dc.SetBkMode(TRANSPARENT); dc.SetTextColor(color);
 					dc.DrawTextW(label, &cell, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 				}
@@ -788,6 +789,17 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 					} else {
 						const int played = xAt(position) - track.left;
 						if (played > 0) dc.FillSolidRect(track.left, track.top, played, track.Height(), RGB(148, 97, 217));
+					}
+					REFERENCE_TIME pa=0,pb=0;
+					if(m_pMainFrame->CompactPreviewABRange(pa,pb) && pb<=duration) {
+						const COLORREF teal=RGB(96,185,191);
+						const int x1=xAt(pa),x2=xAt(pb);
+						dc.FillSolidRect(x1,track.bottom-2,std::max(1,static_cast<int>(x2-x1)),2,teal);
+						const int half=std::max(trackHalf+1,m_pMainFrame->ScaleY(5));
+						for(auto t:{pa,pb}) {
+							const int x=std::clamp(xAt(t),static_cast<int>(timeline.left),static_cast<int>(timeline.right)-1);
+							dc.FillSolidRect(x,timeline.CenterPoint().y-half,1,half*2,teal);
+						}
 					}
 					bool hasA = false, hasB = false;
 					if (m_pMainFrame->CheckABRepeat(a, b, hasA, hasB) && timeline.Width() > 0) {

@@ -345,7 +345,8 @@ class CMainFrame : public CFrameWnd, public CDropTarget, public CDPI
 	double m_abPreviousRate = 1.0;
 	void LoadCompactAB();
 	bool SaveCompactAB();
-	bool ActivateCompactAB(size_t index);
+	bool ActivateCompactAB(size_t index, REFERENCE_TIME target=-1);
+	bool SeekAcrossCompactAB(REFERENCE_TIME delta);
 	bool AdvanceCompactAB(REFERENCE_TIME position);
 	void StopCompactAB();
 	void SuspendCompactAB();
@@ -732,6 +733,7 @@ public:
 	double CompactPlaybackRate() const { return m_PlaybackRate; }
 	bool CompactControlsInCaption();
 	bool CompactActiveABRange(REFERENCE_TIME& a, REFERENCE_TIME& b);
+	bool CompactPreviewABRange(REFERENCE_TIME& a, REFERENCE_TIME& b);
 	void UpdateCompactABPreferences();
 	void OnCompactABMode(UINT id);
 	// Cached visual state only; never changes playback.

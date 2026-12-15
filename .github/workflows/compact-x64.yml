@@ -76,7 +76,7 @@ jobs:
           if ($env:GITHUB_REF_NAME -eq 'compact-ab-v2' -and (Get-ChildItem artifacts -Recurse -File -Filter 'mpc-be64.ini')) { throw 'Test package contains a settings file' }
       - uses: actions/upload-artifact@v4
         with:
-          name: MPC-BE 1.9.3 x64 - Custom V2.0.6.5
+          name: MPC-BE 1.9.3 x64 - Custom V2.0.6.6
           path: artifacts/
           include-hidden-files: true
           if-no-files-found: error

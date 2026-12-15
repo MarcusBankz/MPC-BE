@@ -593,6 +593,7 @@ public:
 	int				nSpeedStep;
 	bool			bSpeedNotReset;
 	bool abAutomatic = false, abOnly = false, abSwitch = false;
+	bool abSeekAcross = true;
 	bool abPauseList = true;
 	bool bRememberRotation = true;
 	int abRepeats = 3;

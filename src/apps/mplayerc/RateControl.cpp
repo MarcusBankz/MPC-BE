@@ -91,10 +91,10 @@ double GetPreviousDVDRate(double rate)
 CString Rate2String(double rate)
 {
 	CString str;
-	str.Format(L"%.3g", rate);
-	if (str.Find('.') < 0) {
-		str += L".0";
-	}
+	str.Format(L"%.3f", rate);
+	const int dot = str.Find(L'.');
+	while (dot >= 0 && str.GetLength() > dot + 2 && str[str.GetLength()-1] == L'0')
+		str.Delete(str.GetLength()-1);
 
 	return str;
 }
