@@ -81,6 +81,10 @@ struct Playback {
     bool enabled = true;
     bool automatic = false;
     bool segmentsOnly = false;
+    bool autoSession = false;
+    std::vector<std::size_t> completedSegments;
+    bool hiddenMarkers = false;
+    bool hiddenA = false, hiddenB = false;
     TemporaryMarkers markers;
     SavedList saved;
     PassState pass;
@@ -89,7 +93,7 @@ struct Playback {
     bool hasActive() const { return active < saved.segments.size(); }
     void suspend() { enabled = false; }
     void resume() { enabled = true; }
-    void resetMedia() { markers.clear(); saved = {}; pass.reset(); active = std::numeric_limits<std::size_t>::max(); }
+    void resetMedia() { enabled = true; autoSession = false; completedSegments.clear(); hiddenMarkers = hiddenA = hiddenB = false; markers.clear(); saved = {}; pass.reset(); active = std::numeric_limits<std::size_t>::max(); }
     bool saveMarkers(double rate, unsigned repeats) {
         if (!markers.complete()) return false;
         Segment segment{markers.a, markers.b, rate, repeats};

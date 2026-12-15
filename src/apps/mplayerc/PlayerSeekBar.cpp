@@ -556,12 +556,12 @@ void CPlayerSeekBar::OnPaint()
 		}
 
 		REFERENCE_TIME aPos, bPos;
-		bool aEnabled, bEnabled;
-		if (m_pMainFrame->CheckABRepeat(aPos, bPos, aEnabled, bEnabled)) {
+		bool aEnabled=false, hasB=false;
+		if (m_pMainFrame->CheckABRepeat(aPos, bPos, aEnabled, hasB)) {
 			if (aEnabled) {
 				funcMarkChannel(aPos, 1, repeatAB);
 			}
-			if (bEnabled) {
+			if (hasB) {
 				funcMarkChannel(bPos, 1, repeatAB);
 			}
 		}

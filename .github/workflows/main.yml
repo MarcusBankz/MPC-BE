@@ -1,7 +1,9 @@
 name: Build MPC-BE
 
 on:
+  workflow_dispatch:
   push:
+    branches-ignore: [compact-ab-v2]
     paths-ignore:
       - .github/workflows/main.yml
       - '**.txt'
@@ -12,6 +14,7 @@ on:
       - '**.manifest.template'
       - include/Version.h
   pull_request:
+    branches-ignore: [compact-ab-v2]
     paths-ignore:
       - .github/workflows/main.yml
       - '**.txt'

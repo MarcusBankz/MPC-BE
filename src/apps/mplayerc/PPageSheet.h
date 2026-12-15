@@ -31,6 +31,7 @@
 class CCompactABPrefs : public CPPageBase {
 public:
 	CCompactABPrefs() : CPPageBase(IDD_COMPACT_AB_PREFS, IDD_COMPACT_AB_PREFS) {}
+	void SyncModes();
 protected:
 	BOOL OnInitDialog() override;
 	BOOL OnApply() override;
@@ -119,6 +120,10 @@ public:
 
 	void LockPage() {m_bLockPage = true;};
 	bool modelessOptions = false;
+	void SyncABModes() { m_abPrefs.SyncModes(); }
+	BOOL PreTranslateMessage(MSG* msg) override;
+private:
+	CButton m_modelessOK, m_modelessCancel, m_modelessApply;
 protected:
 	LRESULT WindowProc(UINT message, WPARAM wParam, LPARAM lParam) override;
 public:

@@ -299,6 +299,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnUpdateCompactABCommand)
 	ON_COMMAND_RANGE(ID_AB_AUTO_TOGGLE, ID_AB_ONLY_TOGGLE, OnCompactABMode)
+	ON_COMMAND_RANGE(ID_AB_SWITCH_TOGGLE, ID_AB_SWITCH_TOGGLE, OnCompactABMode)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnUpdateCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnUpdateABRepeat)
 
@@ -628,6 +629,13 @@ public:
 	CompactAB::Playback baseline;
 	REFERENCE_TIME baseA,baseB;
 	bool baseHasA,baseHasB,paused=false,closing=false,dirty=false;
+	CToolTipCtrl tips;
+	void SyncModes() {
+		const auto& s=AfxGetAppSettings();
+		CheckDlgButton(IDC_AB_AUTO,s.abAutomatic?BST_CHECKED:BST_UNCHECKED);
+		CheckDlgButton(IDC_AB_ONLY,s.abOnly?BST_CHECKED:BST_UNCHECKED);
+		CheckDlgButton(IDC_AB_SWITCH,s.abSwitch?BST_CHECKED:BST_UNCHECKED);
+	}
 	int selected=-1;
 	CompactABManager(CMainFrame* f)
 		: CDialog(IDD_COMPACT_AB_MANAGER,f),frame(f),data(f->m_compactAB.saved),baseline(f->m_compactAB),
@@ -703,7 +711,7 @@ public:
 		if(save && !Save()) return;
 		closing=true;
 		if(!save) {
-			frame->m_compactAB=baseline; frame->m_compactAB.automatic=AfxGetAppSettings().abAutomatic || AfxGetAppSettings().abOnly; frame->m_compactAB.segmentsOnly=AfxGetAppSettings().abOnly; frame->m_abRepeatPositionA=baseA; frame->m_abRepeatPositionB=baseB;
+			frame->m_compactAB=baseline; frame->m_compactAB.automatic=AfxGetAppSettings().abAutomatic; frame->m_compactAB.segmentsOnly=AfxGetAppSettings().abOnly; frame->m_abRepeatPositionA=baseA; frame->m_abRepeatPositionB=baseB;
 			frame->m_abRepeatPositionAEnabled=baseHasA; frame->m_abRepeatPositionBEnabled=baseHasB;
 			frame->m_wndSeekBar.Invalidate(); frame->m_wndToolBar.Invalidate(FALSE);
 		}
@@ -756,8 +764,9 @@ protected:
 	BOOL OnInitDialog() override {
 		CDialog::OnInitDialog(); const auto& s=AfxGetAppSettings();
 		CheckDlgButton(IDC_AB_CHRONO,data.chronological?BST_CHECKED:BST_UNCHECKED);
-		CheckDlgButton(IDC_AB_AUTO,s.abAutomatic?BST_CHECKED:BST_UNCHECKED);
-		CheckDlgButton(IDC_AB_ONLY,s.abOnly?BST_CHECKED:BST_UNCHECKED);
+		SyncModes();
+		tips.Create(this,TTS_ALWAYSTIP); tips.SetMaxTipWidth(350); tips.Activate(TRUE);
+		for (UINT id : {IDC_AB_AUTO,IDC_AB_ONLY,IDC_AB_SWITCH}) tips.AddTool(GetDlgItem(id),id);
 		CheckDlgButton(IDC_AB_PAUSE,s.abPauseList?BST_CHECKED:BST_UNCHECKED);
 		DarkTheme::ThemeDialog(GetSafeHwnd()); Refresh(frame->m_compactAB.hasActive()?static_cast<int>(frame->m_compactAB.active):0);
 		Pause(s.abPauseList); return TRUE;
@@ -770,10 +779,11 @@ protected:
 		return CDialog::WindowProc(msg,w,l);
 	}
 	BOOL PreTranslateMessage(MSG* msg) override {
+		if(tips.GetSafeHwnd()) tips.RelayEvent(msg);
 		if(msg->message==WM_KEYDOWN || msg->message==WM_SYSKEYDOWN) {
 			const BYTE mods=(GetKeyState(VK_CONTROL)<0?FCONTROL:0)|(GetKeyState(VK_SHIFT)<0?FSHIFT:0)|(GetKeyState(VK_MENU)<0?FALT:0);
 			for(const auto& cmd:AfxGetAppSettings().wmcmds) {
-				if((cmd.cmd==ID_AB_MANAGER || cmd.cmd==ID_AB_SAVE || cmd.cmd==ID_AB_PREVIOUS || cmd.cmd==ID_AB_NEXT) && cmd.key==msg->wParam && (cmd.fVirt&(FCONTROL|FSHIFT|FALT))==mods) {
+				if((cmd.cmd==ID_AB_MANAGER || cmd.cmd==ID_AB_SAVE || cmd.cmd==ID_AB_PREVIOUS || cmd.cmd==ID_AB_NEXT || cmd.cmd==ID_AB_AUTO_TOGGLE || cmd.cmd==ID_AB_ONLY_TOGGLE || cmd.cmd==ID_AB_SWITCH_TOGGLE) && cmd.key==msg->wParam && (cmd.fVirt&(FCONTROL|FSHIFT|FALT))==mods) {
 					if(!(msg->lParam&(1L<<30))) frame->PostMessageW(WM_COMMAND,cmd.cmd);
 					return TRUE;
 				}
@@ -800,10 +810,9 @@ protected:
 			if(j>=0 && j<static_cast<int>(data.segments.size())) { std::swap(data.segments[selected],data.segments[j]); dirty=true; Refresh(j); } return TRUE;
 		}
 		auto& s=AfxGetAppSettings();
-		if(id==IDC_AB_AUTO || id==IDC_AB_ONLY) {
-			if(id==IDC_AB_ONLY && IsDlgButtonChecked(IDC_AB_ONLY)==BST_CHECKED) CheckDlgButton(IDC_AB_AUTO,BST_CHECKED);
-			if(id==IDC_AB_AUTO && IsDlgButtonChecked(IDC_AB_AUTO)!=BST_CHECKED) CheckDlgButton(IDC_AB_ONLY,BST_UNCHECKED);
+		if(id==IDC_AB_AUTO || id==IDC_AB_ONLY || id==IDC_AB_SWITCH) {
 			s.abAutomatic=IsDlgButtonChecked(IDC_AB_AUTO)==BST_CHECKED; s.abOnly=IsDlgButtonChecked(IDC_AB_ONLY)==BST_CHECKED;
+			s.abSwitch=IsDlgButtonChecked(IDC_AB_SWITCH)==BST_CHECKED;
 			frame->UpdateCompactABPreferences(); return TRUE;
 		}
 		if(id==IDC_AB_PAUSE) { s.abPauseList=IsDlgButtonChecked(IDC_AB_PAUSE)==BST_CHECKED; AfxGetProfile().WriteBool(L"A-B Playback",L"PauseList",s.abPauseList); Pause(s.abPauseList); return TRUE; }
@@ -8553,6 +8562,7 @@ void CMainFrame::OnUpdateViewOntop(CCmdUI* pCmdUI)
 
 void CMainFrame::OnViewOptions()
 {
+	if(m_optionsWindow && m_optionsWindow->GetSafeHwnd()) { m_optionsWindow->SendMessageW(WM_COMMAND,IDCANCEL); return; }
 	if (!CanShowDialog()) {
 		return;
 	}
@@ -17533,9 +17543,9 @@ void CMainFrame::SeekTo(REFERENCE_TIME rtPos, bool bShowOSD/* = true*/)
 	m_bGraphEventComplete = false;
 	m_nStepForwardCount = 0;
 
-	if (!m_abSeeking && m_compactAB.enabled && (m_abRepeatPositionAEnabled && rtPos < m_abRepeatPositionA ||
-		m_abRepeatPositionBEnabled && rtPos > m_abRepeatPositionB)) {
-		m_compactAB.suspend();
+	if (!m_abSeeking && m_compactAB.enabled && m_abRepeatPositionAEnabled && m_abRepeatPositionBEnabled &&
+		(rtPos < m_abRepeatPositionA || rtPos > m_abRepeatPositionB)) {
+		SuspendCompactAB();
 		m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
 	}
 
@@ -21757,10 +21767,10 @@ void CMainFrame::LoadCompactAB()
 		if (!m_abStorageOK) { m_compactAB.saved.segments.clear(); m_OSD.DisplayMessage(OSD_TOPLEFT,L"Invalid A-B metadata; file preserved."); return; }
 	} else if (ec) { m_abStorageOK=false; return; }
 	const auto& s=AfxGetAppSettings();
-	m_compactAB.automatic=s.abAutomatic || s.abOnly; m_compactAB.segmentsOnly=s.abOnly;
-	if (m_compactAB.enabled && m_compactAB.automatic) {
-		const auto order=m_compactAB.saved.order(false);
-		if (!order.empty()) ActivateCompactAB(order.front());
+	m_compactAB.automatic=s.abAutomatic; m_compactAB.segmentsOnly=s.abOnly;
+	m_compactAB.autoSession=s.abSwitch && (s.abAutomatic || s.abOnly);
+	if (m_compactAB.autoSession && s.abOnly) {
+		for (auto index : m_compactAB.saved.order(false)) if (ActivateCompactAB(index)) break;
 	}
 }
 
@@ -21810,6 +21820,29 @@ void CMainFrame::StopCompactAB()
 	m_compactAB.pass.reset();
 }
 
+void CMainFrame::SuspendCompactAB()
+{
+	if (!m_compactAB.enabled) return;
+	m_compactAB.hiddenA=m_abRepeatPositionAEnabled; m_compactAB.hiddenB=m_abRepeatPositionBEnabled;
+	m_compactAB.hiddenMarkers=m_compactAB.hiddenA || m_compactAB.hiddenB;
+	m_abRepeatPositionAEnabled=m_abRepeatPositionBEnabled=false;
+	m_compactAB.suspend(); m_compactAB.autoSession=false;
+	if(m_compactAB.hasActive()) if (m_pMS && GetPlaybackMode()==PM_FILE && SUCCEEDED(m_pMS->SetRate(m_abPreviousRate))) m_PlaybackRate=m_abPreviousRate;
+	m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
+}
+
+void CMainFrame::ResumeCompactAB()
+{
+	m_compactAB.resume();
+	if (m_compactAB.hiddenMarkers) {
+		m_abRepeatPositionAEnabled=m_compactAB.hiddenA; m_abRepeatPositionBEnabled=m_compactAB.hiddenB;
+		m_compactAB.hiddenMarkers=m_compactAB.hiddenA=m_compactAB.hiddenB=false;
+		if(m_compactAB.hasActive()) { const auto index=m_compactAB.active; ActivateCompactAB(index); return; }
+		if (m_abRepeatPositionAEnabled && m_abRepeatPositionBEnabled) PerformABRepeat();
+	}
+	m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
+}
+
 bool CMainFrame::ActivateCompactAB(size_t index)
 {
 	if (!m_pMS || GetPlaybackMode()!=PM_FILE || index>=m_compactAB.saved.segments.size()) return false;
@@ -21822,6 +21855,7 @@ bool CMainFrame::ActivateCompactAB(size_t index)
 	if (!m_compactAB.activate(index)) return false;
 	m_PlaybackRate=seg.rate;
 	m_compactAB.resume();
+	m_compactAB.hiddenMarkers=m_compactAB.hiddenA=m_compactAB.hiddenB=false;
 	m_abRepeatPositionA=seg.start*10000; m_abRepeatPositionB=seg.end*10000;
 	m_abRepeatPositionAEnabled=m_abRepeatPositionBEnabled=true;
 	m_abSeeking=true; SeekTo(m_abRepeatPositionA,false); m_abSeeking=false;
@@ -21831,7 +21865,19 @@ bool CMainFrame::ActivateCompactAB(size_t index)
 
 bool CMainFrame::AdvanceCompactAB(REFERENCE_TIME position)
 {
-	if (m_abSeeking || !m_compactAB.enabled || !m_compactAB.hasActive() || (!m_bGraphEventComplete && GetMediaState()!=State_Running)) return false;
+	if (m_abSeeking || !m_compactAB.enabled || (!m_bGraphEventComplete && GetMediaState()!=State_Running)) return false;
+	if (!m_compactAB.hasActive()) {
+		if (!m_compactAB.autoSession || m_abRepeatPositionAEnabled || m_abRepeatPositionBEnabled) return false;
+		if (m_compactAB.segmentsOnly) {
+			for (auto index : m_compactAB.saved.order(false)) if (std::find(m_compactAB.completedSegments.begin(),m_compactAB.completedSegments.end(),index)==m_compactAB.completedSegments.end() && ActivateCompactAB(index)) return true;
+		} else if (m_compactAB.automatic) {
+			for (auto index : m_compactAB.saved.order(true)) {
+				const auto& candidate=m_compactAB.saved.segments[index];
+				if (position/10000>=candidate.start && position/10000<candidate.end && std::find(m_compactAB.completedSegments.begin(),m_compactAB.completedSegments.end(),index)==m_compactAB.completedSegments.end() && ActivateCompactAB(index)) return true;
+			}
+		}
+		return false;
+	}
 	const auto& seg=m_compactAB.saved.segments[m_compactAB.active];
 	if (position/10000<seg.end) return false;
 	if (m_compactAB.pass.atEnd(seg)==CompactAB::Boundary::repeat) {
@@ -21839,10 +21885,12 @@ bool CMainFrame::AdvanceCompactAB(REFERENCE_TIME position)
 	}
 	const auto order=m_compactAB.saved.order(false);
 	const auto it=std::find(order.begin(),order.end(),m_compactAB.active);
-	if (m_compactAB.automatic && it!=order.end() && it+1!=order.end() && ActivateCompactAB(*(it+1))) return true;
-	const bool only=m_compactAB.segmentsOnly;
+	m_compactAB.completedSegments.push_back(m_compactAB.active);
+	if (m_compactAB.segmentsOnly && it!=order.end()) {
+		for (auto next=it+1; next!=order.end(); ++next) if (ActivateCompactAB(*next)) return true;
+	}
 	StopCompactAB(); m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
-	if (only) { SendMessageW(WM_COMMAND,ID_PLAY_PAUSE); return true; }
+	if (m_compactAB.segmentsOnly) m_compactAB.autoSession=false;
 	return false;
 }
 
@@ -21857,26 +21905,33 @@ void CMainFrame::OnUpdateCompactABCommand(CCmdUI* ui)
 void CMainFrame::UpdateCompactABPreferences()
 {
 	auto& s = AfxGetAppSettings();
-	m_compactAB.automatic = s.abAutomatic || s.abOnly;
+	if(m_compactAB.automatic!=s.abAutomatic || m_compactAB.segmentsOnly!=s.abOnly) {
+		m_compactAB.autoSession=s.abAutomatic || s.abOnly;
+		m_compactAB.completedSegments.clear();
+		if(m_compactAB.autoSession && !m_compactAB.hiddenMarkers) m_compactAB.resume();
+	}
+	m_compactAB.automatic = s.abAutomatic;
 	m_compactAB.segmentsOnly = s.abOnly;
 	AfxGetProfile().WriteBool(L"A-B Playback", L"Automatic", s.abAutomatic);
 	AfxGetProfile().WriteBool(L"A-B Playback", L"SegmentsOnly", s.abOnly);
+	AfxGetProfile().WriteBool(L"A-B Playback", L"SwitchVideos", s.abSwitch);
+	if(m_abManager && m_abManager->GetSafeHwnd()) m_abManager->SyncModes();
+	if(m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncABModes();
 }
 
 void CMainFrame::OnCompactABMode(UINT id)
 {
 	auto& s = AfxGetAppSettings();
 	if (id == ID_AB_AUTO_TOGGLE) {
-		s.abAutomatic = !(s.abAutomatic || s.abOnly);
-		if (!s.abAutomatic) s.abOnly = false;
+		s.abAutomatic = !s.abAutomatic;
 	} else if (id == ID_AB_ONLY_TOGGLE) {
 		s.abOnly = !s.abOnly;
-		if (s.abOnly) s.abAutomatic = true;
-	}
+	} else if (id == ID_AB_SWITCH_TOGGLE) s.abSwitch = !s.abSwitch;
 	UpdateCompactABPreferences();
 	m_OSD.DisplayMessage(OSD_TOPLEFT, id == ID_AB_AUTO_TOGGLE
 		? (s.abAutomatic ? L"Automatic A-B playback on" : L"Automatic A-B playback off")
-		: (s.abOnly ? L"Only play A-B segments on" : L"Only play A-B segments off"));
+		: id == ID_AB_ONLY_TOGGLE ? (s.abOnly ? L"Automatic next A-B segment on" : L"Automatic next A-B segment off")
+		: (s.abSwitch ? L"Automatic A-B on video switch on" : L"Automatic A-B on video switch off"));
 }
 
 void CMainFrame::OnCompactABCommand(UINT id)
@@ -21884,8 +21939,8 @@ void CMainFrame::OnCompactABCommand(UINT id)
 	if (m_eMediaLoadState!=MLS_LOADED || GetPlaybackMode()!=PM_FILE || m_abDataPath.IsEmpty()) return;
 	switch(id) {
 	case ID_AB_TOGGLE:
-		if (m_compactAB.enabled) m_compactAB.suspend();
-		else { m_compactAB.resume(); if (m_compactAB.hasActive()) { m_abSeeking=true; SeekTo(m_abRepeatPositionA,false); m_abSeeking=false; } }
+		if (m_compactAB.enabled) SuspendCompactAB();
+		else ResumeCompactAB();
 		m_OSD.DisplayMessage(OSD_TOPLEFT,m_compactAB.enabled?L"A-B enabled":L"A-B suspended");
 		break;
 	case ID_AB_SAVE: {
@@ -21926,7 +21981,7 @@ void CMainFrame::OnCompactABCommand(UINT id)
 void CMainFrame::OnUpdateABRepeat(CCmdUI* pCmdUI)
 {
 	bool canABRepeat = GetPlaybackMode() == PM_FILE || GetPlaybackMode() == PM_DVD;
-	bool abRepeatActive = m_abRepeatPositionAEnabled || m_abRepeatPositionBEnabled;
+	bool abRepeatActive = m_abRepeatPositionAEnabled || m_abRepeatPositionBEnabled || m_compactAB.hiddenMarkers;
 
 	switch (pCmdUI->m_nID) {
 	case ID_AB_SET_A:
@@ -21970,7 +22025,7 @@ void CMainFrame::OnABRepeat(UINT nID)
 		return;
 	}
 	if (nID == ID_PLAY_REPEAT_AB) {
-		DisableABRepeat();
+		if (m_compactAB.enabled) SuspendCompactAB(); else ResumeCompactAB();
 		m_wndToolBar.Invalidate(FALSE);
 		return;
 	}
@@ -21993,6 +22048,12 @@ void CMainFrame::OnABRepeat(UINT nID)
 		if (setA && (now >= duration || (m_abRepeatPositionBEnabled && now >= m_abRepeatPositionB))) return;
 		if (setB && (now <= 0 || (m_abRepeatPositionAEnabled && now <= m_abRepeatPositionA))) return;
 	}
+	if (m_compactAB.hiddenMarkers) {
+		StopCompactAB(); m_abRepeatPositionA=m_abRepeatPositionB=0;
+		m_abRepeatPositionAEnabled=m_abRepeatPositionBEnabled=false;
+		m_compactAB.hiddenMarkers=m_compactAB.hiddenA=m_compactAB.hiddenB=false;
+	}
+	m_compactAB.autoSession=false;
 	if (m_compactAB.hasActive()) {
 		const auto a = m_abRepeatPositionA, b = m_abRepeatPositionB;
 		const bool hasA = m_abRepeatPositionAEnabled, hasB = m_abRepeatPositionBEnabled;
@@ -22006,7 +22067,7 @@ void CMainFrame::OnABRepeat(UINT nID)
 		m_abRepeatPositionBEnabled = setB; m_abRepeatPositionB = setB ? now : 0;
 	}
 	if (setA || setB) m_compactAB.resume();
-	if (setB && m_abRepeatPositionAEnabled && GetMediaState() == State_Running) PerformABRepeat();
+	if (m_abRepeatPositionAEnabled && m_abRepeatPositionBEnabled && (setA || setB)) PerformABRepeat();
 	m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
 }
 
@@ -22025,6 +22086,8 @@ void CMainFrame::PerformABRepeat()
 void CMainFrame::DisableABRepeat()
 {
 	StopCompactAB();
+	m_compactAB.hiddenMarkers=m_compactAB.hiddenA=m_compactAB.hiddenB=false;
+	m_compactAB.autoSession=false;
 	m_abRepeatPositionAEnabled = false;
 	m_abRepeatPositionBEnabled = false;
 	m_abRepeatPositionA = 0;
@@ -22035,6 +22098,7 @@ void CMainFrame::DisableABRepeat()
 
 bool CMainFrame::CheckABRepeat(REFERENCE_TIME& aPos, REFERENCE_TIME& bPos, bool& aEnabled, bool& bEnabled)
 {
+	aEnabled=bEnabled=false; aPos=bPos=0;
 	if (m_eMediaLoadState == MLS_LOADED && (GetPlaybackMode() == PM_FILE || GetPlaybackMode() == PM_DVD)) {
 		if (m_abRepeatPositionAEnabled || m_abRepeatPositionBEnabled) {
 			aPos = m_abRepeatPositionA;

@@ -348,6 +348,8 @@ class CMainFrame : public CFrameWnd, public CDropTarget, public CDPI
 	bool ActivateCompactAB(size_t index);
 	bool AdvanceCompactAB(REFERENCE_TIME position);
 	void StopCompactAB();
+	void SuspendCompactAB();
+	void ResumeCompactAB();
 	void OnCompactABCommand(UINT id);
 	void OnUpdateCompactABCommand(CCmdUI* ui);
 

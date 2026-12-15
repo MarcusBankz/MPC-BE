@@ -15,14 +15,21 @@ jobs:
           submodules: recursive
           fetch-depth: 0
           persist-credentials: false
+      - name: Cache GCC toolchain
+        uses: actions/cache@v4
+        with:
+          path: C:\MSYS
+          key: ${{ runner.os }}-msys-gcc-1521-v1
       - name: Prepare upstream GCC environment
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          if (!(Test-Path C:\MSYS\mingw\bin\gcc.exe)) {
           curl.exe --fail --location --retry 3 https://github.com/Aleksoid1978/MSYS/raw/main/MSYS_MinGW-w64_GCC_1521_x86-x64.7z -o "$env:RUNNER_TEMP\mpc-msys.7z"
           if ($LASTEXITCODE -ne 0) { throw 'Toolchain download failed' }
           & 'C:\Program Files\7-Zip\7z.exe' x "$env:RUNNER_TEMP\mpc-msys.7z" -oC:\MSYS -y
           if ($LASTEXITCODE -ne 0) { throw 'Toolchain extraction failed' }
+          }
           if (!(Test-Path C:\MSYS\mingw\bin\gcc.exe)) { throw 'Unexpected toolchain layout' }
           @('@ECHO OFF','SET "MPCBE_MSYS=C:\MSYS"','SET "MPCBE_MINGW=C:\MSYS\mingw"') | Set-Content environments.bat -Encoding ascii
           $gcc = 'C:\MSYS\mingw'
@@ -35,6 +42,13 @@ jobs:
             Copy-Item $mingwex "$dir\libmingwex.a" -Force
             Copy-Item "$gcc\lib\gcc\$target\$version\libgcc.a" "$dir\libgcc.a" -Force
           }
+      - name: Restore unchanged FFmpeg dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            _bin/obj/Release_x64/ffmpeg
+            _bin/lib/Release_x64/ffmpeg.lib
+          key: ${{ runner.os }}-ffmpeg-x64-gcc1521-v1-${{ hashFiles('src/ExtLib/**', 'src/*.props', 'include/**', 'build.bat', 'lib64/**', '.github/workflows/compact-x64.yml') }}
       - name: Build x64 release
         shell: cmd
         run: |
@@ -56,7 +70,7 @@ jobs:
           Copy-Item -Path "$($exe.DirectoryName)\*" -Destination artifacts -Recurse -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: MPC-BE 1.9.3 x64 - Custom V2.0.5.1
+          name: MPC-BE 1.9.3 x64 - Custom V2.0.5.2
           path: artifacts/
           include-hidden-files: true
           if-no-files-found: error

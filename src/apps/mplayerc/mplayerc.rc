@@ -331,18 +331,19 @@ IDD_COMPACT_AB_PREFS DIALOGEX 0, 0, 296, 264
 STYLE DS_SETFONT | WS_CHILD
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    GROUPBOX "Saved segments",IDC_STATIC,5,5,286,89
-    CONTROL "Automatically play saved A-B segments",IDC_AB_AUTO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,18,270,12
-    CONTROL "Only play saved A-B segments",IDC_AB_ONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,34,270,12
-    LTEXT "Default repeat count (0 = infinite):",IDC_STATIC,12,52,190,10
-    EDITTEXT IDC_AB_REPEATS,210,49,66,14,ES_NUMBER | WS_TABSTOP
-    LTEXT "Default segment speed (x):",IDC_STATIC,12,73,190,10
-    EDITTEXT IDC_AB_RATE,210,70,66,14,ES_AUTOHSCROLL | WS_TABSTOP
-    GROUPBOX "Storage",IDC_STATIC,5,100,286,46
-    LTEXT "One JSON per video in the shared MPC-BE Data folder alongside your videos.",IDC_STATIC,12,114,270,25
+    GROUPBOX "Saved segments",IDC_STATIC,5,5,286,105
+    CONTROL "Automatically Play Saved A/B Segments",IDC_AB_AUTO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,18,270,12
+    CONTROL "Automatically Play Next Saved A/B Segment",IDC_AB_ONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,34,270,12
+    CONTROL "Automatically Play Saved A/B Segments When Switching Videos",IDC_AB_SWITCH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,50,270,12
+    LTEXT "Default repeat count (0 = infinite):",IDC_STATIC,12,68,190,10
+    EDITTEXT IDC_AB_REPEATS,210,65,66,14,ES_NUMBER | WS_TABSTOP
+    LTEXT "Default segment speed (x):",IDC_STATIC,12,89,190,10
+    EDITTEXT IDC_AB_RATE,210,86,66,14,ES_AUTOHSCROLL | WS_TABSTOP
+    GROUPBOX "Storage",IDC_STATIC,5,116,286,54
+    LTEXT "Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments.",IDC_STATIC,12,130,270,34
 END
 
-IDD_COMPACT_AB_MANAGER DIALOGEX 0, 0, 330, 275
+IDD_COMPACT_AB_MANAGER DIALOGEX 0, 0, 330, 303
 STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
 CAPTION "A-B Segments List"
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
@@ -379,11 +380,12 @@ BEGIN
     PUSHBUTTON "Play",IDC_AB_PLAY,114,184,102,15
     PUSHBUTTON "Next Segment",IDC_AB_NEXT,221,184,102,15
     CONTROL "Chronological order",IDC_AB_CHRONO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,205,150,12
-    CONTROL "Automatic A/B Playback",IDC_AB_AUTO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,220,150,12
-    CONTROL "Only Play Saved Segments",IDC_AB_ONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,165,220,158,12
-    CONTROL "Pause video while A-B Segments List is open",IDC_AB_PAUSE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,235,310,12
-    DEFPUSHBUTTON "OK",IDOK,217,253,50,15
-    PUSHBUTTON "Cancel",IDCANCEL,273,253,50,15
+    CONTROL "Automatically Play Saved A/B Segments",IDC_AB_AUTO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,220,316,12
+    CONTROL "Automatically Play Next Saved A/B Segment",IDC_AB_ONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,234,316,12
+    CONTROL "Automatically Play Saved A/B Segments When Switching Videos",IDC_AB_SWITCH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,248,316,12
+    CONTROL "Pause video while A-B Segments List is open",IDC_AB_PAUSE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,263,310,12
+    DEFPUSHBUTTON "OK",IDOK,217,281,50,15
+    PUSHBUTTON "Cancel",IDCANCEL,273,281,50,15
 END
 
 
@@ -2568,8 +2570,12 @@ BEGIN
     IDS_REPEAT_OFF "Repeat Off"
     IDS_REPEAT_ALL "Repeat All"
     IDS_REPEAT_ONE "Repeat One"
-    IDS_AB_AUTO_TOGGLE "A-B: Toggle Automatic A/B Playback"
-    IDS_AB_ONLY_TOGGLE "A-B: Toggle Only Play A/B Segments"
+    IDS_AB_AUTO_TOGGLE "A-B: Automatically Play Saved A/B Segments"
+    IDS_AB_ONLY_TOGGLE "A-B: Automatically Play Next Saved A/B Segment"
+    IDS_AB_SWITCH_TOGGLE "A-B: Automatically Play Saved A/B Segments When Switching Videos"
+    IDC_AB_AUTO "Automatically plays saved A/B segments as playback reaches them, allowing normal playback between segments."
+    IDC_AB_ONLY "Skips gaps and jumps directly to the next saved segment in the segment list after the current segment completes its repetitions."
+    IDC_AB_SWITCH "Automatically activates the selected A/B playback mode when switching videos. Videos without saved segments play normally."
     IDS_VOLUME_SMALL_UP "Volume Up (Small)"
     IDS_VOLUME_SMALL_DOWN "Volume Down (Small)"
     IDS_VOLUME_MEDIUM_UP "Volume Up (Medium)"

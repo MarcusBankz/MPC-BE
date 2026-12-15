@@ -26,12 +26,20 @@
 #include <ExtLib/ui/TreePropSheet/PropPageFrameDefault.h>
 #include <HighDPI.h>
 
+void CCompactABPrefs::SyncModes()
+{
+	if(!GetSafeHwnd()) return;
+	const auto& s=AfxGetAppSettings();
+	CheckDlgButton(IDC_AB_AUTO,s.abAutomatic?BST_CHECKED:BST_UNCHECKED);
+	CheckDlgButton(IDC_AB_ONLY,s.abOnly?BST_CHECKED:BST_UNCHECKED);
+	CheckDlgButton(IDC_AB_SWITCH,s.abSwitch?BST_CHECKED:BST_UNCHECKED);
+}
 BOOL CCompactABPrefs::OnInitDialog()
 {
 	CPPageBase::OnInitDialog();
 	const auto& s = AfxGetAppSettings();
-	CheckDlgButton(IDC_AB_AUTO, s.abAutomatic ? BST_CHECKED : BST_UNCHECKED);
-	CheckDlgButton(IDC_AB_ONLY, s.abOnly ? BST_CHECKED : BST_UNCHECKED);
+	SyncModes();
+	CreateToolTip();
 	SetDlgItemInt(IDC_AB_REPEATS, s.abRepeats, FALSE);
 	CString rate; rate.Format(L"%.3g", s.abRate);
 	SetDlgItemText(IDC_AB_RATE, rate);
@@ -39,13 +47,7 @@ BOOL CCompactABPrefs::OnInitDialog()
 }
 BOOL CCompactABPrefs::OnCommand(WPARAM w, LPARAM l)
 {
-	if (l && HIWORD(w) == BN_CLICKED) {
-		if (LOWORD(w) == IDC_AB_ONLY && IsDlgButtonChecked(IDC_AB_ONLY) == BST_CHECKED)
-			CheckDlgButton(IDC_AB_AUTO, BST_CHECKED);
-		if (LOWORD(w) == IDC_AB_AUTO && IsDlgButtonChecked(IDC_AB_AUTO) != BST_CHECKED)
-			CheckDlgButton(IDC_AB_ONLY, BST_UNCHECKED);
-	}
-	if (l && LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE &&
+	if (l && ((LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE) || LOWORD(w)==IDC_AB_SWITCH) &&
 		(HIWORD(w) == BN_CLICKED || HIWORD(w) == EN_CHANGE)) SetModified();
 	return CPPageBase::OnCommand(w,l);
 }
@@ -62,7 +64,8 @@ BOOL CCompactABPrefs::OnApply()
 	}
 	auto& s = AfxGetAppSettings();
 	s.abOnly = IsDlgButtonChecked(IDC_AB_ONLY) == BST_CHECKED;
-	s.abAutomatic = s.abOnly || IsDlgButtonChecked(IDC_AB_AUTO) == BST_CHECKED;
+	s.abAutomatic = IsDlgButtonChecked(IDC_AB_AUTO) == BST_CHECKED;
+	s.abSwitch = IsDlgButtonChecked(IDC_AB_SWITCH) == BST_CHECKED;
 	s.abRepeats = repeats; s.abRate = rate;
 	AfxGetMainFrame()->UpdateCompactABPreferences();
 	return CPPageBase::OnApply();
@@ -162,6 +165,25 @@ BOOL CPPageSheet::OnInitDialog()
 
 	BOOL bResult = __super::OnInitDialog();
 
+	if(modelessOptions) {
+		// Native modeless property sheets hide their standard buttons.
+		CRect client, window; GetClientRect(&client); GetWindowRect(&window);
+		CRect units(0,0,50,14); ::MapDialogRect(GetSafeHwnd(),&units);
+		const int bw=units.Width(), bh=units.Height(), gap=std::max(6,bw/8);
+		const int y=client.bottom+gap;
+		SetWindowPos(nullptr,0,0,window.Width(),window.Height()+bh+2*gap,SWP_NOMOVE|SWP_NOZORDER);
+		const UINT ids[]={IDOK,IDCANCEL,ID_APPLY_NOW};
+		const wchar_t* names[]={L"OK",L"Cancel",L"Apply"};
+		CButton* buttons[]={&m_modelessOK,&m_modelessCancel,&m_modelessApply};
+		for(int i=0;i<3;++i) {
+			const int x=client.right-gap-(3-i)*bw-(2-i)*gap;
+			CRect rect(x,y,x+bw,y+bh);
+			if(auto old=GetDlgItem(ids[i])) { old->SetDlgCtrlID(0); old->ShowWindow(SW_HIDE); }
+			buttons[i]->Create(names[i],WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_PUSHBUTTON,rect,this,ids[i]);
+			buttons[i]->SetFont(GetFont());
+		}
+	}
+
 	if (CTreeCtrl* pTree = GetPageTreeControl()) {
 		for (HTREEITEM node = pTree->GetRootItem(); node; node = pTree->GetNextSiblingItem(node)) {
 			pTree->Expand(node, TVE_EXPAND);
@@ -210,18 +232,35 @@ BOOL CPPageSheet::OnEraseBkgnd(CDC* pDC)
 	return __super::OnEraseBkgnd(pDC);
 }
 
+BOOL CPPageSheet::PreTranslateMessage(MSG* msg)
+{
+	if(modelessOptions && (msg->message==WM_KEYDOWN || msg->message==WM_SYSKEYDOWN)) {
+		const BYTE mods=(GetKeyState(VK_CONTROL)<0?FCONTROL:0)|(GetKeyState(VK_SHIFT)<0?FSHIFT:0)|(GetKeyState(VK_MENU)<0?FALT:0);
+		for(const auto& cmd:AfxGetAppSettings().wmcmds) {
+			if(cmd.cmd==ID_VIEW_OPTIONS && cmd.key && cmd.key==msg->wParam && (cmd.fVirt&(FCONTROL|FSHIFT|FALT))==mods) {
+				if(!(msg->lParam&(1L<<30))) PostMessageW(WM_COMMAND,IDCANCEL);
+				return TRUE;
+			}
+		}
+	}
+	return __super::PreTranslateMessage(msg);
+}
+
 LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 {
-	if(modelessOptions && message==WM_APP+97) {
-		if(!GetActivePage()) DestroyWindow();
-		return 0;
+	if(modelessOptions && GetSafeHwnd()) {
+		if(message==WM_CLOSE || (message==WM_COMMAND && LOWORD(wParam)==IDCANCEL)) {
+			__super::WindowProc(WM_COMMAND,MAKEWPARAM(IDCANCEL,BN_CLICKED),0);
+			if(GetSafeHwnd() && !GetActivePage()) DestroyWindow();
+			return 0;
+		}
+		if(message==WM_COMMAND && (LOWORD(wParam)==IDOK || LOWORD(wParam)==ID_APPLY_NOW)) {
+			const bool close=LOWORD(wParam)==IDOK;
+			if(SendMessage(PSM_APPLY) && close && GetSafeHwnd()) DestroyWindow();
+			return 0;
+		}
 	}
-	const LRESULT result=__super::WindowProc(message,wParam,lParam);
-	if(modelessOptions && GetSafeHwnd() && (message==WM_CLOSE ||
-		(message==WM_COMMAND && (LOWORD(wParam)==IDOK || LOWORD(wParam)==IDCANCEL)))) {
-		PostMessageW(WM_APP+97);
-	}
-	return result;
+	return __super::WindowProc(message,wParam,lParam);
 }
 
 void CPPageSheet::OnContextMenu(CWnd* /*pWnd*/, CPoint /*point*/)

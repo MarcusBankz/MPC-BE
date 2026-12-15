@@ -262,6 +262,7 @@ void CAppSettings::CreateCommands()
 	addcmd(ID_AB_SAVE, IDS_AB_SAVE);
 	addcmd(ID_AB_AUTO_TOGGLE, IDS_AB_AUTO_TOGGLE);
 	addcmd(ID_AB_ONLY_TOGGLE, IDS_AB_ONLY_TOGGLE);
+	addcmd(ID_AB_SWITCH_TOGGLE, IDS_AB_SWITCH_TOGGLE);
 	addcmd(ID_AB_MANAGER, IDS_AB_MANAGER);
 	addcmd(ID_AB_PREVIOUS, IDS_AB_PREVIOUS);
 	addcmd(ID_AB_NEXT, IDS_AB_NEXT);
@@ -492,7 +493,7 @@ void CAppSettings::ResetSettings()
 	nVolumeStepLarge = 10;
 	nSpeedStep = 0; // auto
 	bSpeedNotReset = false;
-	abAutomatic = abOnly = false;
+	abAutomatic = abOnly = abSwitch = false;
 	abPauseList = true;
 	bRememberRotation = true;
 	abRepeats = 3; abRate = 1.0;
@@ -951,6 +952,8 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadBool(L"A-B Playback", L"Automatic", abAutomatic);
 	profile.ReadBool(L"Playback", L"RememberRotation", bRememberRotation);
 	profile.ReadBool(L"A-B Playback", L"SegmentsOnly", abOnly);
+	abSwitch = abAutomatic || abOnly; // preserve legacy activation default
+	profile.ReadBool(L"A-B Playback", L"SwitchVideos", abSwitch);
 	profile.ReadBool(L"A-B Playback", L"PauseList", abPauseList);
 	profile.ReadUInt(L"A-B Playback", L"Repeats", abRepeats, 0, 100000);
 	profile.ReadDouble(L"A-B Playback", L"Rate", abRate, 0.125, 8.0);
@@ -1694,6 +1697,7 @@ void CAppSettings::SaveSettings()
 	profile.WriteBool(L"A-B Playback", L"Automatic", abAutomatic);
 	profile.WriteBool(L"Playback", L"RememberRotation", bRememberRotation);
 	profile.WriteBool(L"A-B Playback", L"SegmentsOnly", abOnly);
+	profile.WriteBool(L"A-B Playback", L"SwitchVideos", abSwitch);
 	profile.WriteBool(L"A-B Playback", L"PauseList", abPauseList);
 	profile.WriteUInt(L"A-B Playback", L"Repeats", abRepeats);
 	profile.WriteDouble(L"A-B Playback", L"Rate", abRate);
