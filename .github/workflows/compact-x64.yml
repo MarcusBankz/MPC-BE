@@ -70,7 +70,7 @@ jobs:
           Copy-Item -Path "$($exe.DirectoryName)\*" -Destination artifacts -Recurse -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: MPC-BE 1.9.3 x64 - Custom V2.0.6.3
+          name: MPC-BE 1.9.3 x64 - Custom V2.0.6.4
           path: artifacts/
           include-hidden-files: true
           if-no-files-found: error

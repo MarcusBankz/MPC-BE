@@ -652,6 +652,20 @@ public:
     }
     void OnOK() override { GetDlgItemText(IDC_AB_RENAME_TEXT,name); name.Trim(); CDialog::OnOK(); }
 };
+// Local, phase-only diagnostics for the A/B manager. No media paths or names.
+static void ABTrace(const char* phase,bool reset=false)
+{
+    wchar_t temp[MAX_PATH]={};
+    const DWORD n=::GetTempPathW(_countof(temp),temp);
+    if(!n || n>=_countof(temp)) return;
+    const std::wstring path=std::wstring(temp)+L"MPC-BE-AB-trace.txt";
+    const HANDLE file=::CreateFileW(path.c_str(),FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,
+        reset?CREATE_ALWAYS:OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(file==INVALID_HANDLE_VALUE) return;
+    DWORD written=0;
+    ::WriteFile(file,phase,static_cast<DWORD>(strlen(phase)),&written,nullptr);
+    ::WriteFile(file,"\r\n",2,&written,nullptr); ::FlushFileBuffers(file); ::CloseHandle(file);
+}
 class CompactABManager : public CDialog {
 public:
 	CMainFrame* frame;
@@ -661,8 +675,7 @@ public:
 	REFERENCE_TIME baseA,baseB;
 	bool baseHasA,baseHasB,paused=false,closing=false,dirty=false;
 	CToolTipCtrl tips;
-	CFont rowFont;
-	CListBox segmentList;
+	CListCtrl segmentList;
 	CComboBox playlistCombo;
 	bool draggingList=false,manualHeight=false,refreshing=false,ready=false;
 	int lastDragY=0,baseListHeight=0;
@@ -682,45 +695,36 @@ public:
 		}
 		List()->SetWindowPos(nullptr,0,0,list.Width(),list.Height()+delta,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
 		const int y=std::max(static_cast<int>(mi.rcWork.top),std::min(static_cast<int>(window.top),static_cast<int>(mi.rcWork.bottom-window.Height()-delta)));
-		SetWindowPos(nullptr,window.left,y,window.Width(),window.Height()+delta,SWP_NOZORDER|SWP_NOACTIVATE); Invalidate(FALSE);
+		SetWindowPos(nullptr,window.left,y,window.Width(),window.Height()+delta,SWP_NOZORDER|SWP_NOACTIVATE); SizeColumns(); Invalidate(FALSE);
 	}
-	void AutoSizeList() { if(baseListHeight && !manualHeight && List()) { const int height=List()->GetItemHeight(0); if(height>0 && data.segments.size()<static_cast<size_t>(INT_MAX/height)) ResizeList(std::max(baseListHeight,static_cast<int>(data.segments.size())*height+4)); } }
+	void AutoSizeList() { if(baseListHeight && !manualHeight && List()) { CRect row; const int height=List()->GetItemCount()>0 && List()->GetItemRect(0,&row,LVIR_BOUNDS)?row.Height():0; if(height>0 && data.segments.size()<static_cast<size_t>(INT_MAX/height)) ResizeList(std::max(baseListHeight,static_cast<int>(data.segments.size())*height+24)); } }
 
-    void DrawSegmentRow(const DRAWITEMSTRUCT& item) {
-        if(!item.hDC) return;
-        const HDC dc=item.hDC;
-        const int saved=::SaveDC(dc); if(!saved) return;
-        const bool selectedRow=(item.itemState&ODS_SELECTED)!=0;
-        const bool dark=DarkTheme::IsActive();
-        const COLORREF bg=selectedRow?RGB(81,65,95):(dark?DarkTheme::FaceColor():GetSysColor(COLOR_WINDOW));
-        const COLORREF fg=selectedRow||dark?RGB(255,255,255):GetSysColor(COLOR_WINDOWTEXT);
-        CRect area(item.rcItem);
-        ::SetDCBrushColor(dc,bg);
-        ::FillRect(dc,&area,static_cast<HBRUSH>(::GetStockObject(DC_BRUSH)));
-        if(item.itemID!=static_cast<UINT>(-1) && item.itemID<data.segments.size()) {
-            ::SetBkMode(dc,TRANSPARENT); ::SetTextColor(dc,fg);
-            const auto& seg=data.segments[item.itemID];
-            CString speed,passes;
-            speed.Format(L"%.3gx",seg.rate);
-            if(seg.repeats==-1) passes=L"Inf."; else passes.Format(L"%d",seg.repeats);
-            CString start=ABTime(seg.start),end=ABTime(seg.end);
-            const int startDot=start.ReverseFind(L':'),endDot=end.ReverseFind(L':');
-            if(startDot>=0) start.SetAt(startDot,L'.');
-            if(endDot>=0) end.SetAt(endDot,L'.');
-            const CString values[]={start,end,speed,passes,CString(seg.name.c_str())};
-            const int edges[]={0,24,48,61,74,100};
-            const HFONT dialogFont=reinterpret_cast<HFONT>(::SendMessageW(m_hWnd,WM_GETFONT,0,0));
-            for(int col=0;col<5;++col) {
-                CRect cell(area.left+area.Width()*edges[col]/100+3,area.top,
-                    area.left+area.Width()*edges[col+1]/100-5,area.bottom);
-                const auto font=col<2 && rowFont.GetSafeHandle()?rowFont.GetSafeHandle():dialogFont;
-                if(font) ::SelectObject(dc,font);
-                ::DrawTextW(dc,values[col].GetString(),values[col].GetLength(),&cell,
-                    DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS|(col<2?DT_RIGHT:col==4?DT_LEFT:DT_CENTER));
-            }
-            if(item.itemState&ODS_FOCUS) { CRect focus(area); focus.DeflateRect(1,1); ::DrawFocusRect(dc,&focus); }
+    static CString DisplayTime(CompactAB::Time ms) {
+        CString v=ABTime(ms); const int dot=v.ReverseFind(L':');
+        if(dot>=0) v.SetAt(dot,L'.');
+        return v;
+    }
+    void SizeColumns() {
+        CRect r; segmentList.GetClientRect(&r);
+        const int width=std::max(1,r.Width()-GetSystemMetrics(SM_CXVSCROLL));
+        const int percentages[]={24,24,13,13,26};
+        for(int i=0;i<5;++i) segmentList.SetColumnWidth(i,width*percentages[i]/100);
+    }
+    void SelectRow(int index) {
+        segmentList.SetItemState(-1,0,LVIS_SELECTED|LVIS_FOCUSED);
+        if(index>=0 && index<segmentList.GetItemCount()) {
+            segmentList.SetItemState(index,LVIS_SELECTED|LVIS_FOCUSED,LVIS_SELECTED|LVIS_FOCUSED);
+            segmentList.EnsureVisible(index,FALSE);
         }
-        ::RestoreDC(dc,saved);
+    }
+    void SetRow(int index,const CompactAB::Segment& seg) {
+        CString speed,passes; speed.Format(L"%.3gx",seg.rate);
+        if(seg.repeats==-1) passes=L"Inf."; else passes.Format(L"%d",seg.repeats);
+        segmentList.SetItemText(index,0,DisplayTime(seg.start));
+        segmentList.SetItemText(index,1,DisplayTime(seg.end));
+        segmentList.SetItemText(index,2,speed);
+        segmentList.SetItemText(index,3,passes);
+        segmentList.SetItemText(index,4,seg.name.c_str());
     }
 	void SyncModes() {
 		const auto& s=AfxGetAppSettings();
@@ -733,7 +737,7 @@ public:
 		: CDialog(IDD_COMPACT_AB_MANAGER,f),frame(f),data(f->m_compactAB.saved),playlists(f->m_compactAB.playlists),baseline(f->m_compactAB),
 		  baseA(f->m_abRepeatPositionA),baseB(f->m_abRepeatPositionB),
 		  baseHasA(f->m_abRepeatPositionAEnabled),baseHasB(f->m_abRepeatPositionBEnabled) {}
-	CListBox* List() { return segmentList.GetSafeHwnd()?&segmentList:nullptr; }
+	CListCtrl* List() { return segmentList.GetSafeHwnd()?&segmentList:nullptr; }
 	CompactAB::Time Duration() const {
 		REFERENCE_TIME d=0; if(frame->m_pMS) frame->m_pMS->GetDuration(&d); return d/10000;
 	}
@@ -749,25 +753,32 @@ public:
 		SetDlgItemText(IDC_AB_CURRENT,v); GetDlgItem(IDC_AB_ADD)->EnableWindow(valid);
 	}
 	void Fill() {
-		const bool wasRefreshing=refreshing; refreshing=true;
+		ABTrace("fill: begin"); const bool wasRefreshing=refreshing; refreshing=true;
 		const bool valid=selected>=0 && selected<static_cast<int>(data.segments.size());
 		for(UINT id:{IDC_AB_START,IDC_AB_END,IDC_AB_RATE,IDC_AB_REPEATS,IDC_AB_NAME,IDC_AB_DELETE,IDC_AB_UP,IDC_AB_DOWN,IDC_AB_PLAY}) GetDlgItem(id)->EnableWindow(valid);
 		for(UINT id=IDC_AB_A_MINUS5;id<=IDC_AB_B_PLUS5;++id) GetDlgItem(id)->EnableWindow(valid);
 		if(!valid) { for(UINT id:{IDC_AB_START,IDC_AB_END,IDC_AB_RATE,IDC_AB_REPEATS,IDC_AB_NAME,IDC_AB_DURATION}) SetDlgItemText(id,L""); CurrentLabel(); refreshing=wasRefreshing; return; }
-		const auto& seg=data.segments[selected];
+		const auto seg=data.segments[selected]; ABTrace("fill: set start/end");
 		SetDlgItemText(IDC_AB_START,ABTime(seg.start)); SetDlgItemText(IDC_AB_END,ABTime(seg.end));
-		CString v; v.Format(L"%.6g",seg.rate); SetDlgItemText(IDC_AB_RATE,v);
-		SetDlgItemInt(IDC_AB_REPEATS,seg.repeats,TRUE); SetDlgItemText(IDC_AB_NAME,seg.name.c_str());
-		ShowTimes(seg); CurrentLabel(); refreshing=wasRefreshing;
+		ABTrace("fill: set speed"); CString v; v.Format(L"%.6g",seg.rate); SetDlgItemText(IDC_AB_RATE,v);
+		ABTrace("fill: set passes/name"); SetDlgItemInt(IDC_AB_REPEATS,seg.repeats,TRUE); SetDlgItemText(IDC_AB_NAME,seg.name.c_str());
+		ABTrace("fill: calculate times"); ShowTimes(seg); CurrentLabel(); refreshing=wasRefreshing; ABTrace("fill: complete");
 	}
-	void Refresh(int index) {
-		const bool wasRefreshing=refreshing; refreshing=true;
-		selected=-1;
-		auto* list=List(); list->SetRedraw(FALSE); list->ResetContent();
-		for(const auto& seg:data.segments) { const CString text=ABTime(seg.start); if(list->AddString(text)<0) break; }
-		const int count=list->GetCount(); selected=count<=0?-1:std::clamp(index,0,count-1);
-		list->SetCurSel(selected); Fill(); AutoSizeList(); list->SetRedraw(TRUE); list->Invalidate(FALSE); refreshing=wasRefreshing;
-	}
+    void Refresh(int index) {
+        if(!List()) return;
+        ABTrace("refresh: begin");
+        const bool wasRefreshing=refreshing; refreshing=true; selected=-1;
+        segmentList.SetRedraw(FALSE); segmentList.DeleteAllItems();
+        for(size_t i=0;i<data.segments.size();++i) {
+            const int row=segmentList.InsertItem(static_cast<int>(i),L"");
+            if(row<0) break;
+            SetRow(row,data.segments[i]);
+        }
+        const int count=segmentList.GetItemCount(); selected=count<=0?-1:std::clamp(index,0,count-1);
+        ABTrace("refresh: select row"); SelectRow(selected);
+        segmentList.SetRedraw(TRUE); segmentList.Invalidate(FALSE);
+        Fill(); AutoSizeList(); refreshing=wasRefreshing; ABTrace("refresh: complete");
+    }
 	void ShowTimes(const CompactAB::Segment& seg) {
 		CString total, duration=ABTime(seg.end-seg.start), text;
 		duration.SetAt(duration.ReverseFind(L':'),L'.');
@@ -792,7 +803,7 @@ public:
 		if(static_cast<size_t>(selected)>=data.segments.size()) { selected=-1; return true; }
 		CompactAB::Segment seg; if(!ReadFields(seg,warn)) return false;
 		auto& old=data.segments[selected];
-		if(old.start!=seg.start || old.end!=seg.end || old.rate!=seg.rate || old.repeats!=seg.repeats || old.name!=seg.name) { old=seg; dirty=true; List()->Invalidate(FALSE); }
+		if(old.start!=seg.start || old.end!=seg.end || old.rate!=seg.rate || old.repeats!=seg.repeats || old.name!=seg.name) { old=seg; dirty=true; const bool was=refreshing; refreshing=true; SetRow(selected,seg); refreshing=was; }
 		ShowTimes(seg); return true;
 	}
     void StorePlaylist() {
@@ -863,10 +874,10 @@ public:
     }
     void SegmentMenu(CPoint point) {
         if(!Capture() || data.segments.empty()) return;
-        CPoint local=point; List()->ScreenToClient(&local); BOOL outside=FALSE;
-        const auto index=List()->ItemFromPoint(local,outside);
-        if(outside || index>=data.segments.size()) return;
-        List()->SetCurSel(index); selected=static_cast<int>(index); Fill();
+        CPoint local=point; List()->ScreenToClient(&local);
+        const int index=List()->HitTest(local);
+        if(index<0 || static_cast<size_t>(index)>=data.segments.size()) return;
+        refreshing=true; SelectRow(index); selected=index; Fill(); refreshing=false;
         CMenu menu,copy,move; menu.CreatePopupMenu(); copy.CreatePopupMenu(); move.CreatePopupMenu();
         menu.AppendMenuW(MF_STRING,1,data.segments[index].name.empty()?L"Name Segment":L"Rename Segment");
         menu.AppendMenuW(MF_STRING,2,L"Duplicate Segment");
@@ -945,11 +956,11 @@ public:
 		Refresh(selected);
 	}
 	void Add(bool save) {
-		if(!Capture()) return;
+		ABTrace("add: begin"); if(!Capture()) return;
 		CompactAB::Segment seg; if(!Current(seg)) { AfxMessageBox(L"Set both A and B markers first."); return; }
-		if(!playlists.current()) { ABNewPlaylist(playlists); RefreshPlaylists(); }
-		data.segments.push_back(seg); dirty=true; Refresh(static_cast<int>(data.segments.size())-1);
-		if(save) Save();
+		if(!playlists.current()) { ABTrace("add: create first playlist"); ABNewPlaylist(playlists); RefreshPlaylists(); }
+		ABTrace("add: append segment"); data.segments.push_back(seg); dirty=true; Refresh(static_cast<int>(data.segments.size())-1);
+		if(save) Save(); ABTrace("add: complete");
 	}
 	void Navigate(int direction) {
 		if(!Capture()) return;
@@ -972,20 +983,13 @@ public:
 	}
 protected:
 	BOOL OnInitDialog() override {
-		CDialog::OnInitDialog(); const auto& s=AfxGetAppSettings();
+		ABTrace("init: begin",true); CDialog::OnInitDialog(); const auto& s=AfxGetAppSettings();
 		if(!segmentList.SubclassDlgItem(IDC_AB_LIST,this) || !playlistCombo.SubclassDlgItem(IDC_AB_PLAYLIST,this)) { PostMessage(WM_CLOSE); return FALSE; }
-		LOGFONTW lf={};
-		if(GetFont() && GetFont()->GetLogFont(&lf)) {
-			wcscpy_s(lf.lfFaceName,L"Consolas");
-			rowFont.CreateFontIndirect(&lf);
-		}
-		{
-			CClientDC dc(List());
-			auto old=dc.SelectObject(rowFont.GetSafeHandle()?&rowFont:GetFont());
-			TEXTMETRIC tm={}; dc.GetTextMetrics(&tm);
-			dc.SelectObject(old);
-			List()->SetItemHeight(0,std::max(1,static_cast<int>(tm.tmHeight+4)));
-		}
+        ABTrace("init: controls attached");
+        segmentList.SetExtendedStyle(LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
+        const wchar_t* columns[]={L"Start",L"End",L"Speed",L"Passes",L"Name"};
+        for(int i=0;i<5;++i) segmentList.InsertColumn(i,columns[i],i==0||i==4?LVCFMT_LEFT:i==1?LVCFMT_RIGHT:LVCFMT_CENTER,30);
+        SizeColumns();
 		baseListHeight=ListHeight(); int height=0;
 		if(AfxGetProfile().ReadInt(L"A-B Playback",L"ListHeightPercent",height,50,2000)) { manualHeight=true; ResizeList(baseListHeight*height/100); }
 		CheckDlgButton(IDC_AB_CHRONO,data.chronological?BST_CHECKED:BST_UNCHECKED);
@@ -995,19 +999,18 @@ protected:
 		RefreshPlaylists();
 		for (UINT id : {IDC_AB_AUTO,IDC_AB_ONLY,IDC_AB_SWITCH}) tips.AddTool(GetDlgItem(id),id);
 		CheckDlgButton(IDC_AB_PAUSE,s.abPauseList?BST_CHECKED:BST_UNCHECKED);
-		DarkTheme::ThemeDialog(GetSafeHwnd());
+		ABTrace("init: theme"); DarkTheme::ThemeDialog(GetSafeHwnd());
 		if(DarkTheme::IsActive()) { const COLORREF border=RGB(46,48,52); ::DwmSetWindowAttribute(m_hWnd,34,&border,sizeof(border)); }
 		Refresh(frame->m_compactAB.hasActive()?static_cast<int>(frame->m_compactAB.active):0);
-		ready=true; Pause(s.abPauseList); return TRUE;
+		ready=true; Pause(s.abPauseList); ABTrace("init: complete"); return TRUE;
 	}
 	void OnOK() override { Finish(true); }
 	void OnCancel() override { Finish(false); }
 	LRESULT WindowProc(UINT msg,WPARAM w,LPARAM l) override {
 		if(draggingList && msg==WM_MOUSEMOVE) { POINT p; ::GetCursorPos(&p); ResizeList(ListHeight()+p.y-lastDragY); lastDragY=p.y; return 0; }
 		if(draggingList && (msg==WM_LBUTTONUP || msg==WM_CAPTURECHANGED)) { draggingList=false; if(GetCapture()==this) ReleaseCapture(); AfxGetProfile().WriteInt(L"A-B Playback",L"ListHeightPercent",100*ListHeight()/baseListHeight); return 0; }
-		if(msg==WM_CONTEXTMENU && ready && !closing && List() && reinterpret_cast<HWND>(w)==List()->GetSafeHwnd()) { CPoint p(static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))); if(p.x==-1 && p.y==-1) { CRect r; List()->GetItemRect(std::max(0,selected),r); p=r.CenterPoint(); List()->ClientToScreen(&p); } SegmentMenu(p); return 0; }
+		if(msg==WM_CONTEXTMENU && ready && !closing && List() && reinterpret_cast<HWND>(w)==List()->GetSafeHwnd()) { CPoint p(static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))); if(p.x==-1 && p.y==-1) { CRect r; List()->GetItemRect(std::max(0,selected),&r,LVIR_BOUNDS); p=r.CenterPoint(); List()->ClientToScreen(&p); } SegmentMenu(p); return 0; }
 		if(msg==WM_NCHITTEST) { CPoint p(static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))); ScreenToClient(&p); CRect band(0,0,330,21); MapDialogRect(&band); if(band.PtInRect(p) && ChildWindowFromPoint(p,CWP_SKIPINVISIBLE)==this) return HTCAPTION; }
-		if(msg==WM_DRAWITEM && w==IDC_AB_LIST && l) { DrawSegmentRow(*reinterpret_cast<DRAWITEMSTRUCT*>(l)); return TRUE; }
 		if(msg==WM_CLOSE) { if(!ready) { closing=true; DestroyWindow(); } else Finish(true); return 0; }
 		if(msg==WM_ACTIVATE && ready && !closing && LOWORD(w)!=WA_INACTIVE && GetDlgItem(IDC_AB_CURRENT)) CurrentLabel();
 		return CDialog::WindowProc(msg,w,l);
@@ -1031,6 +1034,29 @@ protected:
 		}
 		return CDialog::PreTranslateMessage(msg);
 	}
+    BOOL OnNotify(WPARAM w,LPARAM l,LRESULT* result) override {
+        const auto* hdr=reinterpret_cast<const NMHDR*>(l);
+        if(hdr && hdr->idFrom==IDC_AB_LIST) {
+            if(hdr->code==LVN_ITEMCHANGED && ready && !refreshing && !closing) {
+                const auto* change=reinterpret_cast<const NMLISTVIEW*>(l);
+                if(change->iItem>=0 && (change->uChanged&LVIF_STATE) &&
+                    (change->uNewState&LVIS_SELECTED) && !(change->uOldState&LVIS_SELECTED)) {
+                    const int next=change->iItem;
+                    refreshing=true;
+                    if(selected<0 || static_cast<size_t>(selected)>=data.segments.size()) { selected=next; Fill(); }
+                    else {
+                        refreshing=false;
+                        const bool ok=Capture();
+                        refreshing=true;
+                        if(ok) { selected=next; Fill(); } else SelectRow(selected);
+                    }
+                    refreshing=false;
+                }
+                *result=0; return TRUE;
+            }
+        }
+        return CDialog::OnNotify(w,l,result);
+    }
 	BOOL OnCommand(WPARAM w,LPARAM l) override {
 		const UINT id=LOWORD(w);
 		if(closing || refreshing || !ready || !GetSafeHwnd() || !List()) { if(l) return TRUE; return CDialog::OnCommand(w,l); }
@@ -1042,10 +1068,6 @@ protected:
             } else RefreshPlaylists();
             return TRUE;
         }
-		if(id==IDC_AB_LIST && HIWORD(w)==LBN_SELCHANGE) {
-			const int next=List()->GetCurSel();
-			if(Capture()) Refresh(next); else List()->SetCurSel(selected); return TRUE;
-		}
 		if(HIWORD(w)!=BN_CLICKED) return CDialog::OnCommand(w,l);
 		if(id==IDC_AB_CLOSE) { Finish(true); return TRUE; }
 		if(id==IDC_AB_PLAYLIST_ADD) { NewPlaylist(); return TRUE; }
