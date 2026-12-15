@@ -797,7 +797,7 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 						dc.FillSolidRect(x1,track.bottom-2,std::max(1,static_cast<int>(x2-x1)),2,teal);
 						const int half=std::max(trackHalf+1,m_pMainFrame->ScaleY(5));
 						for(auto t:{pa,pb}) {
-							const int x=std::clamp(xAt(t),static_cast<int>(timeline.left),static_cast<int>(timeline.right)-1);
+							const int x=std::clamp(static_cast<int>(xAt(t)),static_cast<int>(timeline.left),static_cast<int>(timeline.right)-1);
 							dc.FillSolidRect(x,timeline.CenterPoint().y-half,1,half*2,teal);
 						}
 					}
