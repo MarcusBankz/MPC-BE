@@ -747,11 +747,22 @@ public:
 		return frame->m_abRepeatPositionAEnabled && frame->m_abRepeatPositionBEnabled && seg.valid() && seg.end<=Duration();
 	}
 	void CurrentLabel() {
-		CompactAB::Segment seg; CString v=L"Current: no complete A-B loop";
-		const bool valid=Current(seg);
-		if(valid) v.Format(L"Current: %s - %s   %.3gx   %s",ABTime(seg.start).GetString(),ABTime(seg.end).GetString(),seg.rate,ABTime(seg.end-seg.start).GetString());
-		SetDlgItemText(IDC_AB_CURRENT,v); GetDlgItem(IDC_AB_ADD)->EnableWindow(valid);
-	}
+        ABTrace("current: read markers");
+        CompactAB::Segment seg;
+        const bool valid=Current(seg);
+        std::wstring text=L"Current: no complete A-B loop";
+        if(valid) {
+            CString rate; rate.Format(L"%.3gx",seg.rate);
+            text=L"Current: "; text+=DisplayTime(seg.start).GetString();
+            text+=L" - "; text+=DisplayTime(seg.end).GetString();
+            text+=L"   "; text+=rate.GetString();
+            text+=L"   "; text+=DisplayTime(seg.end-seg.start).GetString();
+        }
+        ABTrace("current: set label");
+        ::SetDlgItemTextW(m_hWnd,IDC_AB_CURRENT,text.c_str());
+        if(HWND add=::GetDlgItem(m_hWnd,IDC_AB_ADD)) ::EnableWindow(add,valid);
+        ABTrace("current: complete");
+    }
 	void Fill() {
 		ABTrace("fill: begin"); const bool wasRefreshing=refreshing; refreshing=true;
 		const bool valid=selected>=0 && selected<static_cast<int>(data.segments.size());
@@ -762,7 +773,7 @@ public:
 		SetDlgItemText(IDC_AB_START,ABTime(seg.start)); SetDlgItemText(IDC_AB_END,ABTime(seg.end));
 		ABTrace("fill: set speed"); CString v; v.Format(L"%.6g",seg.rate); SetDlgItemText(IDC_AB_RATE,v);
 		ABTrace("fill: set passes/name"); SetDlgItemInt(IDC_AB_REPEATS,seg.repeats,TRUE); SetDlgItemText(IDC_AB_NAME,seg.name.c_str());
-		ABTrace("fill: calculate times"); ShowTimes(seg); CurrentLabel(); refreshing=wasRefreshing; ABTrace("fill: complete");
+		ABTrace("fill: calculate times"); ShowTimes(seg); ABTrace("fill: update current label"); CurrentLabel(); refreshing=wasRefreshing; ABTrace("fill: complete");
 	}
     void Refresh(int index) {
         if(!List()) return;
@@ -779,17 +790,31 @@ public:
         segmentList.SetRedraw(TRUE); segmentList.Invalidate(FALSE);
         Fill(); AutoSizeList(); refreshing=wasRefreshing; ABTrace("refresh: complete");
     }
-	void ShowTimes(const CompactAB::Segment& seg) {
-		CString total, duration=ABTime(seg.end-seg.start), text;
-		duration.SetAt(duration.ReverseFind(L':'),L'.');
-		if(seg.repeats<0) total=L"Infinite";
-		else if(!seg.repeats) total=L"Skipped";
-		else { const long double ms=static_cast<long double>(seg.end-seg.start)*seg.repeats/seg.rate;
-			if(ms>=static_cast<long double>(std::numeric_limits<CompactAB::Time>::max())) total=L"Too long";
-			else { total=ABTime(static_cast<CompactAB::Time>(std::llround(ms))); total.SetAt(total.ReverseFind(L':'),L'.'); }
-		}
-		text.Format(L"Duration: %s    Total Time: %s",duration.GetString(),total.GetString()); SetDlgItemText(IDC_AB_DURATION,text);
-	}
+    void ShowTimes(const CompactAB::Segment& seg) {
+        ABTrace("times: begin");
+        if(!seg.valid()) { ::SetDlgItemTextW(m_hWnd,IDC_AB_DURATION,L""); return; }
+        const auto elapsed=seg.end-seg.start;
+        ABTrace("times: format duration");
+        std::wstring text=L"Duration: ";
+        text+=DisplayTime(elapsed).GetString();
+        text+=L"    Total Time: ";
+        ABTrace("times: compute total");
+        if(seg.repeats==-1) text+=L"Infinite";
+        else if(seg.repeats==0) text+=L"Skipped";
+        else {
+            const double ms=static_cast<double>(elapsed)*static_cast<double>(seg.repeats)/seg.rate;
+            // Bound the conversion before rounding. DirectShow time cannot represent longer values.
+            constexpr double maxMs=static_cast<double>(std::numeric_limits<REFERENCE_TIME>::max()/10000);
+            if(!std::isfinite(ms) || ms<0.0 || ms>maxMs) text+=L"Too long";
+            else {
+                ABTrace("times: format total");
+                text+=DisplayTime(static_cast<CompactAB::Time>(ms+0.5)).GetString();
+            }
+        }
+        ABTrace("times: set label");
+        ::SetDlgItemTextW(m_hWnd,IDC_AB_DURATION,text.c_str());
+        ABTrace("times: complete");
+    }
 	bool ReadFields(CompactAB::Segment& seg,bool warn=true) {
 		CString a,b,r; GetDlgItemText(IDC_AB_START,a); GetDlgItemText(IDC_AB_END,b); GetDlgItemText(IDC_AB_RATE,r);
 		BOOL ok=FALSE; seg.repeats=static_cast<int>(GetDlgItemInt(IDC_AB_REPEATS,&ok,TRUE)); wchar_t* end=nullptr;

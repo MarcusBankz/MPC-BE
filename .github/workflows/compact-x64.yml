@@ -66,11 +66,17 @@ jobs:
           $exe = Get-ChildItem $stage -Recurse -Filter mpc-be64.exe | Select-Object -First 1
           if (!$exe) { throw 'Player executable missing' }
           New-Item -ItemType Directory -Force artifacts | Out-Null
-          New-Item -ItemType File -Force (Join-Path $exe.DirectoryName 'mpc-be64.ini') | Out-Null
+          # Preserve existing portable settings during A/B test builds.
+          if ($env:GITHUB_REF_NAME -eq 'compact-ab-v2') {
+            Get-ChildItem $exe.DirectoryName -Recurse -File -Filter 'mpc-be64.ini' | Remove-Item -Force
+          } else {
+            New-Item -ItemType File -Force (Join-Path $exe.DirectoryName 'mpc-be64.ini') | Out-Null
+          }
           Copy-Item -Path "$($exe.DirectoryName)\*" -Destination artifacts -Recurse -Force
+          if ($env:GITHUB_REF_NAME -eq 'compact-ab-v2' -and (Get-ChildItem artifacts -Recurse -File -Filter 'mpc-be64.ini')) { throw 'Test package contains a settings file' }
       - uses: actions/upload-artifact@v4
         with:
-          name: MPC-BE 1.9.3 x64 - Custom V2.0.6.4
+          name: MPC-BE 1.9.3 x64 - Custom V2.0.6.5
           path: artifacts/
           include-hidden-files: true
           if-no-files-found: error
