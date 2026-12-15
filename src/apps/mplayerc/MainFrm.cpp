@@ -630,6 +630,36 @@ public:
 	REFERENCE_TIME baseA,baseB;
 	bool baseHasA,baseHasB,paused=false,closing=false,dirty=false;
 	CToolTipCtrl tips;
+	CFont rowFont;
+	void DrawSegmentRow(const DRAWITEMSTRUCT& item) {
+		if(item.itemID==static_cast<UINT>(-1) || item.itemID>=data.segments.size()) return;
+		CDC* dc=CDC::FromHandle(item.hDC);
+		const bool selectedRow=(item.itemState&ODS_SELECTED)!=0;
+		const bool dark=DarkTheme::IsActive();
+		const COLORREF bg=selectedRow?RGB(81,65,95):(dark?DarkTheme::FaceColor():GetSysColor(COLOR_WINDOW));
+		const COLORREF fg=selectedRow||dark?RGB(255,255,255):GetSysColor(COLOR_WINDOWTEXT);
+		CRect area(item.rcItem);
+		dc->FillSolidRect(area,bg);
+		const int saved=dc->SaveDC();
+		dc->SetBkMode(TRANSPARENT); dc->SetTextColor(fg);
+		const auto& seg=data.segments[item.itemID];
+		CString speed,passes;
+		speed.Format(L"%.3gx",seg.rate);
+		if(seg.repeats) passes.Format(L"%u",seg.repeats); else passes=L"Inf.";
+		CString start=ABTime(seg.start), end=ABTime(seg.end);
+		start.SetAt(start.ReverseFind(L':'),L'.'); end.SetAt(end.ReverseFind(L':'),L'.');
+		const CString values[]={start,end,speed,passes};
+		const int edges[]={0,34,68,82,100};
+		for(int col=0;col<4;++col) {
+			CRect cell(area.left+area.Width()*edges[col]/100+3,area.top,
+				area.left+area.Width()*edges[col+1]/100-5,area.bottom);
+			if(col<2 && rowFont.GetSafeHandle()) dc->SelectObject(&rowFont);
+			else if(auto font=GetFont()) dc->SelectObject(font);
+			dc->DrawText(values[col],cell,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|(col<2?DT_RIGHT:DT_CENTER));
+		}
+		if(item.itemState&ODS_FOCUS) { CRect focus(area); focus.DeflateRect(1,1); dc->DrawFocusRect(focus); }
+		dc->RestoreDC(saved);
+	}
 	void SyncModes() {
 		const auto& s=AfxGetAppSettings();
 		CheckDlgButton(IDC_AB_AUTO,s.abAutomatic?BST_CHECKED:BST_UNCHECKED);
@@ -669,7 +699,7 @@ public:
 	}
 	void Refresh(int index) {
 		auto* list=List(); list->ResetContent();
-		for(const auto& seg:data.segments) { CString v; v.Format(L"%s - %s    %.3gx    %u passes",ABTime(seg.start).GetString(),ABTime(seg.end).GetString(),seg.rate,seg.repeats); list->AddString(v); }
+		for(const auto& seg:data.segments) list->AddString(ABTime(seg.start));
 		selected=data.segments.empty()?-1:std::clamp(index,0,static_cast<int>(data.segments.size())-1);
 		list->SetCurSel(selected); Fill();
 	}
@@ -699,7 +729,7 @@ public:
 		const auto old=frame->m_compactAB.saved;
 		frame->m_compactAB.saved=data;
 		if(!frame->SaveCompactAB()) { frame->m_compactAB.saved=old; AfxMessageBox(L"Could not save A-B metadata."); return false; }
-		frame->m_compactAB.active=std::numeric_limits<size_t>::max(); frame->m_compactAB.pass.reset();
+		frame->m_compactAB.active=frame->m_compactAB.navigationIndex=std::numeric_limits<size_t>::max(); frame->m_compactAB.pass.reset();
 		dirty=false; Snapshot(); Refresh(selected); return true;
 	}
 	void Pause(bool want) {
@@ -747,7 +777,7 @@ public:
 		dirty=dirty || chrono!=data.chronological; data.chronological=chrono;
 		const auto order=data.order(false); if(order.empty()) return;
 		auto it=std::find(order.begin(),order.end(),static_cast<size_t>(selected));
-		if(it==order.end()) it=order.begin();
+		if(it==order.end()) it=direction>0?order.begin():std::prev(order.end());
 		else if(direction>0) { if(++it==order.end()) return; }
 		else { if(it==order.begin()) return; --it; }
 		Refresh(static_cast<int>(*it)); Play();
@@ -763,6 +793,18 @@ public:
 protected:
 	BOOL OnInitDialog() override {
 		CDialog::OnInitDialog(); const auto& s=AfxGetAppSettings();
+		LOGFONTW lf={};
+		if(GetFont() && GetFont()->GetLogFont(&lf)) {
+			wcscpy_s(lf.lfFaceName,L"Consolas");
+			rowFont.CreateFontIndirect(&lf);
+		}
+		{
+			CClientDC dc(List());
+			auto old=dc.SelectObject(rowFont.GetSafeHandle()?&rowFont:GetFont());
+			TEXTMETRIC tm={}; dc.GetTextMetrics(&tm);
+			dc.SelectObject(old);
+			List()->SetItemHeight(0,std::max(1,static_cast<int>(tm.tmHeight+4)));
+		}
 		CheckDlgButton(IDC_AB_CHRONO,data.chronological?BST_CHECKED:BST_UNCHECKED);
 		SyncModes();
 		tips.Create(this,TTS_ALWAYSTIP); tips.SetMaxTipWidth(350); tips.Activate(TRUE);
@@ -774,6 +816,7 @@ protected:
 	void OnOK() override { Finish(true); }
 	void OnCancel() override { Finish(false); }
 	LRESULT WindowProc(UINT msg,WPARAM w,LPARAM l) override {
+		if(msg==WM_DRAWITEM && w==IDC_AB_LIST && l) { DrawSegmentRow(*reinterpret_cast<DRAWITEMSTRUCT*>(l)); return TRUE; }
 		if(msg==WM_CLOSE) { Finish(true); return 0; }
 		if(msg==WM_ACTIVATE && LOWORD(w)!=WA_INACTIVE && GetDlgItem(IDC_AB_CURRENT)) CurrentLabel();
 		return CDialog::WindowProc(msg,w,l);
@@ -1588,15 +1631,12 @@ BOOL CMainFrame::PreTranslateMessage(MSG* pMsg)
 		m_bAltDownClean = false;
 	}
 	if (pMsg->message == WM_SYSKEYDOWN) {
-		m_bAltDownClean = (pMsg->wParam == VK_MENU);
+		m_bAltDownClean = (pMsg->wParam == VK_MENU && !(pMsg->lParam & (1L << 30)));
 	}
-	if ((m_dwMenuBarVisibility & AFX_MBV_DISPLAYONFOCUS) && pMsg->message == WM_SYSKEYUP && pMsg->wParam == VK_MENU
-			&& m_dwMenuBarState == AFX_MBS_HIDDEN) {
-		// mfc shows menubar when Ctrl+Alt+X is released in reverse order, but we don't want to
-		if (m_bAltDownClean) {
-			VERIFY(SetMenuBarState(AFX_MBS_VISIBLE));
-			return FALSE;
-		}
+	if (pMsg->message == WM_SYSKEYUP && pMsg->wParam == VK_MENU) {
+		// The bare Alt release must not activate the native menu/title bar.
+		// Alt+key accelerators still go through normal translation on keydown.
+		m_bAltDownClean = false;
 		return TRUE;
 	}
 
@@ -2566,6 +2606,7 @@ LRESULT CMainFrame::OnDwmCompositionChanged(WPARAM wParam, LPARAM lParam)
 
 void CMainFrame::OnSysCommand(UINT nID, LPARAM lParam)
 {
+	if ((nID & 0xFFF0) == SC_KEYMENU && lParam == 0 && m_bAltDownClean) return;
 	auto fs = GetMediaState();
 
 	// Only stop screensaver if video playing; allow for audio only
@@ -21888,9 +21929,41 @@ bool CMainFrame::AdvanceCompactAB(REFERENCE_TIME position)
 	m_compactAB.completedSegments.push_back(m_compactAB.active);
 	if (m_compactAB.segmentsOnly && it!=order.end()) {
 		for (auto next=it+1; next!=order.end(); ++next) if (ActivateCompactAB(*next)) return true;
+
+		// Automatic completion is a media boundary, not a manual Next command.
+		const int repeat=CompactRepeatMode();
+		auto& settings=AfxGetAppSettings();
+		if(repeat==2) {
+			m_compactAB.completedSegments.clear();
+			for(auto first:order) if(ActivateCompactAB(first)) return true;
+		}
+		// Preserve the native playlist/shuffle order, but skip chapters and the
+		// remaining footage. Single-file directory navigation honors its setting.
+		const bool playlist=m_wndPlaylistBar.GetCount(true)>1;
+		const bool advance=playlist && (repeat==1 || !m_wndPlaylistBar.IsAtEnd() || m_wndPlaylistBar.IsShuffle());
+		if(repeat!=2 && advance) {
+			StopCompactAB(); m_compactAB.autoSession=false;
+			m_bGraphEventComplete=true;
+			SendMessageW(WM_COMMAND,ID_NAVIGATE_SKIPFORWARDFILE);
+			return true;
+		}
+		if(repeat!=2 && !playlist && settings.fNextInDirAfterPlayback) {
+			StopCompactAB(); m_compactAB.autoSession=false;
+			m_bGraphEventComplete=true;
+			if(SearchInDir(true)>1) return true;
+		}
+		if(repeat==1 && !playlist) {
+			m_compactAB.autoSession=true;
+			m_compactAB.completedSegments.clear();
+			for(auto first:order) if(ActivateCompactAB(first)) return true;
+		}
+		StopCompactAB(); m_compactAB.autoSession=false;
+		m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
+		m_bGraphEventComplete=true; m_bEndOfStream=true;
+		SendMessageW(WM_COMMAND,ID_PLAY_PAUSE);
+		return true;
 	}
 	StopCompactAB(); m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
-	if (m_compactAB.segmentsOnly) m_compactAB.autoSession=false;
 	return false;
 }
 
@@ -21965,7 +22038,7 @@ void CMainFrame::OnCompactABCommand(UINT id)
 		if(m_abManager && m_abManager->GetSafeHwnd()) { m_abManager->Navigate(id==ID_AB_NEXT?1:-1); break; }
 		const auto order = m_compactAB.saved.order(false);
 		if (order.empty()) break;
-		auto it = std::find(order.begin(), order.end(), m_compactAB.active);
+		auto it = std::find(order.begin(), order.end(), m_compactAB.navigationIndex);
 		if (it == order.end()) it = id == ID_AB_NEXT ? order.begin() : std::prev(order.end());
 		else if (id == ID_AB_NEXT) { if (++it == order.end()) break; }
 		else { if (it == order.begin()) break; --it; }

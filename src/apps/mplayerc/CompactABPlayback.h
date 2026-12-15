@@ -89,11 +89,12 @@ struct Playback {
     SavedList saved;
     PassState pass;
     std::size_t active = std::numeric_limits<std::size_t>::max();
+    std::size_t navigationIndex = std::numeric_limits<std::size_t>::max();
 
     bool hasActive() const { return active < saved.segments.size(); }
     void suspend() { enabled = false; }
     void resume() { enabled = true; }
-    void resetMedia() { enabled = true; autoSession = false; completedSegments.clear(); hiddenMarkers = hiddenA = hiddenB = false; markers.clear(); saved = {}; pass.reset(); active = std::numeric_limits<std::size_t>::max(); }
+    void resetMedia() { enabled = true; autoSession = false; completedSegments.clear(); hiddenMarkers = hiddenA = hiddenB = false; markers.clear(); saved = {}; pass.reset(); active = navigationIndex = std::numeric_limits<std::size_t>::max(); }
     bool saveMarkers(double rate, unsigned repeats) {
         if (!markers.complete()) return false;
         Segment segment{markers.a, markers.b, rate, repeats};
@@ -103,7 +104,7 @@ struct Playback {
     }
     bool activate(std::size_t index) {
         if (index >= saved.segments.size() || !saved.segments[index].valid()) return false;
-        active = index; pass.reset(); return true;
+        active = navigationIndex = index; pass.reset(); return true;
     }
     Boundary boundary(Time position) {
         if (!enabled || !automatic || !hasActive() || position < saved.segments[active].end)
