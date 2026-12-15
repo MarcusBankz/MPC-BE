@@ -735,6 +735,7 @@ public:
 	bool			bSmartSeekOnline;
 	int				iSmartSeekSize;
 	int				iSmartSeekVR;
+	int iPreviewIntervalMs;
 	bool			fChapterMarker;
 	bool			fFlybar;
 	int				iPlsFontPercent;

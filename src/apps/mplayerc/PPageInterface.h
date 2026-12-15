@@ -57,6 +57,8 @@ public:
 	BOOL      m_bSmartSeekOnline = FALSE;
 	CIntEdit  m_edSmartSeekSize;
 	CComboBox m_SmartSeekVR;
+	CComboBox m_previewInterval;
+	CStatic m_previewIntervalLabel;
 	BOOL      m_fChapterMarker   = FALSE;
 	BOOL      m_fFlybar          = TRUE;
 	CIntEdit  m_edPlsFontPercent;
@@ -91,6 +93,7 @@ public:
 	afx_msg void OnCustomDrawBtns(NMHDR *pNMHDR, LRESULT *pResult);
 	afx_msg void OnUseTimeTooltipClicked();
 	afx_msg void OnUsePreview();
+	afx_msg void OnPreviewIntervalChanged();
 	afx_msg void OnUseWin7TaskBar();
 	afx_msg void OnUpdateThemeBrightness(CCmdUI* pCmdUI);
 	afx_msg void OnUpdateThemeRed(CCmdUI* pCmdUI);

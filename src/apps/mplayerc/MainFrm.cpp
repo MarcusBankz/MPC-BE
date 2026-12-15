@@ -12500,6 +12500,17 @@ HRESULT CMainFrame::PreviewWindowHide()
 	return hr;
 }
 
+REFERENCE_TIME CMainFrame::PreviewSamplePosition(REFERENCE_TIME pos)
+{
+	pos = std::max<REFERENCE_TIME>(0, pos);
+	if (GetTimeFormat() != TIME_FORMAT_MEDIA_TIME) return pos;
+	const int interval = AfxGetAppSettings().iPreviewIntervalMs;
+	const REFERENCE_TIME step = interval > 0 ? static_cast<REFERENCE_TIME>(interval) * 10000 :
+		static_cast<REFERENCE_TIME>(GetAvgTimePerFrame() * 10000000.0 + 0.5);
+	if (step > 0) pos = pos / step * step;
+	return pos;
+}
+
 HRESULT CMainFrame::PreviewWindowShow(REFERENCE_TIME rtCur2)
 {
 	if (!CanPreviewUse()) {
@@ -19643,6 +19654,8 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		GetClientRect(&client);
 		if (pt.y >= 0 && pt.y < height && result == HTCLIENT) {
 			const int right = client.right;
+			// Native maximize hit testing enables Windows 11 Snap Layouts.
+			if (pt.x >= right - height * 2 && pt.x < right - height && (GetStyle() & WS_MAXIMIZEBOX)) return HTMAXBUTTON;
 			if (pt.x < height * 2 || pt.x >= right - height * 4 || CompactCaptionControls(client, height).PtInRect(pt)) return HTCLIENT;
 			return HTCAPTION;
 		}
@@ -20298,7 +20311,7 @@ CString CMainFrame::FillMessage()
 
 bool CMainFrame::CanPreviewUse()
 {
-	return (m_pGB_preview && m_bWndPreViewOn
+	return (m_pGB_preview && m_bWndPreViewOn && AfxGetAppSettings().fSmartSeek
 			&& m_eMediaLoadState == MLS_LOADED
 			&& !m_bAudioOnly);
 }

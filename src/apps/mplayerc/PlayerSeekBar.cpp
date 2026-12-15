@@ -180,6 +180,7 @@ void CPlayerSeekBar::SetPosInternal(const REFERENCE_TIME pos)
 void CPlayerSeekBar::MoveThumbPreview(const CPoint point)
 {
 	REFERENCE_TIME pos = CalculatePosition(point);
+	if (pos >= 0) pos = m_pMainFrame->PreviewSamplePosition(pos);
 
 	if (pos >= 0) {
 		if (AfxGetAppSettings().fFastSeek ^ (GetKeyState(VK_SHIFT) < 0)) {

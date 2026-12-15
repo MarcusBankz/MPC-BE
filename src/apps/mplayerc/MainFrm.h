@@ -1216,6 +1216,7 @@ public:
 	void ReleasePreviewGraph();
 	HRESULT PreviewWindowHide();
 	HRESULT PreviewWindowShow(REFERENCE_TIME rtCur2);
+	REFERENCE_TIME PreviewSamplePosition(REFERENCE_TIME pos);
 	bool CanPreviewUse();
 	bool TogglePreview();
 

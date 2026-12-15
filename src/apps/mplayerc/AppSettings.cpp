@@ -795,6 +795,7 @@ void CAppSettings::ResetSettings()
 	bSmartSeekOnline = false;
 	iSmartSeekSize = 15;
 	iSmartSeekVR = 0;
+	iPreviewIntervalMs = 1000;
 	fChapterMarker = false;
 	fFlybar = true;
 	fFlybarOnTop = false;
@@ -1490,6 +1491,11 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_SMARTSEEK_ONLINE, bSmartSeekOnline);
 	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_SMARTSEEK_SIZE, iSmartSeekSize, 5, 30);
 	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_SMARTSEEK_VIDEORENDERER, iSmartSeekVR, 0, 1);
+	profile.ReadInt(L"Settings", L"PreviewIntervalMs", iPreviewIntervalMs, 0, 10000);
+	switch (iPreviewIntervalMs) {
+	case 0: case 250: case 500: case 1000: case 2000: case 3000: case 5000: case 10000: break;
+	default: iPreviewIntervalMs = 1000; break;
+	}
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_CHAPTER_MARKER, fChapterMarker);
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_USE_FLYBAR, fFlybar);
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_USE_FLYBAR_ONTOP, fFlybarOnTop);
@@ -1856,6 +1862,7 @@ void CAppSettings::SaveSettings()
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_SMARTSEEK_ONLINE, bSmartSeekOnline);
 	profile.WriteInt(IDS_R_SETTINGS, IDS_RS_SMARTSEEK_SIZE, iSmartSeekSize);
 	profile.WriteInt(IDS_R_SETTINGS, IDS_RS_SMARTSEEK_VIDEORENDERER, iSmartSeekVR);
+	profile.WriteInt(L"Settings", L"PreviewIntervalMs", iPreviewIntervalMs);
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_CHAPTER_MARKER, fChapterMarker);
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_USE_FLYBAR, fFlybar);
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_USE_FLYBAR_ONTOP, fFlybarOnTop);

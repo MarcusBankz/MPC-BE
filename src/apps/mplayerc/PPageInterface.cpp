@@ -117,6 +117,25 @@ BOOL CPPageInterface::OnInitDialog()
 	m_SmartSeekVR.AddString(L"EVR");
 	m_SmartSeekVR.AddString(L"EVR-CP");
 	m_SmartSeekVR.SetCurSel(s.iSmartSeekVR);
+	// Use unused space below the existing controls, including localized templates.
+	CRect labelRect(13, 226, 120, 238), comboRect(127, 224, 249, 300);
+	MapDialogRect(&labelRect);
+	MapDialogRect(&comboRect);
+	m_previewIntervalLabel.Create(L"Preview interval:", WS_CHILD | WS_VISIBLE | SS_LEFT, labelRect, this);
+	m_previewIntervalLabel.SetFont(GetFont());
+	m_previewInterval.Create(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, comboRect, this, IDC_PREVIEW_INTERVAL);
+	m_previewInterval.SetFont(GetFont());
+	const int intervals[] = {0, 250, 500, 1000, 2000, 3000, 5000, 10000};
+	const LPCWSTR labels[] = {L"Frame (keyframe limited)", L"0.25 sec", L"0.5 sec", L"1 sec", L"2 sec", L"3 sec", L"5 sec", L"10 sec"};
+	for (int i = 0; i < _countof(intervals); ++i) {
+		const int index = m_previewInterval.AddString(labels[i]);
+		if (index >= 0) {
+			m_previewInterval.SetItemData(index, intervals[i]);
+			if (intervals[i] == s.iPreviewIntervalMs) m_previewInterval.SetCurSel(index);
+		}
+	}
+	m_previewInterval.EnableWindow(m_fSmartSeek);
+	m_previewIntervalLabel.EnableWindow(m_fSmartSeek);
 
 	m_fChapterMarker	= s.fChapterMarker;
 	m_fFlybar			= s.fFlybar;
@@ -199,6 +218,8 @@ BOOL CPPageInterface::OnApply()
 	s.bSmartSeekOnline		= !!m_bSmartSeekOnline;
 	s.iSmartSeekSize		= m_edSmartSeekSize;
 	s.iSmartSeekVR	= m_SmartSeekVR.GetCurSel();
+	if (m_previewInterval.GetCurSel() != CB_ERR) s.iPreviewIntervalMs = static_cast<int>(m_previewInterval.GetItemData(m_previewInterval.GetCurSel()));
+	if (!s.fSmartSeek) pFrame->PreviewWindowHide();
 
 	s.fChapterMarker		= !!m_fChapterMarker;
 	s.fFlybar				= !!m_fFlybar;
@@ -330,6 +351,7 @@ BEGIN_MESSAGE_MAP(CPPageInterface, CPPageBase)
 	ON_BN_CLICKED(IDC_BUTTON_CLRDEFAULT, OnClickClrDefault)
 	ON_BN_CLICKED(IDC_CHECK8, OnUseTimeTooltipClicked)
 	ON_BN_CLICKED(IDC_CHECK_PRV, OnUsePreview)
+	ON_CBN_SELCHANGE(IDC_PREVIEW_INTERVAL, OnPreviewIntervalChanged)
 	ON_BN_CLICKED(IDC_CHECK_WIN7, OnUseWin7TaskBar)
 	ON_UPDATE_COMMAND_UI(IDC_SLIDER1, OnUpdateThemeBrightness)
 	ON_UPDATE_COMMAND_UI(IDC_SLIDER2, OnUpdateThemeRed)
@@ -488,6 +510,11 @@ void CPPageInterface::OnUseTimeTooltipClicked()
 	SetModified();
 }
 
+void CPPageInterface::OnPreviewIntervalChanged()
+{
+	SetModified();
+}
+
 void CPPageInterface::OnUsePreview()
 {
 	UpdateData();
@@ -500,6 +527,8 @@ void CPPageInterface::OnUsePreview()
 	GetDlgItem(IDC_STATIC7)->EnableWindow(m_fSmartSeek);
 	m_SmartSeekVR.EnableWindow(m_fSmartSeek);
 	GetDlgItem(IDC_CHECK6)->EnableWindow(m_fSmartSeek);
+	m_previewInterval.EnableWindow(m_fSmartSeek);
+	m_previewIntervalLabel.EnableWindow(m_fSmartSeek);
 
 	SetModified();
 }

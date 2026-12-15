@@ -554,6 +554,9 @@ BEGIN_MESSAGE_MAP(CPlayerToolBar, CToolBar)
 	ON_WM_RBUTTONDOWN()
 	ON_NOTIFY_EX_RANGE(TTN_NEEDTEXTW, 0, 0xFFFF, OnToolTipNotify)
 	ON_WM_MOUSEMOVE()
+	ON_WM_MOUSELEAVE()
+	ON_WM_TIMER()
+	ON_WM_SHOWWINDOW()
 
 	ON_UPDATE_COMMAND_UI(ID_NAVIGATE_AUDIO, OnUpdateAudio)
 	ON_UPDATE_COMMAND_UI(ID_NAVIGATE_SUBTITLES, OnUpdateSubtitle)
@@ -941,6 +944,78 @@ void CPlayerToolBar::OnNcPaint()
 	::ReleaseDC(m_hWnd, pDC->m_hDC);
 }
 
+void CPlayerToolBar::StopCompactPreview()
+{
+	if (m_previewTimer) {
+		KillTimer(m_previewTimer);
+		m_previewTimer = 0;
+		m_pMainFrame->PreviewWindowHide();
+	}
+	m_previewPosition = -1;
+}
+
+void CPlayerToolBar::UpdateCompactPreview()
+{
+	CPoint pt;
+	GetCursorPos(&pt);
+	ScreenToClient(&pt);
+	CRect area;
+	GetItemRect(11, &area);
+	const CRect timeline = CompactTimelineRect(area, m_pMainFrame->CompactControlsInCaption());
+	const REFERENCE_TIME duration = m_pMainFrame->GetDur();
+	if (!IsWindowVisible() || !AfxGetAppSettings().bUseDarkTheme || !m_pMainFrame->CanPreviewUse()
+		|| m_compactSeeking || GetCapture() || duration <= 0 || timeline.Width() < 24
+		|| !timeline.PtInRect(pt)) {
+		StopCompactPreview();
+		return;
+	}
+	const double fraction = std::clamp(static_cast<double>(pt.x - timeline.left) / timeline.Width(), 0.0, 1.0);
+	const REFERENCE_TIME sampled = m_pMainFrame->PreviewSamplePosition(static_cast<REFERENCE_TIME>(fraction * duration));
+	auto& preview = m_pMainFrame->m_wndPreView;
+	const bool visible = !!preview.IsWindowVisible();
+	if (!visible) preview.SetWindowSize();
+	CRect bounds;
+	preview.GetWindowRect(&bounds);
+	CPoint anchor(pt.x, timeline.top);
+	ClientToScreen(&anchor);
+	MONITORINFO monitor = {sizeof(monitor)};
+	if (!::GetMonitorInfoW(::MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST), &monitor)) return;
+	const LONG left = std::min(monitor.rcWork.right - bounds.Width(), std::max(monitor.rcWork.left, anchor.x - bounds.Width() / 2));
+	const LONG top = std::max(monitor.rcWork.top, anchor.y - bounds.Height() - m_pMainFrame->ScaleY(6));
+	if (bounds.left != left || bounds.top != top) preview.SetWindowPos(nullptr, left, top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+	if (visible && m_previewPosition == sampled) return;
+	CStringW timestamp;
+	if (m_pMainFrame->GetTimeFormat() == TIME_FORMAT_MEDIA_TIME) {
+		const LONGLONG ms = sampled / 10000;
+		timestamp.Format(L"%02lld:%02lld:%02lld.%03lld", ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, ms % 1000);
+	} else {
+		timestamp.Format(L"%lld", sampled);
+	}
+	preview.SetWindowTextW(timestamp);
+	if (SUCCEEDED(m_pMainFrame->PreviewWindowShow(sampled))) m_previewPosition = sampled;
+}
+
+void CPlayerToolBar::OnTimer(UINT_PTR nIDEvent)
+{
+	if (m_previewTimer && nIDEvent == m_previewTimer) {
+		UpdateCompactPreview();
+		return;
+	}
+	__super::OnTimer(nIDEvent);
+}
+
+void CPlayerToolBar::OnMouseLeave()
+{
+	StopCompactPreview();
+	__super::OnMouseLeave();
+}
+
+void CPlayerToolBar::OnShowWindow(BOOL bShow, UINT nStatus)
+{
+	if (!bShow) StopCompactPreview();
+	__super::OnShowWindow(bShow, nStatus);
+}
+
 void CPlayerToolBar::OnMouseMove(UINT nFlags, CPoint point)
 {
 	if (AfxGetAppSettings().bUseDarkTheme) {
@@ -955,8 +1030,14 @@ void CPlayerToolBar::OnMouseMove(UINT nFlags, CPoint point)
 		}
 		if (timeline.Width() >= 24 && timeline.PtInRect(point)) {
 			::SetCursor(AfxGetApp()->LoadStandardCursor(IDC_HAND));
+			if (!m_previewTimer && !GetCapture() && m_pMainFrame->CanPreviewUse() && m_pMainFrame->GetDur() > 0) {
+				TRACKMOUSEEVENT tme = {sizeof(tme), TME_LEAVE, m_hWnd, 0};
+				::TrackMouseEvent(&tme);
+				m_previewTimer = SetTimer(0x4AB5, 150, nullptr);
+			}
 			return;
 		}
+		StopCompactPreview();
 		for (int index = 0; index < (m_pMainFrame->CompactControlsInCaption() ? 1 : 5); ++index) {
 			const CRect cell = CompactControlRect(area, index);
 			if (cell.right <= area.right && cell.PtInRect(point)) {
@@ -1001,6 +1082,7 @@ BOOL CPlayerToolBar::OnPlay(UINT nID)
 
 BOOL CPlayerToolBar::OnStop(UINT nID)
 {
+	StopCompactPreview();
 	TBBUTTONINFOW bi;
 	bi.cbSize = sizeof(bi);
 	bi.dwMask = TBIF_IMAGE;
@@ -1027,6 +1109,7 @@ BOOL CPlayerToolBar::OnPause(UINT nID)
 
 void CPlayerToolBar::OnLButtonDown(UINT nFlags, CPoint point)
 {
+	StopCompactPreview();
 	if (AfxGetAppSettings().bUseDarkTheme) {
 		CRect area;
 		GetItemRect(11, &area);

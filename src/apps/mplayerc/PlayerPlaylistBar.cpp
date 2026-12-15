@@ -2169,48 +2169,15 @@ void CPlayerPlaylistBar::RemoveMissingFiles()
 	}
 }
 
-void CPlayerPlaylistBar::Remove(const std::vector<int>& items, const bool bDelete)
+void CPlayerPlaylistBar::Remove(const std::vector<int>& items)
 {
 	if (!items.empty()) {
-		if (bDelete && (MessageBoxW(ResStr(IDS_PLAYLIST_DELETE_QUESTION), nullptr, MB_ICONQUESTION | MB_YESNO | MB_DEFBUTTON1) == IDNO)) {
-			SetFocus();
-			return;
-		}
-
 		m_list.SetRedraw(FALSE);
-
-		bool bWasPlaying = false;
-		std::list<CString> fns;
 
 		for (int i = (int)items.size() - 1; i >= 0; --i) {
 			POSITION pos = FindPos(items[i]);
 
-			if (bDelete) {
-				const auto& item = curPlayList.GetAt(pos);
-				if (item.m_fi.Valid()) {
-					CStringW ext = item.m_fi.GetExt().MakeLower();
-					if (ext != L".ifo" && ext != L".bdmv" && ext != L".mpls") {
-						if (::PathFileExistsW(item.m_fi)) {
-							fns.emplace_back(item.m_fi);
-						}
-						for (const auto& aud : item.m_auds) {
-							if (::PathFileExistsW(aud)) {
-								fns.emplace_back(aud);
-							}
-						}
-						for (const auto& sub : item.m_subs) {
-							if (::PathFileExistsW(sub)) {
-								fns.emplace_back(sub);
-							}
-						}
-					}
-				}
-			}
-
 			if (curPlayList.RemoveAt(pos)) {
-				if (m_pMainFrame->m_eMediaLoadState == MLS_LOADED) {
-					bWasPlaying = true;
-				}
 				CloseMedia();
 			}
 			m_list.DeleteItem(items[i]);
@@ -2225,19 +2192,6 @@ void CPlayerPlaylistBar::Remove(const std::vector<int>& items, const bool bDelet
 
 		m_list.SetRedraw();
 
-		if (bDelete && !fns.empty()) {
-			fns.sort();
-			fns.unique();
-
-			for (const auto& fn : fns) {
-				FileOperationDelete(fn);
-			}
-
-			if (bWasPlaying) {
-				m_list.Invalidate();
-				m_pMainFrame->OpenCurPlaylistItem();
-			}
-		}
 
 		SetFocus();
 	}
@@ -2934,7 +2888,8 @@ void CPlayerPlaylistBar::OnLvnKeyDown(NMHDR* pNMHDR, LRESULT* pResult)
 			while (pos) {
 				items.emplace_back(m_list.GetNextSelectedItem(pos));
 			}
-			Remove(items, GetKeyState(VK_SHIFT) < 0);
+			// Shift+Delete is disabled; plain Delete removes list entries only.
+			if (GetKeyState(VK_SHIFT) >= 0) Remove(items);
 
 			*pResult = TRUE;
 		}
@@ -3588,7 +3543,6 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 		M_OPEN = 1,
 		M_ADD,
 		M_REMOVE,
-		M_DELETE,
 		M_CLEAR,
 		M_REMOVEMISSINGFILES,
 		M_TOCLIPBOARD,
@@ -3620,8 +3574,6 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 	if (curTab.type == PL_BASIC) {
 		m.AppendMenuW(MF_STRING | MF_ENABLED, M_ADD, ResStr(IDS_PLAYLIST_ADD));
 		m.AppendMenuW(MF_STRING | (bOnItem ? MF_ENABLED : (MF_DISABLED | MF_GRAYED)), M_REMOVE, ResStr(IDS_PLAYLIST_REMOVE) + L"\tDelete");
-		m.AppendMenuW(MF_SEPARATOR);
-		m.AppendMenuW(MF_STRING | (bOnItem ? MF_ENABLED : (MF_DISABLED | MF_GRAYED)), M_DELETE, ResStr(IDS_PLAYLIST_DELETE) + L"\tShift+Delete");
 		m.AppendMenuW(MF_SEPARATOR);
 		m.AppendMenuW(MF_STRING | (curPlayList.GetCount() ? MF_ENABLED : (MF_DISABLED | MF_GRAYED)), M_CLEAR, ResStr(IDS_PLAYLIST_CLEAR));
 		m.AppendMenuW(MF_STRING | (curPlayList.GetCount() ? MF_ENABLED : (MF_DISABLED | MF_GRAYED)), M_REMOVEMISSINGFILES, ResStr(IDS_PLAYLIST_REMOVEMISSINGFILES));
@@ -3720,7 +3672,6 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 			}
 			break;
 		case M_REMOVE:
-		case M_DELETE:
 			if (curTab.type == PL_BASIC) {
 				std::vector<int> items;
 				items.reserve(m_list.GetSelectedCount());
@@ -3729,7 +3680,7 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 					items.emplace_back(m_list.GetNextSelectedItem(pos));
 				}
 
-				Remove(items, nID == M_DELETE);
+				Remove(items);
 			}
 			break;
 		case M_CLEAR:

@@ -357,7 +357,7 @@ public:
 	void Refresh();
 	bool Empty();
 	void RemoveMissingFiles();
-	void Remove(const std::vector<int>& items, const bool bDelete);
+	void Remove(const std::vector<int>& items);
 
 	void Open(const CString& fn);
 	void Open(std::list<CString>& fns, const bool bMulti, CSubtitleItemList* subs = nullptr, bool bCheck = true);

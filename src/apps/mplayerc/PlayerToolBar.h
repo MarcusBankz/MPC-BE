@@ -51,6 +51,10 @@ private:
 
 	int			m_nWidthIncrease = 0;
 	bool m_compactSeeking = false;
+	UINT_PTR m_previewTimer = 0;
+	REFERENCE_TIME m_previewPosition = -1;
+	void StopCompactPreview();
+	void UpdateCompactPreview();
 
 	struct t_color {
 		int R, G, B;
@@ -112,6 +116,9 @@ protected:
 	afx_msg void OnRButtonDown(UINT nFlags, CPoint point);
 	afx_msg BOOL OnToolTipNotify(UINT id, NMHDR* pNMHDR, LRESULT* pResult);
 	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
+	afx_msg void OnMouseLeave();
+	afx_msg void OnTimer(UINT_PTR nIDEvent);
+	afx_msg void OnShowWindow(BOOL bShow, UINT nStatus);
 
 	afx_msg void OnUpdateAudio(CCmdUI* pCmdUI);
 	afx_msg void OnUpdateSubtitle(CCmdUI* pCmdUI);
