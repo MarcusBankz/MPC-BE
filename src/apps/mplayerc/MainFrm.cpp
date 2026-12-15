@@ -22,6 +22,7 @@
 #include "stdafx.h"
 
 #include "MainFrm.h"
+#include "PPageSheet.h"
 #include "rapidjsonHelper.h"
 #include "ExtLib/rapidjson/include/rapidjson/writer.h"
 #include "ExtLib/rapidjson/include/rapidjson/stringbuffer.h"
@@ -295,6 +296,8 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND_RANGE(ID_AB_SET_A, ID_AB_REMOVE_B, OnABRepeat)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_SET_A, ID_AB_REMOVE_B, OnUpdateABRepeat)
 	ON_COMMAND_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnCompactABCommand)
+	ON_COMMAND_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnCompactABCommand)
+	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnUpdateCompactABCommand)
 	ON_COMMAND_RANGE(ID_AB_AUTO_TOGGLE, ID_AB_ONLY_TOGGLE, OnCompactABMode)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnUpdateCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnUpdateABRepeat)
@@ -409,6 +412,8 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND_RANGE(ID_PLAY_DECRATE, ID_PLAY_INCRATE, OnPlayChangeRate)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PLAY_DECRATE, ID_PLAY_INCRATE, OnUpdatePlayChangeRate)
 	ON_COMMAND(ID_PLAY_RESETRATE, OnPlayResetRate)
+	ON_COMMAND(ID_PLAY_RESETLASTRATE, OnPlayResetLastRate)
+	ON_UPDATE_COMMAND_UI(ID_PLAY_RESETLASTRATE, OnUpdatePlayResetLastRate)
 	ON_UPDATE_COMMAND_UI(ID_PLAY_RESETRATE, OnUpdatePlayResetRate)
 	ON_COMMAND_RANGE(ID_PLAY_AUDIODELAY_PLUS, ID_PLAY_AUDIODELAY_MINUS, OnPlayChangeAudDelay)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PLAY_AUDIODELAY_PLUS, ID_PLAY_AUDIODELAY_MINUS, OnUpdatePlayChangeAudDelay)
@@ -588,6 +593,223 @@ const WCHAR* GetEventString(LONG evCode)
 
 /////////////////////////////////////////////////////////////////////////////
 // CMainFrame construction/destruction
+
+static CString ABTime(CompactAB::Time ms)
+{
+	const auto h=ms/3600000, m=ms/60000%60, sec=ms/1000%60, frac=ms%1000;
+	CString v;
+	if(h) v.Format(L"%02lld:%02lld:%02lld:%03lld",h,m,sec,frac);
+	else if(m) v.Format(L"%02lld:%02lld:%03lld",m,sec,frac);
+	else v.Format(L"%02lld:%03lld",sec,frac);
+	return v;
+}
+static bool ABParse(CString v, CompactAB::Time& result)
+{
+	v.Trim(); std::vector<CompactAB::Time> parts;
+	CompactAB::Time n=0; int digits=0;
+	for(int i=0;i<v.GetLength();++i) {
+		const auto c=v[i];
+		if(c==L':') { if(!digits) return false; parts.push_back(n); n=0; digits=0; }
+		else if(c>=L'0' && c<=L'9') { if(++digits>9) return false; n=n*10+c-L'0'; }
+		else return false;
+	}
+	if(!digits || parts.size()>3) return false;
+	if(parts.empty()) { result=n; return true; }
+	if(digits!=3 || parts[0]>999999999) return false;
+	for(size_t i=0;i<parts.size();++i) if(i && parts[i]>=60) return false;
+	CompactAB::Time seconds=0;
+	for(auto part:parts) seconds=seconds*60+part;
+	result=seconds*1000+n; return true;
+}
+class CompactABManager : public CDialog {
+public:
+	CMainFrame* frame;
+	CompactAB::SavedList data;
+	CompactAB::Playback baseline;
+	REFERENCE_TIME baseA,baseB;
+	bool baseHasA,baseHasB,paused=false,closing=false,dirty=false;
+	int selected=-1;
+	CompactABManager(CMainFrame* f)
+		: CDialog(IDD_COMPACT_AB_MANAGER,f),frame(f),data(f->m_compactAB.saved),baseline(f->m_compactAB),
+		  baseA(f->m_abRepeatPositionA),baseB(f->m_abRepeatPositionB),
+		  baseHasA(f->m_abRepeatPositionAEnabled),baseHasB(f->m_abRepeatPositionBEnabled) {}
+	CListBox* List() { return static_cast<CListBox*>(GetDlgItem(IDC_AB_LIST)); }
+	CompactAB::Time Duration() const {
+		REFERENCE_TIME d=0; if(frame->m_pMS) frame->m_pMS->GetDuration(&d); return d/10000;
+	}
+	bool Current(CompactAB::Segment& seg) const {
+		const auto& s=AfxGetAppSettings();
+		seg={frame->m_abRepeatPositionA/10000,frame->m_abRepeatPositionB/10000,frame->m_PlaybackRate,s.abRepeats};
+		return frame->m_abRepeatPositionAEnabled && frame->m_abRepeatPositionBEnabled && seg.valid() && seg.end<=Duration();
+	}
+	void CurrentLabel() {
+		CompactAB::Segment seg; CString v=L"Current: no complete A-B loop";
+		const bool valid=Current(seg);
+		if(valid) v.Format(L"Current: %s - %s   %.3gx   %s",ABTime(seg.start).GetString(),ABTime(seg.end).GetString(),seg.rate,ABTime(seg.end-seg.start).GetString());
+		SetDlgItemText(IDC_AB_CURRENT,v); GetDlgItem(IDC_AB_ADD)->EnableWindow(valid);
+	}
+	void Fill() {
+		const bool valid=selected>=0 && selected<static_cast<int>(data.segments.size());
+		for(UINT id:{IDC_AB_START,IDC_AB_END,IDC_AB_RATE,IDC_AB_REPEATS,IDC_AB_DELETE,IDC_AB_UP,IDC_AB_DOWN,IDC_AB_PLAY}) GetDlgItem(id)->EnableWindow(valid);
+		for(UINT id=IDC_AB_A_MINUS5;id<=IDC_AB_B_PLUS5;++id) GetDlgItem(id)->EnableWindow(valid);
+		if(!valid) { for(UINT id:{IDC_AB_START,IDC_AB_END,IDC_AB_RATE,IDC_AB_REPEATS,IDC_AB_DURATION}) SetDlgItemText(id,L""); CurrentLabel(); return; }
+		const auto& seg=data.segments[selected];
+		SetDlgItemText(IDC_AB_START,ABTime(seg.start)); SetDlgItemText(IDC_AB_END,ABTime(seg.end));
+		CString v; v.Format(L"%.6g",seg.rate); SetDlgItemText(IDC_AB_RATE,v);
+		SetDlgItemInt(IDC_AB_REPEATS,seg.repeats,FALSE);
+		SetDlgItemText(IDC_AB_DURATION,ABTime(seg.end-seg.start)); CurrentLabel();
+	}
+	void Refresh(int index) {
+		auto* list=List(); list->ResetContent();
+		for(const auto& seg:data.segments) { CString v; v.Format(L"%s - %s    %.3gx    %u passes",ABTime(seg.start).GetString(),ABTime(seg.end).GetString(),seg.rate,seg.repeats); list->AddString(v); }
+		selected=data.segments.empty()?-1:std::clamp(index,0,static_cast<int>(data.segments.size())-1);
+		list->SetCurSel(selected); Fill();
+	}
+	bool ReadFields(CompactAB::Segment& seg) {
+		CString a,b,r; GetDlgItemText(IDC_AB_START,a); GetDlgItemText(IDC_AB_END,b); GetDlgItemText(IDC_AB_RATE,r);
+		BOOL ok=FALSE; seg.repeats=GetDlgItemInt(IDC_AB_REPEATS,&ok,FALSE); wchar_t* end=nullptr;
+		seg.rate=wcstod(r.GetString(),&end);
+		if(!ok || seg.repeats>100000 || !ABParse(a,seg.start) || !ABParse(b,seg.end) || r.IsEmpty() || !end || *end || !seg.valid() || seg.rate<0.125 || seg.rate>8 || seg.end>Duration()) { AfxMessageBox(L"Invalid segment values."); return false; }
+		return true;
+	}
+	bool Capture() {
+		if(selected<0) return true;
+		CompactAB::Segment seg; if(!ReadFields(seg)) return false;
+		auto& old=data.segments[selected];
+		if(old.start!=seg.start || old.end!=seg.end || old.rate!=seg.rate || old.repeats!=seg.repeats) { old=seg; dirty=true; }
+		return true;
+	}
+	void Snapshot() {
+		baseline=frame->m_compactAB; baseA=frame->m_abRepeatPositionA; baseB=frame->m_abRepeatPositionB;
+		baseHasA=frame->m_abRepeatPositionAEnabled; baseHasB=frame->m_abRepeatPositionBEnabled;
+	}
+	bool Save() {
+		if(!Capture()) return false;
+		const bool chrono=IsDlgButtonChecked(IDC_AB_CHRONO)==BST_CHECKED;
+		dirty=dirty || chrono!=data.chronological; data.chronological=chrono;
+		if(!dirty) return true;
+		const auto old=frame->m_compactAB.saved;
+		frame->m_compactAB.saved=data;
+		if(!frame->SaveCompactAB()) { frame->m_compactAB.saved=old; AfxMessageBox(L"Could not save A-B metadata."); return false; }
+		frame->m_compactAB.active=std::numeric_limits<size_t>::max(); frame->m_compactAB.pass.reset();
+		dirty=false; Snapshot(); Refresh(selected); return true;
+	}
+	void Pause(bool want) {
+		if(want && frame->GetMediaState()==State_Running) { frame->SendMessageW(WM_COMMAND,ID_PLAY_PAUSE); paused=true; }
+		else if(!want && paused) { paused=false; if(frame->GetMediaState()==State_Paused && !frame->m_bClosingState) frame->SendMessageW(WM_COMMAND,ID_PLAY_PLAY); }
+	}
+	void Finish(bool save,bool resume=true) {
+		if(closing) return;
+		if(save && !Save()) return;
+		closing=true;
+		if(!save) {
+			frame->m_compactAB=baseline; frame->m_compactAB.automatic=AfxGetAppSettings().abAutomatic || AfxGetAppSettings().abOnly; frame->m_compactAB.segmentsOnly=AfxGetAppSettings().abOnly; frame->m_abRepeatPositionA=baseA; frame->m_abRepeatPositionB=baseB;
+			frame->m_abRepeatPositionAEnabled=baseHasA; frame->m_abRepeatPositionBEnabled=baseHasB;
+			frame->m_wndSeekBar.Invalidate(); frame->m_wndToolBar.Invalidate(FALSE);
+		}
+		if(resume) Pause(false);
+		DestroyWindow();
+	}
+	void Adjust(UINT id) {
+		if(selected<0 || !Capture()) return;
+		auto& seg=data.segments[selected]; const bool b=id>=IDC_AB_B_MINUS5;
+		const int k=id-(b?IDC_AB_B_MINUS5:IDC_AB_A_MINUS5);
+		const auto frameMs=static_cast<CompactAB::Time>(std::llround(frame->GetAvgTimePerFrame()*1000.0));
+		if((k==2 || k==3) && frameMs<=0) return;
+		const CompactAB::Time steps[]={-5000,-1000,-frameMs,frameMs,1000,5000};
+		auto& t=b?seg.end:seg.start;
+		t=std::clamp(t+steps[k],b?seg.start+1:CompactAB::Time(0),b?Duration():seg.end-1);
+		dirty=true;
+		frame->m_compactAB.active=std::numeric_limits<size_t>::max();
+		frame->m_abRepeatPositionA=seg.start*10000; frame->m_abRepeatPositionB=seg.end*10000;
+		frame->m_abRepeatPositionAEnabled=frame->m_abRepeatPositionBEnabled=true;
+		frame->m_abSeeking=true; frame->SeekTo(t*10000,false); frame->m_abSeeking=false;
+		frame->m_wndSeekBar.Invalidate(); frame->m_wndToolBar.Invalidate(FALSE);
+		Refresh(selected);
+	}
+	void Add(bool save) {
+		if(!Capture()) return;
+		CompactAB::Segment seg; if(!Current(seg)) { AfxMessageBox(L"Set both A and B markers first."); return; }
+		data.segments.push_back(seg); dirty=true; Refresh(static_cast<int>(data.segments.size())-1);
+		if(save) Save();
+	}
+	void Navigate(int direction) {
+		if(!Capture()) return;
+		const bool chrono=IsDlgButtonChecked(IDC_AB_CHRONO)==BST_CHECKED;
+		dirty=dirty || chrono!=data.chronological; data.chronological=chrono;
+		const auto order=data.order(false); if(order.empty()) return;
+		auto it=std::find(order.begin(),order.end(),static_cast<size_t>(selected));
+		if(it==order.end()) it=order.begin();
+		else if(direction>0) { if(++it==order.end()) return; }
+		else { if(it==order.begin()) return; --it; }
+		Refresh(static_cast<int>(*it)); Play();
+	}
+	void Play() {
+		if(selected<0 || !Capture()) return;
+		if(dirty || (IsDlgButtonChecked(IDC_AB_CHRONO)==BST_CHECKED)!=frame->m_compactAB.saved.chronological) { AfxMessageBox(L"Use Update to save pending changes before playing a saved segment."); return; }
+		if(frame->ActivateCompactAB(static_cast<size_t>(selected))) {
+			Snapshot();
+			if(!AfxGetAppSettings().abPauseList) frame->SendMessageW(WM_COMMAND,ID_PLAY_PLAY);
+		}
+	}
+protected:
+	BOOL OnInitDialog() override {
+		CDialog::OnInitDialog(); const auto& s=AfxGetAppSettings();
+		CheckDlgButton(IDC_AB_CHRONO,data.chronological?BST_CHECKED:BST_UNCHECKED);
+		CheckDlgButton(IDC_AB_AUTO,s.abAutomatic?BST_CHECKED:BST_UNCHECKED);
+		CheckDlgButton(IDC_AB_ONLY,s.abOnly?BST_CHECKED:BST_UNCHECKED);
+		CheckDlgButton(IDC_AB_PAUSE,s.abPauseList?BST_CHECKED:BST_UNCHECKED);
+		DarkTheme::ThemeDialog(GetSafeHwnd()); Refresh(frame->m_compactAB.hasActive()?static_cast<int>(frame->m_compactAB.active):0);
+		Pause(s.abPauseList); return TRUE;
+	}
+	void OnOK() override { Finish(true); }
+	void OnCancel() override { Finish(false); }
+	LRESULT WindowProc(UINT msg,WPARAM w,LPARAM l) override {
+		if(msg==WM_CLOSE) { Finish(true); return 0; }
+		if(msg==WM_ACTIVATE && LOWORD(w)!=WA_INACTIVE && GetDlgItem(IDC_AB_CURRENT)) CurrentLabel();
+		return CDialog::WindowProc(msg,w,l);
+	}
+	BOOL PreTranslateMessage(MSG* msg) override {
+		if(msg->message==WM_KEYDOWN || msg->message==WM_SYSKEYDOWN) {
+			const BYTE mods=(GetKeyState(VK_CONTROL)<0?FCONTROL:0)|(GetKeyState(VK_SHIFT)<0?FSHIFT:0)|(GetKeyState(VK_MENU)<0?FALT:0);
+			for(const auto& cmd:AfxGetAppSettings().wmcmds) {
+				if((cmd.cmd==ID_AB_MANAGER || cmd.cmd==ID_AB_SAVE || cmd.cmd==ID_AB_PREVIOUS || cmd.cmd==ID_AB_NEXT) && cmd.key==msg->wParam && (cmd.fVirt&(FCONTROL|FSHIFT|FALT))==mods) {
+					if(!(msg->lParam&(1L<<30))) frame->PostMessageW(WM_COMMAND,cmd.cmd);
+					return TRUE;
+				}
+			}
+		}
+		return CDialog::PreTranslateMessage(msg);
+	}
+	BOOL OnCommand(WPARAM w,LPARAM l) override {
+		const UINT id=LOWORD(w);
+		if(closing || !GetSafeHwnd() || !List()) return CDialog::OnCommand(w,l);
+		if(id==IDC_AB_LIST && HIWORD(w)==LBN_SELCHANGE) {
+			const int next=List()->GetCurSel();
+			if(Capture()) Refresh(next); else List()->SetCurSel(selected); return TRUE;
+		}
+		if(HIWORD(w)!=BN_CLICKED) return CDialog::OnCommand(w,l);
+		if(id>=IDC_AB_A_MINUS5 && id<=IDC_AB_B_PLUS5) { Adjust(id); return TRUE; }
+		if(id==IDC_AB_EDIT) { Save(); return TRUE; }
+		if(id==IDC_AB_ADD) { Add(false); return TRUE; }
+		if(id==IDC_AB_PLAY) { Play(); return TRUE; }
+		if(id==IDC_AB_PREVIOUS || id==IDC_AB_NEXT) { Navigate(id==IDC_AB_NEXT?1:-1); return TRUE; }
+		if(id==IDC_AB_DELETE && selected>=0) { data.segments.erase(data.segments.begin()+selected); dirty=true; Refresh(selected); return TRUE; }
+		if((id==IDC_AB_UP || id==IDC_AB_DOWN) && selected>=0) {
+			if(!Capture()) return TRUE; const int j=selected+(id==IDC_AB_UP?-1:1);
+			if(j>=0 && j<static_cast<int>(data.segments.size())) { std::swap(data.segments[selected],data.segments[j]); dirty=true; Refresh(j); } return TRUE;
+		}
+		auto& s=AfxGetAppSettings();
+		if(id==IDC_AB_AUTO || id==IDC_AB_ONLY) {
+			if(id==IDC_AB_ONLY && IsDlgButtonChecked(IDC_AB_ONLY)==BST_CHECKED) CheckDlgButton(IDC_AB_AUTO,BST_CHECKED);
+			if(id==IDC_AB_AUTO && IsDlgButtonChecked(IDC_AB_AUTO)!=BST_CHECKED) CheckDlgButton(IDC_AB_ONLY,BST_UNCHECKED);
+			s.abAutomatic=IsDlgButtonChecked(IDC_AB_AUTO)==BST_CHECKED; s.abOnly=IsDlgButtonChecked(IDC_AB_ONLY)==BST_CHECKED;
+			frame->UpdateCompactABPreferences(); return TRUE;
+		}
+		if(id==IDC_AB_PAUSE) { s.abPauseList=IsDlgButtonChecked(IDC_AB_PAUSE)==BST_CHECKED; AfxGetProfile().WriteBool(L"A-B Playback",L"PauseList",s.abPauseList); Pause(s.abPauseList); return TRUE; }
+		return CDialog::OnCommand(w,l);
+	}
+};
 
 CMainFrame::CMainFrame() :
 	m_eMediaLoadState(MLS_CLOSED),
@@ -1023,6 +1245,8 @@ void CMainFrame::OnClose()
 	DLog(L"CMainFrame::OnClose() : start");
 
 	m_bClosingState = true;
+	if(m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->DestroyWindow();
+	if(m_abManager && m_abManager->GetSafeHwnd()) m_abManager->Finish(false,false);
 
 	m_EventCmdLineQueue.Reset();
 	m_ExitCmdLineQueue.Set();
@@ -8951,6 +9175,7 @@ void CMainFrame::SetPlayingRate(double rate)
 
 	if (SUCCEEDED(hr)) {
 		m_PlaybackRate = rate;
+		if(rate!=1.0) m_lastNonDefaultRate=rate;
 
 		CString strODSMessage;
 		strODSMessage.Format(ResStr(IDS_OSD_SPEED), Rate2String(m_PlaybackRate));
@@ -8995,6 +9220,7 @@ void CMainFrame::OnPlayChangeRate(UINT nID)
 
 	if (SUCCEEDED(hr)) {
 		m_PlaybackRate = PlaybackRate;
+		if(PlaybackRate!=1.0) m_lastNonDefaultRate=PlaybackRate;
 
 		CString strODSMessage;
 		strODSMessage.Format(ResStr(IDS_OSD_SPEED), Rate2String(m_PlaybackRate));
@@ -9044,6 +9270,7 @@ void CMainFrame::OnPlayResetRate()
 		}
 
 		if (SUCCEEDED(hr)) {
+			m_lastNonDefaultRate=m_PlaybackRate;
 			m_PlaybackRate = 1.0;
 
 			CString strODSMessage;
@@ -9051,6 +9278,27 @@ void CMainFrame::OnPlayResetRate()
 			m_OSD.DisplayMessage(OSD_TOPRIGHT, strODSMessage);
 		}
 	}
+}
+
+void CMainFrame::OnPlayResetLastRate()
+{
+	if (m_eMediaLoadState != MLS_LOADED || GetPlaybackMode() != PM_FILE || m_bIsLiveOnline || !m_pMS) return;
+	if (m_PlaybackRate != 1.0) {
+		const double previous = m_PlaybackRate;
+		OnPlayResetRate();
+		if (m_PlaybackRate == 1.0) m_lastNonDefaultRate = previous;
+	} else if (m_lastNonDefaultRate != 1.0 && SUCCEEDED(m_pMS->SetRate(m_lastNonDefaultRate))) {
+		m_PlaybackRate = m_lastNonDefaultRate;
+		CString msg;
+		msg.Format(ResStr(IDS_OSD_SPEED), Rate2String(m_PlaybackRate));
+		m_OSD.DisplayMessage(OSD_TOPRIGHT, msg);
+	}
+}
+
+void CMainFrame::OnUpdatePlayResetLastRate(CCmdUI* ui)
+{
+	ui->Enable(m_eMediaLoadState == MLS_LOADED && GetPlaybackMode() == PM_FILE && !m_bIsLiveOnline &&
+		(m_PlaybackRate != 1.0 || m_lastNonDefaultRate != 1.0));
 }
 
 void CMainFrame::OnUpdatePlayResetRate(CCmdUI* pCmdUI)
@@ -17865,55 +18113,21 @@ bool CMainFrame::StopCapture()
 
 void CMainFrame::ShowOptions(int idPage)
 {
-	const auto bOnTop = (::GetWindowLongPtrW(m_hWnd, GWL_EXSTYLE) & WS_EX_TOPMOST) == WS_EX_TOPMOST;
-	if (bOnTop) {
-		SetWindowPos(&wndNoTopMost, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-	}
-
-	CAppSettings& s = AfxGetAppSettings();
-	s.iSelectedVideoRenderer = -1;
-
-	CPPageSheet options(ResStr(IDS_OPTIONS_CAPTION), GetModalParent(), idPage);
-
-	m_bInOptions = true;
-	INT_PTR dResult = options.DoModal();
-
-	if (bOnTop) {
-		SetWindowPos(&wndTopMost, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-	}
-
-	if (s.bResetSettings) {
-		PostMessageW(WM_CLOSE);
+	if(m_optionsWindow && m_optionsWindow->GetSafeHwnd()) {
+		if(idPage) for(int i=0;i<m_optionsWindow->GetPageCount();++i)
+			if(m_optionsWindow->GetPage(i)->m_pPSP->pszTemplate==MAKEINTRESOURCEW(idPage)) { m_optionsWindow->SetActivePage(i); break; }
+		m_optionsWindow->ShowWindow(SW_SHOW);
+		m_optionsWindow->SetForegroundWindow();
 		return;
 	}
-	if (m_bClosingState) {
-		return; //prevent crash when player closes with options dialog opened
+	AfxGetAppSettings().iSelectedVideoRenderer=-1;
+	m_optionsWindow=std::make_unique<CPPageSheet>(ResStr(IDS_OPTIONS_CAPTION),this,idPage);
+	m_optionsWindow->modelessOptions=true;
+	if(!m_optionsWindow->Create(this,WS_POPUP|WS_CAPTION|WS_SYSMENU|WS_VISIBLE,WS_EX_DLGMODALFRAME)) {
+		m_optionsWindow.reset(); return;
 	}
-
-	if (dResult == IDOK) {
-		m_bInOptions = false;
-		if (!m_bFullScreen) {
-			SetAlwaysOnTop(s.iOnTop);
-		}
-
-		m_wndView.LoadLogo();
-	}
-
-	if (!IsD3DFullScreenMode()) {
-		if (s.bHideWindowedMousePointer && m_eMediaLoadState == MLS_LOADED) {
-			KillTimer(TIMER_MOUSEHIDER);
-			SetTimer(TIMER_MOUSEHIDER, 2000, nullptr);
-		} else {
-			KillTimer(TIMER_MOUSEHIDER);
-			m_bHideCursor = false;
-		}
-	}
-
-	Invalidate();
-	m_wndStatusBar.Relayout();
-	m_wndPlaylistBar.Invalidate();
-
-	m_bInOptions = false;
+	m_optionsWindow->CenterWindow(this);
+	m_optionsWindow->ShowWindow(SW_SHOW);
 }
 
 void CMainFrame::StartWebServer(int nPort)
@@ -18106,6 +18320,10 @@ void CMainFrame::CloseMedia(BOOL bNextIsOpened/* = FALSE*/)
 	}
 
 	DLog(L"CMainFrame::CloseMedia() : start");
+	if(m_abManager && m_abManager->GetSafeHwnd()) {
+		m_abManager->Finish(true,false);
+		if(m_abManager->GetSafeHwnd()) m_abManager->Finish(false,false);
+	}
 
 	if (m_pFilterPropSheet) {
 		m_pFilterPropSheet->EndDialog(0);
@@ -21505,66 +21723,7 @@ LRESULT CALLBACK CMainFrame::MenuHookProc(int nCode, WPARAM wParam, LPARAM lPara
 	return ::CallNextHookEx(m_MenuHook, nCode, wParam, lParam);
 }
 
-namespace {
-class CompactABManager : public CDialog {
-public:
-	CompactAB::SavedList data;
-	int playIndex = -1;
-	CompactABManager(const CompactAB::SavedList& list, CWnd* parent)
-		: CDialog(IDD_COMPACT_AB_MANAGER, parent), data(list) {}
-protected:
-	CListBox* List() { return static_cast<CListBox*>(GetDlgItem(IDC_AB_LIST)); }
-	void Refresh(int selected) {
-		auto* list = List(); list->ResetContent();
-		for (const auto& seg : data.segments) {
-			CString line; line.Format(L"%.3f - %.3f s    %.3gx    %u passes", seg.start / 1000.0, seg.end / 1000.0, seg.rate, seg.repeats);
-			list->AddString(line);
-		}
-		if (!data.segments.empty()) list->SetCurSel(std::clamp(selected, 0, static_cast<int>(data.segments.size()) - 1));
-		Fill();
-	}
-	void Fill() {
-		int i = List()->GetCurSel();
-		if (i < 0) return;
-		const auto& seg = data.segments[i];
-		CString v; v.Format(L"%lld", static_cast<long long>(seg.start)); SetDlgItemText(IDC_AB_START,v);
-		v.Format(L"%lld", static_cast<long long>(seg.end)); SetDlgItemText(IDC_AB_END,v);
-		v.Format(L"%.6g",seg.rate); SetDlgItemText(IDC_AB_RATE,v);
-		SetDlgItemInt(IDC_AB_REPEATS,seg.repeats,FALSE);
-	}
-	BOOL OnInitDialog() override {
-		CDialog::OnInitDialog();
-		CheckDlgButton(IDC_AB_CHRONO,data.chronological ? BST_CHECKED : BST_UNCHECKED);
-		Refresh(0); return TRUE;
-	}
-	void OnOK() override {
-		data.chronological = IsDlgButtonChecked(IDC_AB_CHRONO) == BST_CHECKED;
-		CDialog::OnOK();
-	}
-	BOOL OnCommand(WPARAM w, LPARAM l) override {
-		const int id = LOWORD(w), i = List()->GetCurSel();
-		if (id == IDC_AB_LIST && HIWORD(w) == LBN_SELCHANGE) { Fill(); return TRUE; }
-		if (i >= 0 && id == IDC_AB_EDIT) {
-			CString a,b,r; GetDlgItemText(IDC_AB_START,a); GetDlgItemText(IDC_AB_END,b); GetDlgItemText(IDC_AB_RATE,r);
-			BOOL ok = FALSE; auto repeats = GetDlgItemInt(IDC_AB_REPEATS,&ok,FALSE);
-			wchar_t *ae=nullptr,*be=nullptr,*re=nullptr;
-			CompactAB::Segment seg{_wcstoi64(a.GetString(),&ae,10),_wcstoi64(b.GetString(),&be,10),wcstod(r.GetString(),&re),repeats};
-			if (!ok || repeats > 100000 || a.IsEmpty() || b.IsEmpty() || !ae || *ae || !be || *be || !re || *re || !seg.valid() || seg.rate < 0.125 || seg.rate > 8.0) {
-				AfxMessageBox(L"Invalid segment values."); return TRUE;
-			}
-			data.segments[i] = seg; Refresh(i); return TRUE;
-		}
-		if (i >= 0 && id == IDC_AB_DELETE) { data.segments.erase(data.segments.begin()+i); Refresh(i); return TRUE; }
-		if (i >= 0 && (id == IDC_AB_UP || id == IDC_AB_DOWN)) {
-			int j = i + (id == IDC_AB_UP ? -1 : 1);
-			if (j >= 0 && j < static_cast<int>(data.segments.size())) { std::swap(data.segments[i],data.segments[j]); Refresh(j); }
-			return TRUE;
-		}
-		if (i >= 0 && id == IDC_AB_PLAY) { playIndex=i; OnOK(); return TRUE; }
-		return CDialog::OnCommand(w,l);
-	}
-};
-}
+
 
 void CMainFrame::LoadCompactAB()
 {
@@ -21730,21 +21889,32 @@ void CMainFrame::OnCompactABCommand(UINT id)
 		m_OSD.DisplayMessage(OSD_TOPLEFT,m_compactAB.enabled?L"A-B enabled":L"A-B suspended");
 		break;
 	case ID_AB_SAVE: {
+		if(m_abManager && m_abManager->GetSafeHwnd()) { m_abManager->Add(true); break; }
 		if (!m_abRepeatPositionAEnabled || !m_abRepeatPositionBEnabled || m_abRepeatPositionB<=m_abRepeatPositionA) { AfxMessageBox(L"Set both A and B markers first."); break; }
 		const auto& s=AfxGetAppSettings();
 		m_compactAB.markers.setA(m_abRepeatPositionA/10000); m_compactAB.markers.setB(m_abRepeatPositionB/10000);
-		if (!m_compactAB.saveMarkers(s.abRate,s.abRepeats)) break;
+		if (!m_compactAB.saveMarkers(m_PlaybackRate,s.abRepeats)) break;
 		if (!SaveCompactAB()) { m_compactAB.saved.segments.pop_back(); AfxMessageBox(L"Could not save A-B metadata."); }
 		else m_OSD.DisplayMessage(OSD_TOPLEFT,L"A-B segment saved");
 		break;
 	}
 	case ID_AB_MANAGER: {
-		CompactABManager dialog(m_compactAB.saved,this);
-		if (dialog.DoModal()!=IDOK) break;
-		const auto old=m_compactAB.saved;
-		StopCompactAB(); m_compactAB.saved=dialog.data;
-		if (!SaveCompactAB()) { m_compactAB.saved=old; AfxMessageBox(L"Could not save A-B metadata."); break; }
-		if (dialog.playIndex>=0 && ActivateCompactAB(static_cast<size_t>(dialog.playIndex))) SendMessageW(WM_COMMAND,ID_PLAY_PLAY);
+		if(m_abManager && m_abManager->GetSafeHwnd()) { m_abManager->Finish(true); break; }
+		m_abManager=std::make_unique<CompactABManager>(this);
+		if(!m_abManager->Create(IDD_COMPACT_AB_MANAGER,this)) m_abManager.reset();
+		else m_abManager->ShowWindow(SW_SHOW);
+		break;
+	}
+	case ID_AB_PREVIOUS:
+	case ID_AB_NEXT: {
+		if(m_abManager && m_abManager->GetSafeHwnd()) { m_abManager->Navigate(id==ID_AB_NEXT?1:-1); break; }
+		const auto order = m_compactAB.saved.order(false);
+		if (order.empty()) break;
+		auto it = std::find(order.begin(), order.end(), m_compactAB.active);
+		if (it == order.end()) it = id == ID_AB_NEXT ? order.begin() : std::prev(order.end());
+		else if (id == ID_AB_NEXT) { if (++it == order.end()) break; }
+		else { if (it == order.begin()) break; --it; }
+		if (ActivateCompactAB(*it)) SendMessageW(WM_COMMAND, ID_PLAY_PLAY);
 		break;
 	}
 	case ID_AB_FINISH: if (m_compactAB.hasActive()) m_compactAB.pass.finish(); break;

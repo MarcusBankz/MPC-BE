@@ -210,6 +210,20 @@ BOOL CPPageSheet::OnEraseBkgnd(CDC* pDC)
 	return __super::OnEraseBkgnd(pDC);
 }
 
+LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
+{
+	if(modelessOptions && message==WM_APP+97) {
+		if(!GetActivePage()) DestroyWindow();
+		return 0;
+	}
+	const LRESULT result=__super::WindowProc(message,wParam,lParam);
+	if(modelessOptions && GetSafeHwnd() && (message==WM_CLOSE ||
+		(message==WM_COMMAND && (LOWORD(wParam)==IDOK || LOWORD(wParam)==IDCANCEL)))) {
+		PostMessageW(WM_APP+97);
+	}
+	return result;
+}
+
 void CPPageSheet::OnContextMenu(CWnd* /*pWnd*/, CPoint /*point*/)
 {
 }

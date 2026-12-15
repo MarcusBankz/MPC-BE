@@ -356,7 +356,9 @@ void CPlayerSeekBar::OnPaint()
 						return track.left + static_cast<int>(static_cast<double>(pos) / m_stop * track.Width());
 					};
 					memdc.FillSolidRect(track.left, track.top, xAt(a) - track.left, track.Height(), RGB(119, 119, 124));
-					memdc.FillSolidRect(xAt(a), track.top, xAt(b) - xAt(a), track.Height(), RGB(148, 97, 217));
+					memdc.FillSolidRect(xAt(a), track.top, xAt(b) - xAt(a), track.Height(), RGB(73, 55, 95));
+					const LONG progress = std::clamp(static_cast<LONG>(nposx), static_cast<LONG>(xAt(a)), static_cast<LONG>(xAt(b)));
+					if (progress > xAt(a)) memdc.FillSolidRect(xAt(a), track.top, progress - xAt(a), track.Height(), RGB(148, 97, 217));
 				} else {
 					track.right = std::clamp(static_cast<LONG>(nposx), track.left, track.right);
 					if (track.Width() > 0) memdc.FillSolidRect(track, RGB(148, 97, 217));

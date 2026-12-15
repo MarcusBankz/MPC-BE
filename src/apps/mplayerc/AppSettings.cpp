@@ -233,6 +233,7 @@ void CAppSettings::CreateCommands()
 	addcmd(ID_PLAY_GOTO,				IDS_AG_GO_TO,				'G',     FCONTROL);
 	addcmd(ID_PLAY_INCRATE,				IDS_AG_INCREASE_RATE,		VK_UP,   FCONTROL);
 	addcmd(ID_PLAY_DECRATE,				IDS_AG_DECREASE_RATE,		VK_DOWN, FCONTROL);
+	addcmd(ID_PLAY_RESETLASTRATE, IDS_PLAY_RESETLASTRATE);
 	addcmd(ID_PLAY_RESETRATE,			IDS_AG_RESET_RATE,			'R',     FCONTROL);
 	addcmd(ID_PLAY_AUDIODELAY_PLUS,		IDS_AG_AUDIODELAY_PLUS,		VK_ADD);
 	addcmd(ID_PLAY_AUDIODELAY_MINUS,	IDS_AG_AUDIODELAY_MINUS,	VK_SUBTRACT);
@@ -262,6 +263,8 @@ void CAppSettings::CreateCommands()
 	addcmd(ID_AB_AUTO_TOGGLE, IDS_AB_AUTO_TOGGLE);
 	addcmd(ID_AB_ONLY_TOGGLE, IDS_AB_ONLY_TOGGLE);
 	addcmd(ID_AB_MANAGER, IDS_AB_MANAGER);
+	addcmd(ID_AB_PREVIOUS, IDS_AB_PREVIOUS);
+	addcmd(ID_AB_NEXT, IDS_AB_NEXT);
 	addcmd(ID_AB_FINISH, IDS_AB_FINISH);
 	addcmd(ID_AB_INFINITE, IDS_AB_INFINITE);
 	addcmd(ID_AB_SET_A, IDS_AB_SET_A);
@@ -490,6 +493,7 @@ void CAppSettings::ResetSettings()
 	nSpeedStep = 0; // auto
 	bSpeedNotReset = false;
 	abAutomatic = abOnly = false;
+	abPauseList = true;
 	bRememberRotation = true;
 	abRepeats = 3; abRate = 1.0;
 
@@ -947,6 +951,7 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadBool(L"A-B Playback", L"Automatic", abAutomatic);
 	profile.ReadBool(L"Playback", L"RememberRotation", bRememberRotation);
 	profile.ReadBool(L"A-B Playback", L"SegmentsOnly", abOnly);
+	profile.ReadBool(L"A-B Playback", L"PauseList", abPauseList);
 	profile.ReadUInt(L"A-B Playback", L"Repeats", abRepeats, 0, 100000);
 	profile.ReadDouble(L"A-B Playback", L"Rate", abRate, 0.125, 8.0);
 
@@ -1689,6 +1694,7 @@ void CAppSettings::SaveSettings()
 	profile.WriteBool(L"A-B Playback", L"Automatic", abAutomatic);
 	profile.WriteBool(L"Playback", L"RememberRotation", bRememberRotation);
 	profile.WriteBool(L"A-B Playback", L"SegmentsOnly", abOnly);
+	profile.WriteBool(L"A-B Playback", L"PauseList", abPauseList);
 	profile.WriteUInt(L"A-B Playback", L"Repeats", abRepeats);
 	profile.WriteDouble(L"A-B Playback", L"Rate", abRate);
 

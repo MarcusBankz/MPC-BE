@@ -782,7 +782,9 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 					};
 					if (m_pMainFrame->CompactActiveABRange(a, b) && b <= duration) {
 						dc.FillSolidRect(track.left, track.top, xAt(a) - track.left, track.Height(), RGB(119, 119, 124));
-						dc.FillSolidRect(xAt(a), track.top, xAt(b) - xAt(a), track.Height(), RGB(148, 97, 217));
+						dc.FillSolidRect(xAt(a), track.top, xAt(b) - xAt(a), track.Height(), RGB(73, 55, 95));
+						const auto progress = xAt(std::clamp(position, a, b));
+						if (progress > xAt(a)) dc.FillSolidRect(xAt(a), track.top, progress - xAt(a), track.Height(), RGB(148, 97, 217));
 					} else {
 						const int played = xAt(position) - track.left;
 						if (played > 0) dc.FillSolidRect(track.left, track.top, played, track.Height(), RGB(148, 97, 217));

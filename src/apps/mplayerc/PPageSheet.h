@@ -118,6 +118,10 @@ public:
 	afx_msg void OnContextMenu(CWnd *pWnd, CPoint point);
 
 	void LockPage() {m_bLockPage = true;};
+	bool modelessOptions = false;
+protected:
+	LRESULT WindowProc(UINT message, WPARAM wParam, LPARAM lParam) override;
+public:
 protected:
 	DECLARE_MESSAGE_MAP()
 public:

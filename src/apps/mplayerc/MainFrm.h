@@ -92,6 +92,8 @@ class CFullscreenWnd;
 struct ID3DFullscreenControl;
 struct TunerScanData;
 class CComPropertySheet;
+class CompactABManager;
+class CPPageSheet;
 
 enum PMODE {
 	PM_NONE,
@@ -129,6 +131,7 @@ interface ISubClock;
 class CMainFrame : public CFrameWnd, public CDropTarget, public CDPI
 {
 	friend class CPPageFileInfoSheet;
+	friend class CompactABManager;
 	friend class CPPageLogo;
 	friend class CChildView;
 	friend class CThumbsTaskDlg;
@@ -335,6 +338,7 @@ class CMainFrame : public CFrameWnd, public CDropTarget, public CDPI
 	REFERENCE_TIME m_abRepeatPositionA, m_abRepeatPositionB, m_fileEndPosition;
 	bool m_abRepeatPositionAEnabled, m_abRepeatPositionBEnabled;
 	CompactAB::Playback m_compactAB;
+	std::unique_ptr<CompactABManager> m_abManager;
 	bool m_abSeeking = false;
 	bool m_abStorageOK = true;
 	CString m_abDataPath;
@@ -495,6 +499,7 @@ private:
 	HMONITOR m_LastWindow_HM;
 
 	double m_PlaybackRate;
+	double m_lastNonDefaultRate = 1.0;
 
 	double m_ZoomX, m_ZoomY, m_PosX, m_PosY;
 	int m_iDefRotation;
@@ -1103,6 +1108,8 @@ public:
 	afx_msg void OnPlayChangeRate(UINT nID);
 	afx_msg void OnUpdatePlayChangeRate(CCmdUI* pCmdUI);
 	afx_msg void OnPlayResetRate();
+	afx_msg void OnPlayResetLastRate();
+	afx_msg void OnUpdatePlayResetLastRate(CCmdUI* ui);
 	afx_msg void OnUpdatePlayResetRate(CCmdUI* pCmdUI);
 	afx_msg void OnPlayChangeAudDelay(UINT nID);
 	afx_msg void OnUpdatePlayChangeAudDelay(CCmdUI* pCmdUI);
@@ -1237,6 +1244,7 @@ public:
 	std::atomic_bool m_bYoutubeOpening = false;
 
 	bool		m_bInOptions;
+	std::unique_ptr<CPPageSheet> m_optionsWindow;
 	bool		m_bStopTunerScan;
 
 	MPC_LOADSTATE GetLoadState() { return m_eMediaLoadState; }

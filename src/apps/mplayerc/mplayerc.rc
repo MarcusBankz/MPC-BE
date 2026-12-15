@@ -342,29 +342,50 @@ BEGIN
     LTEXT "One JSON per video in the shared MPC-BE Data folder alongside your videos.",IDC_STATIC,12,114,270,25
 END
 
-IDD_COMPACT_AB_MANAGER DIALOGEX 0, 0, 310, 210
+IDD_COMPACT_AB_MANAGER DIALOGEX 0, 0, 330, 275
 STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
-CAPTION "Saved A-B Segments"
+CAPTION "A-B Segments List"
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    LISTBOX IDC_AB_LIST,7,7,296,87,LBS_NOTIFY | WS_VSCROLL | WS_TABSTOP
-    LTEXT "Start (ms)",IDC_STATIC,7,101,60,10
-    LTEXT "End (ms)",IDC_STATIC,83,101,60,10
-    LTEXT "Speed (x)",IDC_STATIC,159,101,60,10
-    LTEXT "Passes (0 = inf.)",IDC_STATIC,235,101,68,10
-    EDITTEXT IDC_AB_START,7,113,70,14,ES_NUMBER | WS_TABSTOP
-    EDITTEXT IDC_AB_END,83,113,70,14,ES_NUMBER | WS_TABSTOP
-    EDITTEXT IDC_AB_RATE,159,113,70,14,ES_AUTOHSCROLL | WS_TABSTOP
-    EDITTEXT IDC_AB_REPEATS,235,113,68,14,ES_NUMBER | WS_TABSTOP
-    PUSHBUTTON "Update",IDC_AB_EDIT,7,134,56,15
-    PUSHBUTTON "Up",IDC_AB_UP,68,134,45,15
-    PUSHBUTTON "Down",IDC_AB_DOWN,118,134,45,15
-    PUSHBUTTON "Delete",IDC_AB_DELETE,168,134,56,15
-    PUSHBUTTON "Play",IDC_AB_PLAY,229,134,74,15
-    CONTROL "Chronological order",IDC_AB_CHRONO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,158,170,12
-    DEFPUSHBUTTON "OK",IDOK,197,187,50,15
-    PUSHBUTTON "Cancel",IDCANCEL,253,187,50,15
+    LISTBOX IDC_AB_LIST,7,7,316,80,LBS_NOTIFY | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Start",IDC_STATIC,7,94,28,10
+    EDITTEXT IDC_AB_START,37,92,78,14,ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT "End",IDC_STATIC,7,112,28,10
+    EDITTEXT IDC_AB_END,37,110,78,14,ES_AUTOHSCROLL | WS_TABSTOP
+    PUSHBUTTON "-5s",IDC_AB_A_MINUS5,119,92,32,14
+    PUSHBUTTON "-1s",IDC_AB_A_MINUS1,153,92,32,14
+    PUSHBUTTON "-1F",IDC_AB_A_MINUSFRAME,187,92,32,14
+    PUSHBUTTON "+1F",IDC_AB_A_PLUSFRAME,221,92,32,14
+    PUSHBUTTON "+1s",IDC_AB_A_PLUS1,255,92,32,14
+    PUSHBUTTON "+5s",IDC_AB_A_PLUS5,289,92,32,14
+    PUSHBUTTON "-5s",IDC_AB_B_MINUS5,119,110,32,14
+    PUSHBUTTON "-1s",IDC_AB_B_MINUS1,153,110,32,14
+    PUSHBUTTON "-1F",IDC_AB_B_MINUSFRAME,187,110,32,14
+    PUSHBUTTON "+1F",IDC_AB_B_PLUSFRAME,221,110,32,14
+    PUSHBUTTON "+1s",IDC_AB_B_PLUS1,255,110,32,14
+    PUSHBUTTON "+5s",IDC_AB_B_PLUS5,289,110,32,14
+    LTEXT "Speed (x)",IDC_STATIC,7,132,42,10
+    EDITTEXT IDC_AB_RATE,52,129,48,14,ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT "Passes (0 = inf.)",IDC_STATIC,108,132,65,10
+    EDITTEXT IDC_AB_REPEATS,176,129,42,14,ES_NUMBER | WS_TABSTOP
+    LTEXT "",IDC_AB_DURATION,224,132,99,10
+    LTEXT "",IDC_AB_CURRENT,7,150,316,12
+    PUSHBUTTON "Add Current Segment",IDC_AB_ADD,7,165,99,15
+    PUSHBUTTON "Up",IDC_AB_UP,111,165,34,15
+    PUSHBUTTON "Down",IDC_AB_DOWN,149,165,34,15
+    PUSHBUTTON "Delete",IDC_AB_DELETE,187,165,44,15
+    PUSHBUTTON "Update",IDC_AB_EDIT,236,165,87,15
+    PUSHBUTTON "Previous Segment",IDC_AB_PREVIOUS,7,184,102,15
+    PUSHBUTTON "Play",IDC_AB_PLAY,114,184,102,15
+    PUSHBUTTON "Next Segment",IDC_AB_NEXT,221,184,102,15
+    CONTROL "Chronological order",IDC_AB_CHRONO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,205,150,12
+    CONTROL "Automatic A/B Playback",IDC_AB_AUTO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,220,150,12
+    CONTROL "Only Play Saved Segments",IDC_AB_ONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,165,220,158,12
+    CONTROL "Pause video while A-B Segments List is open",IDC_AB_PAUSE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,235,310,12
+    DEFPUSHBUTTON "OK",IDOK,217,253,50,15
+    PUSHBUTTON "Cancel",IDCANCEL,273,253,50,15
 END
+
 
 IDD_PPAGEPLAYBACK DIALOGEX 0, 0, 296, 264
 STYLE DS_SETFONT | WS_CHILD
@@ -1801,14 +1822,15 @@ BEGIN
             MENUITEM "Remove B", ID_AB_REMOVE_B
             MENUITEM "A-B Enable / Disable", ID_AB_TOGGLE
             MENUITEM "Save A-B Segment", ID_AB_SAVE
-            MENUITEM "Saved A-B Segments...", ID_AB_MANAGER
+            MENUITEM "A-B Segments List...", ID_AB_MANAGER
             MENUITEM "Finish Current Segment", ID_AB_FINISH
             MENUITEM "Temporary Infinite Repeat", ID_AB_INFINITE
         END
         MENUITEM SEPARATOR
-        MENUITEM "&Increase Rate",              ID_PLAY_INCRATE
-        MENUITEM "&Decrease Rate",              ID_PLAY_DECRATE
-        MENUITEM "Reset Rate",                  ID_PLAY_RESETRATE
+        MENUITEM "&Increase Playback Speed",              ID_PLAY_INCRATE
+        MENUITEM "&Decrease Playback Speed",              ID_PLAY_DECRATE
+        MENUITEM "Reset Playback Speed",                  ID_PLAY_RESETRATE
+        MENUITEM "Reset / Last Playback Speed", ID_PLAY_RESETLASTRATE
         MENUITEM SEPARATOR
         MENUITEM "&Filters",                    ID_SUBMENU_FILTERS
         MENUITEM "S&haders",                    ID_SUBMENU_SHADERS
@@ -1882,7 +1904,7 @@ BEGIN
             MENUITEM "Remove B", ID_AB_REMOVE_B
             MENUITEM "A-B Enable / Disable", ID_AB_TOGGLE
             MENUITEM "Save A-B Segment", ID_AB_SAVE
-            MENUITEM "Saved A-B Segments...", ID_AB_MANAGER
+            MENUITEM "A-B Segments List...", ID_AB_MANAGER
             MENUITEM "Finish Current Segment", ID_AB_FINISH
             MENUITEM "Temporary Infinite Repeat", ID_AB_INFINITE
         END
@@ -2088,14 +2110,15 @@ BEGIN
             MENUITEM "Remove B", ID_AB_REMOVE_B
             MENUITEM "A-B Enable / Disable", ID_AB_TOGGLE
             MENUITEM "Save A-B Segment", ID_AB_SAVE
-            MENUITEM "Saved A-B Segments...", ID_AB_MANAGER
+            MENUITEM "A-B Segments List...", ID_AB_MANAGER
             MENUITEM "Finish Current Segment", ID_AB_FINISH
             MENUITEM "Temporary Infinite Repeat", ID_AB_INFINITE
             END
             MENUITEM SEPARATOR
-            MENUITEM "&Increase Rate",              ID_PLAY_INCRATE
-            MENUITEM "&Decrease Rate",              ID_PLAY_DECRATE
-            MENUITEM "Reset Rate",                  ID_PLAY_RESETRATE
+            MENUITEM "&Increase Playback Speed",              ID_PLAY_INCRATE
+            MENUITEM "&Decrease Playback Speed",              ID_PLAY_DECRATE
+            MENUITEM "Reset Playback Speed",                  ID_PLAY_RESETRATE
+        MENUITEM "Reset / Last Playback Speed", ID_PLAY_RESETLASTRATE
         END
         MENUITEM "&Navigate",                   ID_SUBMENU_NAVIGATE
         MENUITEM "Favo&rites",                  ID_SUBMENU_FAVORITES
@@ -2527,12 +2550,15 @@ BEGIN
     IDS_RECORD_STOP         "Stop"
     IDS_FILTERS_COPY_TO_CLIPBOARD "&Copy filters list to clipboard"
     IDS_AG_COPY_IMAGE       "Copy image to clipboard"
-    IDS_PLAYLOOPMODE_AB     "A-B Repeat: Reset Positions"
+    IDS_PLAYLOOPMODE_AB     "A-B: Reset Positions"
     IDS_PLAYLOOPMODE_AB_MARK_A "A-B: Toggle A position"
     IDS_PLAYLOOPMODE_AB_MARK_B "A-B: Toggle B position"
     IDS_AB_TOGGLE "A-B: Enable or disable"
     IDS_AB_SAVE "A-B: Save A/B Segment"
-    IDS_AB_MANAGER "A-B: Saved segment manager"
+    IDS_AB_MANAGER "A-B: Open/Close Segments List"
+    IDS_AB_PREVIOUS "A-B: Play Previous Segment"
+    IDS_AB_NEXT "A-B: Play Next Segment"
+    IDS_PLAY_RESETLASTRATE "Reset / Last Playback Speed"
     IDS_AB_FINISH "A-B: Finish current segment"
     IDS_AB_INFINITE "A-B: Temporary infinite repeat"
     IDS_AB_SET_A "A-B: Set A position"
@@ -2968,7 +2994,7 @@ BEGIN
     IDS_AG_FRAMESTEP        "Framestep"
     IDS_AG_FRAMESTEP_BACK   "Framestep back"
     IDS_AG_GO_TO            "Go To"
-    IDS_AG_INCREASE_RATE    "Increase Rate"
+    IDS_AG_INCREASE_RATE    "Increase Playback Speed"
 END
 
 STRINGTABLE
@@ -3017,8 +3043,8 @@ END
 
 STRINGTABLE
 BEGIN
-    IDS_AG_DECREASE_RATE    "Decrease Rate"
-    IDS_AG_RESET_RATE       "Reset Rate"
+    IDS_AG_DECREASE_RATE    "Decrease Playback Speed"
+    IDS_AG_RESET_RATE       "Reset Playback Speed"
     IDS_AG_AUDIODELAY_PLUS  "Audio Delay +10ms"
     IDS_AG_AUDIODELAY_MINUS "Audio Delay -10ms"
     IDS_AG_JUMP_FORWARD_1   "Jump Forward (small)"
