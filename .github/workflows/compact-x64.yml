@@ -53,11 +53,12 @@ jobs:
           if (!$exe) { throw 'Player executable missing' }
           New-Item -ItemType Directory -Force artifacts | Out-Null
           New-Item -ItemType File -Force (Join-Path $exe.DirectoryName 'mpc-be64.ini') | Out-Null
-          Compress-Archive -Path "$($exe.DirectoryName)\*" -DestinationPath artifacts\MPC-BE-Compact-x64.zip
+          $package = 'MPC-BE 1.9.3 x64 - Custom V2.0.2'
+          Compress-Archive -Path "$($exe.DirectoryName)\*" -DestinationPath "artifacts\$package.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: MPC-BE-Compact-x64
-          path: artifacts/MPC-BE-Compact-x64.zip
+          name: MPC-BE 1.9.3 x64 - Custom V2.0.2
+          path: 'artifacts/MPC-BE 1.9.3 x64 - Custom V2.0.2.zip'
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()

@@ -37,10 +37,10 @@ static CRect CompactControlRect(const CRect& area, int index)
 	return CRect(left, area.top, left + (index == 4 ? unit * 2 : unit), area.bottom);
 }
 
-static CRect CompactTimelineRect(const CRect& area)
+static CRect CompactTimelineRect(const CRect& area, bool controlsInCaption)
 {
 	const int unit = std::max(22, static_cast<int>(area.Height()));
-	return CRect(area.left + 6 * unit + 66, area.top, area.right - 144, area.bottom);
+	return CRect(area.left + (controlsInCaption ? 1 : 6) * unit + 66, area.top, area.right - 144, area.bottom);
 }
 
 static CString CompactTime(REFERENCE_TIME rt)
@@ -715,14 +715,15 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 			bool a = false, b = false;
 			m_pMainFrame->CheckABRepeat(aPos, bPos, a, b);
 			const int repeat = CompactRepeatMode();
-			for (int index = 0; index < 5; ++index) {
+			for (int index = 0; index < (m_pMainFrame->CompactControlsInCaption() ? 1 : 5); ++index) {
 				CRect cell = CompactControlRect(area, index);
 				if (cell.right > area.right) break;
 				const int x = cell.CenterPoint().x, y = cell.CenterPoint().y;
 				const int h = std::max(4, static_cast<int>(cell.Height() * 8 / 30));
 				const COLORREF color = index == 0 ? (s.bShufflePlaylistItems ? active : inactive) :
 					index == 1 ? (repeat ? active : inactive) :
-					index == 2 ? (a ? active : normal) : index == 3 ? (b ? active : normal) : normal;
+					index == 2 ? (a ? active : normal) : index == 3 ? (b ? active : normal) :
+					(std::abs(m_pMainFrame->CompactPlaybackRate() - 1.0) > 0.000001 ? active : normal);
 				CPen pen(PS_SOLID, 2, color);
 				CPen* old = dc.SelectObject(&pen);
 				auto line = [&](int x1, int y1, int x2, int y2) {
@@ -752,7 +753,7 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 				}
 				dc.SelectObject(old);
 			}
-			const CRect timeline = CompactTimelineRect(area);
+			const CRect timeline = CompactTimelineRect(area, m_pMainFrame->CompactControlsInCaption());
 			if (timeline.Width() >= 24) {
 				const REFERENCE_TIME duration = m_pMainFrame->GetDur();
 				const REFERENCE_TIME position = std::clamp<REFERENCE_TIME>(m_pMainFrame->GetPos(), 0, std::max<REFERENCE_TIME>(0, duration));
@@ -774,6 +775,16 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 				if (duration > 0) {
 					track.right = track.left + static_cast<int>(static_cast<double>(position) / duration * track.Width());
 					if (track.Width() > 0) dc.FillSolidRect(track, RGB(148, 97, 217));
+					REFERENCE_TIME a = 0, b = 0;
+					if (m_pMainFrame->CompactActiveABRange(a, b) && b <= duration) {
+						const int width = std::max(1, m_pMainFrame->ScaleY(2));
+						const int half = std::max(trackHalf + 1, m_pMainFrame->ScaleY(5));
+						for (const auto pos : {a, b}) {
+							const int x = timeline.left + static_cast<int>(static_cast<double>(pos) / duration * (timeline.Width() - 1));
+							const int left = std::clamp(x - width / 2, static_cast<int>(timeline.left), static_cast<int>(timeline.right) - width);
+							dc.FillSolidRect(left, timeline.CenterPoint().y - half, width, half * 2, RGB(255, 255, 255));
+						}
+					}
 				}
 			}
 			dc.Detach();
@@ -925,7 +936,7 @@ void CPlayerToolBar::OnMouseMove(UINT nFlags, CPoint point)
 	if (AfxGetAppSettings().bUseDarkTheme) {
 		CRect area;
 		GetItemRect(11, &area);
-		const CRect timeline = CompactTimelineRect(area);
+		const CRect timeline = CompactTimelineRect(area, m_pMainFrame->CompactControlsInCaption());
 		if (m_compactSeeking && GetCapture() == this && timeline.Width() >= 24) {
 			const double fraction = std::clamp(static_cast<double>(point.x - timeline.left) / timeline.Width(), 0.0, 1.0);
 			if (m_pMainFrame->GetDur() > 0) m_pMainFrame->SeekTo(static_cast<REFERENCE_TIME>(fraction * m_pMainFrame->GetDur()), false);
@@ -936,7 +947,7 @@ void CPlayerToolBar::OnMouseMove(UINT nFlags, CPoint point)
 			::SetCursor(AfxGetApp()->LoadStandardCursor(IDC_HAND));
 			return;
 		}
-		for (int index = 0; index < 5; ++index) {
+		for (int index = 0; index < (m_pMainFrame->CompactControlsInCaption() ? 1 : 5); ++index) {
 			const CRect cell = CompactControlRect(area, index);
 			if (cell.right <= area.right && cell.PtInRect(point)) {
 				::SetCursor(AfxGetApp()->LoadStandardCursor(IDC_HAND));
@@ -1009,7 +1020,7 @@ void CPlayerToolBar::OnLButtonDown(UINT nFlags, CPoint point)
 	if (AfxGetAppSettings().bUseDarkTheme) {
 		CRect area;
 		GetItemRect(11, &area);
-		const CRect timeline = CompactTimelineRect(area);
+		const CRect timeline = CompactTimelineRect(area, m_pMainFrame->CompactControlsInCaption());
 		if (timeline.Width() >= 24 && timeline.PtInRect(point) && m_pMainFrame->GetDur() > 0) {
 			m_compactSeeking = true;
 			SetCapture();
@@ -1018,7 +1029,7 @@ void CPlayerToolBar::OnLButtonDown(UINT nFlags, CPoint point)
 			Invalidate(FALSE);
 			return;
 		}
-		for (int index = 0; index < 5; ++index) {
+		for (int index = 0; index < (m_pMainFrame->CompactControlsInCaption() ? 1 : 5); ++index) {
 			const CRect cell = CompactControlRect(area, index);
 			if (cell.right > area.right || !cell.PtInRect(point)) continue;
 			switch (index) {
@@ -1155,7 +1166,8 @@ void CPlayerToolBar::OnRButtonDown(UINT nFlags, CPoint point)
 	if (AfxGetAppSettings().bUseDarkTheme) {
 		CRect area;
 		GetItemRect(11, &area);
-		if (CompactControlRect(area, 2).PtInRect(point) || CompactControlRect(area, 3).PtInRect(point)) {
+		if (!m_pMainFrame->CompactControlsInCaption() &&
+			(CompactControlRect(area, 2).PtInRect(point) || CompactControlRect(area, 3).PtInRect(point))) {
 			m_pMainFrame->SendMessageW(WM_COMMAND, ID_PLAY_REPEAT_AB);
 			Invalidate(FALSE);
 			return;

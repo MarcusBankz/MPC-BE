@@ -19528,6 +19528,54 @@ static int CompactCaptionHeight(HWND hwnd)
 	return MulDiv(30, dpi, 96);
 }
 
+// Shared geometry for caption painting and mouse hit testing. Keep the group
+// centered when possible, reserving the native caption controls and Menu.
+static CRect CompactCaptionControls(const CRect& client, int height)
+{
+	const int width = height * 5;
+	const int left = height * 2;
+	const int right = client.right - height * 4;
+	if (right - left < width) return CRect(0, 0, 0, 0);
+	const int x = std::clamp(static_cast<int>(client.CenterPoint().x) - width / 2, left, right - width);
+	return CRect(x, 0, x + width, height);
+}
+
+bool CMainFrame::CompactControlsInCaption()
+{
+	if (!m_hWnd || !AfxGetAppSettings().bUseDarkTheme || m_bFullScreen
+		|| AfxGetAppSettings().iCaptionMenuMode >= MODE_FRAMEONLY) return false;
+	CRect client;
+	GetClientRect(&client);
+	return !CompactCaptionControls(client, CompactCaptionHeight(m_hWnd)).IsRectEmpty();
+}
+
+bool CMainFrame::CompactActiveABRange(REFERENCE_TIME& a, REFERENCE_TIME& b)
+{
+	if (m_eMediaLoadState != MLS_LOADED || !m_compactAB.enabled
+		|| (GetPlaybackMode() != PM_FILE && GetPlaybackMode() != PM_DVD)
+		|| !m_abRepeatPositionAEnabled || !m_abRepeatPositionBEnabled
+		|| m_abRepeatPositionA < 0 || m_abRepeatPositionB <= m_abRepeatPositionA) return false;
+	a = m_abRepeatPositionA;
+	b = m_abRepeatPositionB;
+	return true;
+}
+
+// Locate the real localized On Top submenu by its native command IDs.
+static HMENU FindCompactOnTopMenu(HMENU menu)
+{
+	const int count = ::GetMenuItemCount(menu);
+	if (count == 4 && ::GetMenuItemID(menu, 0) == ID_ONTOP_NEVER
+		&& ::GetMenuItemID(menu, 1) == ID_ONTOP_ALWAYS
+		&& ::GetMenuItemID(menu, 2) == ID_ONTOP_WHILEPLAYING
+		&& ::GetMenuItemID(menu, 3) == ID_ONTOP_WHILEPLAYINGVIDEO) return menu;
+	for (int i = 0; i < count; ++i) {
+		if (HMENU sub = ::GetSubMenu(menu, i)) {
+			if (HMENU found = FindCompactOnTopMenu(sub)) return found;
+		}
+	}
+	return nullptr;
+}
+
 LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 {
 	const bool compact = m_hWnd && AfxGetAppSettings().bUseDarkTheme && !m_bFullScreen
@@ -19554,10 +19602,21 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		GetClientRect(&client);
 		if (pt.y >= 0 && pt.y < height && result == HTCLIENT) {
 			const int right = client.right;
-			if (pt.x < height * 2 || pt.x >= right - height * 4) return HTCLIENT;
+			if (pt.x < height * 2 || pt.x >= right - height * 4 || CompactCaptionControls(client, height).PtInRect(pt)) return HTCLIENT;
 			return HTCAPTION;
 		}
 		return result;
+	}
+	if (compact && message == WM_RBUTTONDOWN) {
+		const CPoint pt(static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam)));
+		CRect client;
+		GetClientRect(&client);
+		const CRect controls = CompactCaptionControls(client, height);
+		if (controls.PtInRect(pt)) {
+			const int index = (pt.x - controls.left) / height;
+			if (index == 1 || index == 2) SendMessageW(WM_COMMAND, ID_PLAY_REPEAT_AB);
+			return 0;
+		}
 	}
 	if (compact && message == WM_LBUTTONDOWN) {
 		const CPoint pt(static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam)));
@@ -19610,18 +19669,32 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				return 0;
 			}
 			if (pt.x >= client.right - height * 4) {
-				CMenu pin;
-				pin.CreatePopupMenu();
-				const int mode = AfxGetAppSettings().iOnTop;
-				pin.AppendMenuW(MF_STRING | (mode == 0 ? MF_CHECKED : 0), 1, L"Never");
-				pin.AppendMenuW(MF_STRING | (mode == 1 ? MF_CHECKED : 0), 2, L"Always");
-				pin.AppendMenuW(MF_STRING | (mode == 4 ? MF_CHECKED : 0), 3, L"Fullscreen only");
-				SetColorMenu(pin);
-				CPoint anchor(client.right - height * 4, height);
-				ClientToScreen(&anchor);
-				const UINT choice = ::TrackPopupMenuEx(pin.GetSafeHmenu(), TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, anchor.x, anchor.y, m_hWnd, nullptr);
-				if (choice) SetAlwaysOnTop(choice == 3 ? 4 : choice - 1);
+				CMenu source;
+				if (source.LoadMenuW(IDR_MAINFRAME)) {
+					if (HMENU native = FindCompactOnTopMenu(source.GetSafeHmenu())) {
+						CMenu* pin = CMenu::FromHandle(native);
+						const int mode = AfxGetAppSettings().iOnTop;
+						for (UINT id = ID_ONTOP_NEVER; id <= ID_ONTOP_WHILEPLAYINGVIDEO; ++id)
+							pin->CheckMenuItem(id, MF_BYCOMMAND | MF_UNCHECKED);
+						if (mode >= 0 && mode <= 3)
+							pin->CheckMenuRadioItem(ID_ONTOP_NEVER, ID_ONTOP_WHILEPLAYINGVIDEO, ID_ONTOP_NEVER + mode, MF_BYCOMMAND);
+						SetColorMenu(*pin);
+						CPoint anchor(client.right - height * 4, height);
+						ClientToScreen(&anchor);
+						// Use normal menu notifications/WM_COMMAND, exactly as the main menu.
+						::TrackPopupMenuEx(native, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, anchor.x, anchor.y, m_hWnd, nullptr);
+					}
+				}
 				Invalidate(FALSE);
+				return 0;
+			}
+			const CRect controls = CompactCaptionControls(client, height);
+			if (controls.PtInRect(pt)) {
+				const int index = (pt.x - controls.left) / height;
+				const UINT command = index == 0 ? ID_REPEAT_FOREVER :
+					index == 1 ? ID_PLAY_REPEAT_AB_MARK_A :
+					index == 2 ? ID_PLAY_REPEAT_AB_MARK_B : ID_PLAY_RESETRATE;
+				SendMessageW(WM_COMMAND, command);
 				return 0;
 			}
 		}
@@ -19679,6 +19752,24 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		ret = __super::WindowProc(message, wParam, lParam);
 	}
 
+	if (compact && !IsIconic() && (message == WM_TIMER || message == WM_COMMAND || message == WM_SIZE)) {
+		REFERENCE_TIME aPos = 0, bPos = 0;
+		bool a = false, b = false;
+		CheckABRepeat(aPos, bPos, a, b);
+		const int repeat = CompactRepeatMode();
+		const double rate = CompactPlaybackRate();
+		if (repeat != m_compactCaptionRepeat || rate != m_compactCaptionRate
+			|| a != m_compactCaptionA || b != m_compactCaptionB) {
+			m_compactCaptionRepeat = repeat; m_compactCaptionRate = rate;
+			m_compactCaptionA = a; m_compactCaptionB = b;
+			CRect client;
+			GetClientRect(&client);
+			const CRect controls = CompactCaptionControls(client, height);
+			if (!controls.IsRectEmpty()) InvalidateRect(&controls, FALSE);
+		}
+		if (message == WM_SIZE && m_wndToolBar.GetSafeHwnd()) m_wndToolBar.Invalidate(FALSE);
+	}
+
 	if (compact && !IsIconic() && (message == WM_PAINT || message == WM_NCACTIVATE || message == WM_SETTEXT || message == WM_SIZE || message == WM_WINDOWPOSCHANGED)) {
 		CClientDC dc(this);
 		CRect client;
@@ -19694,8 +19785,45 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		dc.DrawTextW(L"Menu \u25be", &menu, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 		CString title;
 		GetWindowTextW(title);
-		CRect textRect(height * 2 + 6, -lift, client.right - height * 4 - 4, height - lift);
-		dc.DrawTextW(title, &textRect, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+		const CRect playbackControls = CompactCaptionControls(client, height);
+		CRect textRect(height * 2 + 6, -lift,
+			(playbackControls.IsRectEmpty() ? client.right - height * 4 : playbackControls.left) - 4, height - lift);
+		if (textRect.Width() > 0) dc.DrawTextW(title, &textRect, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+		if (!playbackControls.IsRectEmpty()) {
+			REFERENCE_TIME aPos = 0, bPos = 0;
+			bool a = false, b = false;
+			CheckABRepeat(aPos, bPos, a, b);
+			const int repeat = CompactRepeatMode();
+			const double rate = CompactPlaybackRate();
+			const COLORREF active = RGB(170, 131, 230), normal = RGB(210, 210, 210);
+			for (int index = 0; index < 4; ++index) {
+				CRect cell(playbackControls.left + index * height, -lift,
+					playbackControls.left + (index == 3 ? 5 : index + 1) * height, height - lift);
+				const COLORREF color = (index == 0 ? repeat != 0 : index == 1 ? a :
+					index == 2 ? b : std::abs(rate - 1.0) > 0.000001) ? active : normal;
+				dc.SetTextColor(color);
+				if (index == 0) {
+					const int x = cell.CenterPoint().x, y = cell.CenterPoint().y;
+					const int h = std::max(4, MulDiv(8, height, 30));
+					const int arrow = std::max(2, MulDiv(3, height, 30));
+					CPen pen(PS_SOLID, std::max(1, MulDiv(2, height, 30)), color);
+					CPen* previous = dc.SelectObject(&pen);
+					auto line = [&](int x1, int y1, int x2, int y2) { dc.MoveTo(x1, y1); dc.LineTo(x2, y2); };
+					line(x-h,y,x-h,y-h); line(x-h,y-h,x+h,y-h); line(x+h,y-h,x+h,y-1);
+					line(x+h-arrow,y-1-arrow,x+h,y-1); line(x+h+arrow,y-1-arrow,x+h,y-1);
+					line(x+h,y,x+h,y+h); line(x+h,y+h,x-h,y+h); line(x-h,y+h,x-h,y+1);
+					line(x-h-arrow,y+1+arrow,x-h,y+1); line(x-h+arrow,y+1+arrow,x-h,y+1);
+					dc.SelectObject(previous);
+					if (repeat == 2) dc.DrawTextW(L"1", &cell, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+				} else {
+					CString label;
+					if (index == 1) label = L"A";
+					else if (index == 2) label = L"B";
+					else label.Format(L"%.2fx", rate);
+					dc.DrawTextW(label, &cell, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+				}
+			}
+		}
 		const int mode = AfxGetAppSettings().iOnTop;
 		dc.SetTextColor(mode ? RGB(170, 131, 230) : RGB(210, 210, 210));
 		CRect pin(client.right - height * 4, 0, client.right - height * 3, height);

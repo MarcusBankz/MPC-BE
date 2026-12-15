@@ -723,6 +723,12 @@ public:
 
 	OAFilterState GetMediaState();
 	double CompactPlaybackRate() const { return m_PlaybackRate; }
+	bool CompactControlsInCaption();
+	bool CompactActiveABRange(REFERENCE_TIME& a, REFERENCE_TIME& b);
+	// Cached visual state only; never changes playback.
+	int m_compactCaptionRepeat = -1;
+	double m_compactCaptionRate = -1.0;
+	bool m_compactCaptionA = false, m_compactCaptionB = false;
 	REFERENCE_TIME GetPos(), GetDur();
 	bool GetNeighbouringKeyFrames(REFERENCE_TIME rtTarget, std::pair<REFERENCE_TIME, REFERENCE_TIME>& keyframes) const;
 	REFERENCE_TIME const GetClosestKeyFrame(REFERENCE_TIME rtTarget);
