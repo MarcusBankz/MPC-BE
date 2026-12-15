@@ -288,6 +288,8 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND(ID_FILE_CLOSEMEDIA, OnFileCloseMedia)
 	ON_UPDATE_COMMAND_UI(ID_FILE_CLOSEMEDIA, OnUpdateFileClose)
 	ON_COMMAND(ID_REPEAT_FOREVER, OnRepeatForever)
+	ON_COMMAND_RANGE(ID_REPEAT_OFF, ID_REPEAT_ONE, OnRepeatSelect)
+	ON_UPDATE_COMMAND_UI_RANGE(ID_REPEAT_OFF, ID_REPEAT_ONE, OnUpdateRepeatSelect)
 	ON_UPDATE_COMMAND_UI(ID_REPEAT_FOREVER, OnUpdateRepeatForever)
 	ON_COMMAND_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnABRepeat)
 	ON_COMMAND_RANGE(ID_AB_SET_A, ID_AB_REMOVE_B, OnABRepeat)
@@ -7231,20 +7233,24 @@ void CMainFrame::OnFileCloseMedia()
 
 void CMainFrame::OnRepeatForever()
 {
-	CAppSettings& s = AfxGetAppSettings();
-	if (g_compactRepeatOne) {
-		g_compactRepeatOne = false;
-		s.fLoopForever = false;
-	} else if (s.fLoopForever) {
-		s.fLoopForever = false;
-		g_compactRepeatOne = true;
-	} else {
-		s.fLoopForever = true;
-	}
+	OnRepeatSelect(ID_REPEAT_OFF + (CompactRepeatMode() + 1) % 3);
+}
 
+void CMainFrame::OnRepeatSelect(UINT id)
+{
+	const int mode = id - ID_REPEAT_OFF;
+	if (mode < 0 || mode > 2) return;
+	AfxGetAppSettings().fLoopForever = mode == 1;
+	g_compactRepeatOne = mode == 2;
 	m_wndToolBar.Invalidate(FALSE);
-	m_OSD.DisplayMessage(OSD_TOPLEFT, g_compactRepeatOne ? L"Repeat one" :
-		(s.fLoopForever ? L"Repeat playlist" : L"Repeat off"));
+	m_OSD.DisplayMessage(OSD_TOPLEFT, mode == 2 ? L"Repeat one" :
+		(mode == 1 ? L"Repeat playlist" : L"Repeat off"));
+}
+
+void CMainFrame::OnUpdateRepeatSelect(CCmdUI* ui)
+{
+	ui->Enable(TRUE);
+	SetMenuRadioCheck(ui, ui->m_nID == ID_REPEAT_OFF + CompactRepeatMode());
 }
 
 void CMainFrame::OnUpdateViewTearingTest(CCmdUI* pCmdUI)
@@ -8159,7 +8165,7 @@ void CMainFrame::OnViewRotate(UINT nID)
 			m_sessionRotationOffset = (rotation - m_iDefRotation + 360) % 360;
 			if (m_pCAP_preview) m_pCAP_preview->SetRotation(rotation);
 			if (!m_pMVRC) {
-				MoveVideoWindow(); // need for EVRcp and Sync renderer
+				MoveVideoWindow(false, true); // refresh the fitted destination even when stopped
 			}
 
 			CString info;
@@ -11143,6 +11149,13 @@ CSize CMainFrame::GetVideoSize()
 	ret = (!fKeepAspectRatio || arxy.cx <= 0 || arxy.cy <= 0)
 		  ? wh
 		  : CSize(MulDiv(wh.cy, arxy.cx, arxy.cy), wh.cy);
+
+	// Franky exposes original source dimensions and unrotated display AR.
+	// Other presenters may already return rotation-adjusted dimensions.
+	if (m_pCAP && m_clsidCAP == CLSID_FrankyAllocatorPresenter) {
+		const int rotation = m_pCAP->GetRotation();
+		if (rotation == 90 || rotation == 270) std::swap(ret.cx, ret.cy);
+	}
 
 	if (fCompMonDeskARDiff)
 		if (HDC hDC = ::GetDC(0)) {
@@ -19532,12 +19545,28 @@ static int CompactCaptionHeight(HWND hwnd)
 // centered when possible, reserving the native caption controls and Menu.
 static CRect CompactCaptionControls(const CRect& client, int height)
 {
-	const int width = height * 5;
+	const int width = MulDiv(9, height, 2);
 	const int left = height * 2;
 	const int right = client.right - height * 4;
 	if (right - left < width) return CRect(0, 0, 0, 0);
 	const int x = std::clamp(static_cast<int>(client.CenterPoint().x) - width / 2, left, right - width);
 	return CRect(x, 0, x + width, height);
+}
+
+// One shared set of cell boundaries for painting and input. A/B are
+// adjacent compact cells; the outer controls have equal visual separation.
+static CRect CompactCaptionCell(const CRect& group, int height, int index)
+{
+	static constexpr int edges[] = {0, 4, 7, 10, 18};
+	return CRect(group.left + MulDiv(edges[index], height, 4), group.top,
+		group.left + MulDiv(edges[index + 1], height, 4), group.bottom);
+}
+
+static int CompactCaptionIndex(const CRect& group, int height, CPoint point)
+{
+	for (int i = 0; i < 4; ++i)
+		if (CompactCaptionCell(group, height, i).PtInRect(point)) return i;
+	return -1;
 }
 
 bool CMainFrame::CompactControlsInCaption()
@@ -19613,7 +19642,7 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		GetClientRect(&client);
 		const CRect controls = CompactCaptionControls(client, height);
 		if (controls.PtInRect(pt)) {
-			const int index = (pt.x - controls.left) / height;
+			const int index = CompactCaptionIndex(controls, height, pt);
 			if (index == 1 || index == 2) SendMessageW(WM_COMMAND, ID_PLAY_REPEAT_AB);
 			return 0;
 		}
@@ -19690,7 +19719,7 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 			}
 			const CRect controls = CompactCaptionControls(client, height);
 			if (controls.PtInRect(pt)) {
-				const int index = (pt.x - controls.left) / height;
+				const int index = CompactCaptionIndex(controls, height, pt);
 				const UINT command = index == 0 ? ID_REPEAT_FOREVER :
 					index == 1 ? ID_PLAY_REPEAT_AB_MARK_A :
 					index == 2 ? ID_PLAY_REPEAT_AB_MARK_B : ID_PLAY_RESETRATE;
@@ -19797,16 +19826,16 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 			const double rate = CompactPlaybackRate();
 			const COLORREF active = RGB(170, 131, 230), normal = RGB(210, 210, 210);
 			for (int index = 0; index < 4; ++index) {
-				CRect cell(playbackControls.left + index * height, -lift,
-					playbackControls.left + (index == 3 ? 5 : index + 1) * height, height - lift);
+				CRect cell = CompactCaptionCell(playbackControls, height, index);
+				cell.OffsetRect(0, -lift);
 				const COLORREF color = (index == 0 ? repeat != 0 : index == 1 ? a :
 					index == 2 ? b : std::abs(rate - 1.0) > 0.000001) ? active : normal;
 				dc.SetTextColor(color);
 				if (index == 0) {
 					const int x = cell.CenterPoint().x, y = cell.CenterPoint().y;
-					const int h = std::max(4, MulDiv(8, height, 30));
-					const int arrow = std::max(2, MulDiv(3, height, 30));
-					CPen pen(PS_SOLID, std::max(1, MulDiv(2, height, 30)), color);
+					const int h = std::max(3, MulDiv(5, height, 30));
+					const int arrow = std::max(1, MulDiv(2, height, 30));
+					CPen pen(PS_SOLID, std::max(1, MulDiv(1, height, 30)), color);
 					CPen* previous = dc.SelectObject(&pen);
 					auto line = [&](int x1, int y1, int x2, int y2) { dc.MoveTo(x1, y1); dc.LineTo(x2, y2); };
 					line(x-h,y,x-h,y-h); line(x-h,y-h,x+h,y-h); line(x+h,y-h,x+h,y-1);
@@ -19814,7 +19843,17 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 					line(x+h,y,x+h,y+h); line(x+h,y+h,x-h,y+h); line(x-h,y+h,x-h,y+1);
 					line(x-h-arrow,y+1+arrow,x-h,y+1); line(x-h+arrow,y+1+arrow,x-h,y+1);
 					dc.SelectObject(previous);
-					if (repeat == 2) dc.DrawTextW(L"1", &cell, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+					if (repeat == 2) {
+						// Small numeral within the repeat outline, without enlarging it.
+						CFont font;
+						if (font.CreateFontW(-std::max(6, MulDiv(8, height, 30)), 0, 0, 0,
+							FW_NORMAL, FALSE, FALSE, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+							CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH, L"Segoe UI")) {
+							CFont* previousFont = dc.SelectObject(&font);
+							dc.DrawTextW(L"1", &cell, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+							dc.SelectObject(previousFont);
+						}
+					}
 				} else {
 					CString label;
 					if (index == 1) label = L"A";

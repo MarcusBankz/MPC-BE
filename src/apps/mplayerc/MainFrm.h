@@ -992,6 +992,8 @@ public:
 	afx_msg void OnFileCloseMedia(); // no menu item
 	afx_msg void OnUpdateFileClose(CCmdUI* pCmdUI);
 	afx_msg void OnRepeatForever();
+	afx_msg void OnRepeatSelect(UINT id);
+	afx_msg void OnUpdateRepeatSelect(CCmdUI* ui);
 	afx_msg void OnUpdateRepeatForever(CCmdUI* pCmdUI);
 	afx_msg void OnABRepeat(UINT nID);
 	afx_msg void OnUpdateABRepeat(CCmdUI* pCmdUI);
