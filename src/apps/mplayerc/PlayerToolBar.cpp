@@ -773,13 +773,23 @@ void CPlayerToolBar::OnCustomDraw(NMHDR *pNMHDR, LRESULT *pResult)
 				CRect track(timeline.left, timeline.CenterPoint().y - trackHalf, timeline.right, timeline.CenterPoint().y + trackHalf);
 				dc.FillSolidRect(track, RGB(68, 68, 68));
 				if (duration > 0) {
-					track.right = track.left + static_cast<int>(static_cast<double>(position) / duration * track.Width());
-					if (track.Width() > 0) dc.FillSolidRect(track, RGB(148, 97, 217));
 					REFERENCE_TIME a = 0, b = 0;
+					const auto xAt = [&](REFERENCE_TIME pos) {
+						return track.left + static_cast<int>(static_cast<double>(pos) / duration * track.Width());
+					};
 					if (m_pMainFrame->CompactActiveABRange(a, b) && b <= duration) {
-						const int width = std::max(1, m_pMainFrame->ScaleY(2));
+						dc.FillSolidRect(track.left, track.top, xAt(a) - track.left, track.Height(), RGB(119, 119, 124));
+						dc.FillSolidRect(xAt(a), track.top, xAt(b) - xAt(a), track.Height(), RGB(148, 97, 217));
+					} else {
+						const int played = xAt(position) - track.left;
+						if (played > 0) dc.FillSolidRect(track.left, track.top, played, track.Height(), RGB(148, 97, 217));
+					}
+					bool hasA = false, hasB = false;
+					if (m_pMainFrame->CheckABRepeat(a, b, hasA, hasB) && timeline.Width() > 0) {
+						const int width = std::min(static_cast<int>(timeline.Width()), std::max(1, m_pMainFrame->ScaleY(2)));
 						const int half = std::max(trackHalf + 1, m_pMainFrame->ScaleY(5));
-						for (const auto pos : {a, b}) {
+						for (const auto pos : {hasA ? a : REFERENCE_TIME(-1), hasB ? b : REFERENCE_TIME(-1)}) {
+							if (pos < 0 || pos > duration) continue;
 							const int x = timeline.left + static_cast<int>(static_cast<double>(pos) / duration * (timeline.Width() - 1));
 							const int left = std::clamp(x - width / 2, static_cast<int>(timeline.left), static_cast<int>(timeline.right) - width);
 							dc.FillSolidRect(left, timeline.CenterPoint().y - half, width, half * 2, RGB(255, 255, 255));

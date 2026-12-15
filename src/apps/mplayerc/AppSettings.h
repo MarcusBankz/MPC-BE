@@ -583,7 +583,8 @@ public:
 	int nCompactVolumeMax = 200;
 	bool bCompactDangerousVolume = false;
 	int CompactVolumeLimit() const { return std::clamp(nCompactVolumeMax, 100, bCompactDangerousVolume ? 500 : 200); }
-	int				nVolumeStep;
+	int				nVolumeStep; // Medium; retain legacy setting
+	int nVolumeStepSmall = 1, nVolumeStepLarge = 10;
 	bool			fMute;
 	int				nBalance;
 	int				nLoops;

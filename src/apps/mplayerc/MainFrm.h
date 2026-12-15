@@ -725,6 +725,8 @@ public:
 	double CompactPlaybackRate() const { return m_PlaybackRate; }
 	bool CompactControlsInCaption();
 	bool CompactActiveABRange(REFERENCE_TIME& a, REFERENCE_TIME& b);
+	void UpdateCompactABPreferences();
+	void OnCompactABMode(UINT id);
 	// Cached visual state only; never changes playback.
 	int m_compactCaptionRepeat = -1;
 	double m_compactCaptionRate = -1.0;

@@ -39,6 +39,12 @@ BOOL CCompactABPrefs::OnInitDialog()
 }
 BOOL CCompactABPrefs::OnCommand(WPARAM w, LPARAM l)
 {
+	if (l && HIWORD(w) == BN_CLICKED) {
+		if (LOWORD(w) == IDC_AB_ONLY && IsDlgButtonChecked(IDC_AB_ONLY) == BST_CHECKED)
+			CheckDlgButton(IDC_AB_AUTO, BST_CHECKED);
+		if (LOWORD(w) == IDC_AB_AUTO && IsDlgButtonChecked(IDC_AB_AUTO) != BST_CHECKED)
+			CheckDlgButton(IDC_AB_ONLY, BST_UNCHECKED);
+	}
 	if (l && LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE &&
 		(HIWORD(w) == BN_CLICKED || HIWORD(w) == EN_CHANGE)) SetModified();
 	return CPPageBase::OnCommand(w,l);
@@ -58,6 +64,7 @@ BOOL CCompactABPrefs::OnApply()
 	s.abOnly = IsDlgButtonChecked(IDC_AB_ONLY) == BST_CHECKED;
 	s.abAutomatic = s.abOnly || IsDlgButtonChecked(IDC_AB_AUTO) == BST_CHECKED;
 	s.abRepeats = repeats; s.abRate = rate;
+	AfxGetMainFrame()->UpdateCompactABPreferences();
 	return CPPageBase::OnApply();
 }
 

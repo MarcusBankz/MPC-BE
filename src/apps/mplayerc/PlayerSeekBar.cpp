@@ -349,8 +349,17 @@ void CPlayerSeekBar::OnPaint()
 			track.DeflateRect(0, 2, 0, 3);
 			if (track.Height() > 0 && track.Width() > 0) {
 				memdc.FillSolidRect(track, RGB(68, 68, 68));
-				track.right = std::clamp(static_cast<LONG>(nposx), track.left, track.right);
-				if (track.Width() > 0) memdc.FillSolidRect(track, RGB(148, 97, 217));
+				REFERENCE_TIME a = 0, b = 0;
+				if (m_stop > 0 && m_pMainFrame->CompactActiveABRange(a, b) && b <= m_stop) {
+					const auto xAt = [&](REFERENCE_TIME pos) {
+						return track.left + static_cast<int>(static_cast<double>(pos) / m_stop * track.Width());
+					};
+					memdc.FillSolidRect(track.left, track.top, xAt(a) - track.left, track.Height(), RGB(119, 119, 124));
+					memdc.FillSolidRect(xAt(a), track.top, xAt(b) - xAt(a), track.Height(), RGB(148, 97, 217));
+				} else {
+					track.right = std::clamp(static_cast<LONG>(nposx), track.left, track.right);
+					if (track.Width() > 0) memdc.FillSolidRect(track, RGB(148, 97, 217));
+				}
 			}
 
 			memdc.SelectObject(&m_penPlayed2);
@@ -374,12 +383,14 @@ void CPlayerSeekBar::OnPaint()
 				}
 			}
 
-			// Match the compact toolbar: only the active, enabled A/B pair.
+			// Assigned markers remain visible independently of loop activation.
 			REFERENCE_TIME aPos = 0, bPos = 0;
-			if (m_stop > 0 && rc.Width() > 0 && m_pMainFrame->CompactActiveABRange(aPos, bPos) && bPos <= m_stop) {
+			bool hasA = false, hasB = false;
+			if (m_stop > 0 && rc.Width() > 0 && m_pMainFrame->CheckABRepeat(aPos, bPos, hasA, hasB)) {
 				const int width = std::min(static_cast<int>(rc.Width()), std::max(1, m_pMainFrame->ScaleY(2)));
 				const int half = std::max(1, m_pMainFrame->ScaleY(5));
-				for (const auto pos : {aPos, bPos}) {
+				for (const auto pos : {hasA ? aPos : REFERENCE_TIME(-1), hasB ? bPos : REFERENCE_TIME(-1)}) {
+					if (pos < 0 || pos > m_stop) continue;
 					const int x = rc.left + static_cast<int>(static_cast<double>(pos) / m_stop * (rc.Width() - 1));
 					const int left = std::clamp(x - width / 2, static_cast<int>(rc.left), static_cast<int>(rc.right) - width);
 					memdc.FillSolidRect(left, rc.CenterPoint().y - half, width, half * 2, RGB(255, 255, 255));

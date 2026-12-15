@@ -44,7 +44,6 @@ void CPPagePlayback::DoDataExchange(CDataExchange* pDX)
 	DDX_Text(pDX, IDC_EDIT1, m_nLoops);
 	DDX_Check(pDX, IDC_CHECK1, m_fRewind);
 
-	DDX_CBIndex(pDX, IDC_COMBOVOLUME, m_nVolumeStep);
 	DDX_Control(pDX, IDC_COMBOVOLUME, m_nVolumeStepCtrl);
 	DDX_Control(pDX, IDC_COMBOSPEEDSTEP, m_nSpeedStepCtrl);
 	DDX_Check(pDX, IDC_CHECK9, m_bSpeedNotReset);
@@ -66,6 +65,9 @@ void CPPagePlayback::DoDataExchange(CDataExchange* pDX)
 
 BEGIN_MESSAGE_MAP(CPPagePlayback, CPPageBase)
 	ON_CONTROL_RANGE(BN_CLICKED, IDC_RADIO1, IDC_RADIO2, OnBnClickedRadio12)
+	ON_CBN_SELCHANGE(IDC_COMBOVOLUME, OnVolumeStepChanged)
+	ON_CBN_SELCHANGE(IDC_VOLUME_SMALL, OnVolumeStepChanged)
+	ON_CBN_SELCHANGE(IDC_VOLUME_LARGE, OnVolumeStepChanged)
 	ON_UPDATE_COMMAND_UI(IDC_EDIT1, OnUpdateLoopNum)
 	ON_UPDATE_COMMAND_UI(IDC_STATIC1, OnUpdateLoopNum)
 	ON_UPDATE_COMMAND_UI(IDC_EDIT2, OnUpdateTrackOrder)
@@ -87,11 +89,34 @@ BOOL CPPagePlayback::OnInitDialog()
 	m_fRewind		= s.fRewind;
 
 	CStringW str;
-	for (int idx = 1; idx <= 10; idx++) {
-		str.Format(L"%d", idx);
-		m_nVolumeStepCtrl.AddString(str);
-	}
-	m_nVolumeStep = s.nVolumeStep - 1;
+	// Extra dropdowns also work with localized legacy dialog templates.
+	CRect original;
+	m_nVolumeStepCtrl.GetWindowRect(&original);
+	ScreenToClient(&original);
+	if (auto* percent = GetDlgItem(IDC_STATIC2)) percent->ShowWindow(SW_HIDE);
+	CRect bounds(120, 76, 290, 155);
+	MapDialogRect(&bounds);
+	const int width = bounds.Width() / 3;
+	const DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST;
+	CRect small(bounds.left, original.top, bounds.left + width - 2, original.top + bounds.Height());
+	CRect medium(small); medium.OffsetRect(width, 0);
+	CRect large(medium); large.OffsetRect(width, 0);
+	m_volumeSmallCtrl.Create(style, small, this, IDC_VOLUME_SMALL);
+	m_nVolumeStepCtrl.MoveWindow(medium);
+	m_volumeLargeCtrl.Create(style, large, this, IDC_VOLUME_LARGE);
+	m_volumeSmallCtrl.SetFont(GetFont());
+	m_volumeLargeCtrl.SetFont(GetFont());
+	const auto fill = [&](CComboBox& combo, LPCWSTR label, int current) {
+		for (int step = 1; step <= 50; ++step) {
+			if (step > 10 && step != 15 && step != 20 && step != 25 && step != 50 && step != current) continue;
+			str.Format(L"%s: %d%%", label, step);
+			AddStringData(combo, str, step);
+		}
+		SelectByItemData(combo, current);
+	};
+	fill(m_volumeSmallCtrl, L"Small", s.nVolumeStepSmall);
+	fill(m_nVolumeStepCtrl, L"Medium", s.nVolumeStep);
+	fill(m_volumeLargeCtrl, L"Large", s.nVolumeStepLarge);
 
 	AddStringData(m_nSpeedStepCtrl, ResStr(IDS_AG_AUTO), 0);
 	for (const auto step : g_SpeedSteps) {
@@ -145,7 +170,9 @@ BOOL CPPagePlayback::OnApply()
 	s.fReportFailedPins = !!m_fReportFailedPins;
 	s.strSubtitlesLanguageOrder = m_subtitlesLanguageOrder;
 	s.strAudiosLanguageOrder = m_audiosLanguageOrder;
-	s.nVolumeStep = m_nVolumeStep + 1;
+	if (m_volumeSmallCtrl.GetCurSel() != CB_ERR) s.nVolumeStepSmall = GetCurItemData(m_volumeSmallCtrl);
+	if (m_nVolumeStepCtrl.GetCurSel() != CB_ERR) s.nVolumeStep = GetCurItemData(m_nVolumeStepCtrl);
+	if (m_volumeLargeCtrl.GetCurSel() != CB_ERR) s.nVolumeStepLarge = GetCurItemData(m_volumeLargeCtrl);
 	AfxGetMainFrame()->m_wndToolBar.m_volctrl.SetPageSize(s.nVolumeStep);
 
 	s.nSpeedStep = GetCurItemData(m_nSpeedStepCtrl);
@@ -160,6 +187,11 @@ BOOL CPPagePlayback::OnApply()
 	s.bPauseMinimizedVideo = !!m_bPauseMinimizedVideo;
 
 	return __super::OnApply();
+}
+
+void CPPagePlayback::OnVolumeStepChanged()
+{
+	SetModified();
 }
 
 void CPPagePlayback::OnBnClickedRadio12(UINT nID)

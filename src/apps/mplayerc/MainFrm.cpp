@@ -295,6 +295,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND_RANGE(ID_AB_SET_A, ID_AB_REMOVE_B, OnABRepeat)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_SET_A, ID_AB_REMOVE_B, OnUpdateABRepeat)
 	ON_COMMAND_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnCompactABCommand)
+	ON_COMMAND_RANGE(ID_AB_AUTO_TOGGLE, ID_AB_ONLY_TOGGLE, OnCompactABMode)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnUpdateCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnUpdateABRepeat)
 
@@ -433,6 +434,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 
 	ON_COMMAND_RANGE(ID_FILTERSTREAMS_SUBITEM_START, ID_FILTERSTREAMS_SUBITEM_END, OnSelectStream)
 	ON_COMMAND_RANGE(ID_VOLUME_UP, ID_VOLUME_MUTE, OnPlayVolume)
+	ON_COMMAND_RANGE(ID_VOLUME_SMALL_UP, ID_VOLUME_LARGE_DOWN, OnPlayVolume)
 	ON_COMMAND_RANGE(ID_VOLUME_GAIN_INC, ID_VOLUME_GAIN_MAX, OnPlayVolumeGain)
 	ON_COMMAND(ID_NORMALIZE, OnAutoVolumeControl)
 	ON_COMMAND_RANGE(ID_AUDIO_CENTER_INC, ID_AUDIO_CENTER_DEC, OnPlayCenterLevel)
@@ -9483,6 +9485,15 @@ void CMainFrame::OnMenuAfterPlayback()
 
 void CMainFrame::OnPlayVolume(UINT nID)
 {
+	const auto& steps = AfxGetAppSettings();
+	auto& volume = m_wndToolBar.m_volctrl;
+	switch (nID) {
+	case ID_VOLUME_SMALL_UP: volume.SetPosInternal((volume.GetPos() / steps.nVolumeStepSmall + 1) * steps.nVolumeStepSmall); break;
+	case ID_VOLUME_SMALL_DOWN: volume.SetPosInternal(std::max(0, (volume.GetPos() - 1) / steps.nVolumeStepSmall * steps.nVolumeStepSmall)); break;
+	case ID_VOLUME_LARGE_UP: volume.SetPosInternal((volume.GetPos() / steps.nVolumeStepLarge + 1) * steps.nVolumeStepLarge); break;
+	case ID_VOLUME_LARGE_DOWN: volume.SetPosInternal(std::max(0, (volume.GetPos() - 1) / steps.nVolumeStepLarge * steps.nVolumeStepLarge)); break;
+	}
+
 	CString strVolume;
 	if (AfxGetAppSettings().fMute) {
 		strVolume.Format(ResStr(IDS_VOLUME_OSD_MUTE), m_wndToolBar.m_volctrl.GetPos());
@@ -17266,6 +17277,7 @@ void CMainFrame::SeekTo(REFERENCE_TIME rtPos, bool bShowOSD/* = true*/)
 	if (!m_abSeeking && m_compactAB.enabled && (m_abRepeatPositionAEnabled && rtPos < m_abRepeatPositionA ||
 		m_abRepeatPositionBEnabled && rtPos > m_abRepeatPositionB)) {
 		m_compactAB.suspend();
+		m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
 	}
 
 	OnTimer(TIMER_STREAMPOSPOLLER);
@@ -21670,6 +21682,31 @@ void CMainFrame::OnUpdateCompactABCommand(CCmdUI* ui)
 	if (ui->m_nID==ID_AB_INFINITE) ui->SetCheck(m_compactAB.pass.infiniteOverride);
 }
 
+void CMainFrame::UpdateCompactABPreferences()
+{
+	auto& s = AfxGetAppSettings();
+	m_compactAB.automatic = s.abAutomatic || s.abOnly;
+	m_compactAB.segmentsOnly = s.abOnly;
+	AfxGetProfile().WriteBool(L"A-B Playback", L"Automatic", s.abAutomatic);
+	AfxGetProfile().WriteBool(L"A-B Playback", L"SegmentsOnly", s.abOnly);
+}
+
+void CMainFrame::OnCompactABMode(UINT id)
+{
+	auto& s = AfxGetAppSettings();
+	if (id == ID_AB_AUTO_TOGGLE) {
+		s.abAutomatic = !(s.abAutomatic || s.abOnly);
+		if (!s.abAutomatic) s.abOnly = false;
+	} else if (id == ID_AB_ONLY_TOGGLE) {
+		s.abOnly = !s.abOnly;
+		if (s.abOnly) s.abAutomatic = true;
+	}
+	UpdateCompactABPreferences();
+	m_OSD.DisplayMessage(OSD_TOPLEFT, id == ID_AB_AUTO_TOGGLE
+		? (s.abAutomatic ? L"Automatic A-B playback on" : L"Automatic A-B playback off")
+		: (s.abOnly ? L"Only play A-B segments on" : L"Only play A-B segments off"));
+}
+
 void CMainFrame::OnCompactABCommand(UINT id)
 {
 	if (m_eMediaLoadState!=MLS_LOADED || GetPlaybackMode()!=PM_FILE || m_abDataPath.IsEmpty()) return;
@@ -21815,7 +21852,7 @@ void CMainFrame::DisableABRepeat()
 
 bool CMainFrame::CheckABRepeat(REFERENCE_TIME& aPos, REFERENCE_TIME& bPos, bool& aEnabled, bool& bEnabled)
 {
-	if (GetPlaybackMode() == PM_FILE || GetPlaybackMode() == PM_DVD) {
+	if (m_eMediaLoadState == MLS_LOADED && (GetPlaybackMode() == PM_FILE || GetPlaybackMode() == PM_DVD)) {
 		if (m_abRepeatPositionAEnabled || m_abRepeatPositionBEnabled) {
 			aPos = m_abRepeatPositionA;
 			bPos = m_abRepeatPositionB;

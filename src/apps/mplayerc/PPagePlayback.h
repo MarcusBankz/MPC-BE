@@ -39,8 +39,8 @@ public:
 	int			m_nLoops       = 0;
 	BOOL		m_fRewind      = FALSE;
 
-	int			m_nVolumeStep  = 1;
 	CComboBox	m_nVolumeStepCtrl;
+	CComboBox m_volumeSmallCtrl, m_volumeLargeCtrl;
 	CComboBox	m_nSpeedStepCtrl;
 	BOOL		m_bSpeedNotReset = FALSE;
 	BOOL m_bRememberRotation = TRUE;
@@ -70,6 +70,7 @@ protected:
 
 public:
 	afx_msg void OnBnClickedRadio12(UINT nID);
+	afx_msg void OnVolumeStepChanged();
 	afx_msg void OnUpdateLoopNum(CCmdUI* pCmdUI);
 	afx_msg void OnUpdateTrackOrder(CCmdUI* pCmdUI);
 };

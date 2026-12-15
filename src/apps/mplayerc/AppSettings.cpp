@@ -259,6 +259,8 @@ void CAppSettings::CreateCommands()
 	addcmd(ID_PLAY_REPEAT_AB_MARK_B,	IDS_PLAYLOOPMODE_AB_MARK_B,	VK_OEM_6);
 	addcmd(ID_AB_TOGGLE, IDS_AB_TOGGLE);
 	addcmd(ID_AB_SAVE, IDS_AB_SAVE);
+	addcmd(ID_AB_AUTO_TOGGLE, IDS_AB_AUTO_TOGGLE);
+	addcmd(ID_AB_ONLY_TOGGLE, IDS_AB_ONLY_TOGGLE);
 	addcmd(ID_AB_MANAGER, IDS_AB_MANAGER);
 	addcmd(ID_AB_FINISH, IDS_AB_FINISH);
 	addcmd(ID_AB_INFINITE, IDS_AB_INFINITE);
@@ -322,8 +324,12 @@ void CAppSettings::CreateCommands()
 	addcmd(ID_PANSCAN_ROTATE_CCW,		IDS_AG_PNS_ROTATE_CCW,		VK_NUMPAD1, FALT);
 	addcmd(ID_PANSCAN_ROTATE_CW,		IDS_AG_PNS_ROTATE_CW,		VK_NUMPAD3, FALT);
 	addcmd(ID_PANSCAN_FLIP,				IDS_AG_PNS_FLIP);
-	addcmd(ID_VOLUME_UP,				IDS_AG_VOLUME_UP,			VK_UP,   0, 0, wmcmd::WUP, wmcmd::WUP);
-	addcmd(ID_VOLUME_DOWN,				IDS_AG_VOLUME_DOWN,			VK_DOWN, 0, 0, wmcmd::WDOWN, wmcmd::WDOWN);
+	addcmd(ID_VOLUME_UP,				IDS_VOLUME_MEDIUM_UP,			VK_UP,   0, 0, wmcmd::WUP, wmcmd::WUP);
+	addcmd(ID_VOLUME_DOWN,				IDS_VOLUME_MEDIUM_DOWN,			VK_DOWN, 0, 0, wmcmd::WDOWN, wmcmd::WDOWN);
+	addcmd(ID_VOLUME_SMALL_UP, IDS_VOLUME_SMALL_UP);
+	addcmd(ID_VOLUME_SMALL_DOWN, IDS_VOLUME_SMALL_DOWN);
+	addcmd(ID_VOLUME_LARGE_UP, IDS_VOLUME_LARGE_UP);
+	addcmd(ID_VOLUME_LARGE_DOWN, IDS_VOLUME_LARGE_DOWN);
 	addcmd(ID_VOLUME_MUTE,				IDS_AG_VOLUME_MUTE,			'M', FCONTROL);
 	addcmd(ID_VOLUME_GAIN_INC,			IDS_VOLUME_GAIN_INC);
 	addcmd(ID_VOLUME_GAIN_DEC,			IDS_VOLUME_GAIN_DEC);
@@ -479,6 +485,8 @@ void CAppSettings::ResetSettings()
 	fLoopForever = false;
 	fRewind = false;
 	nVolumeStep = 5;
+	nVolumeStepSmall = 1;
+	nVolumeStepLarge = 10;
 	nSpeedStep = 0; // auto
 	bSpeedNotReset = false;
 	abAutomatic = abOnly = false;
@@ -929,7 +937,9 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_LOOPNUM, nLoops);
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_LOOP, fLoopForever);
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_REWIND, fRewind);
-	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_VOLUME_STEP, nVolumeStep, 1, 10);
+	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_VOLUME_STEP, nVolumeStep, 1, 50);
+	profile.ReadInt(L"Playback", L"VolumeStepSmall", nVolumeStepSmall, 1, 50);
+	profile.ReadInt(L"Playback", L"VolumeStepLarge", nVolumeStepLarge, 1, 50);
 	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_SPEED_STEP, nSpeedStep);
 	nSpeedStep = discard(nSpeedStep, 0, g_SpeedSteps);
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_SPEED_NOTRESET, bSpeedNotReset);
@@ -1666,6 +1676,8 @@ void CAppSettings::SaveSettings()
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_LOOP, fLoopForever);
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_REWIND, fRewind);
 	profile.WriteInt(IDS_R_SETTINGS, IDS_RS_VOLUME_STEP, nVolumeStep);
+	profile.WriteInt(L"Playback", L"VolumeStepSmall", nVolumeStepSmall);
+	profile.WriteInt(L"Playback", L"VolumeStepLarge", nVolumeStepLarge);
 	profile.WriteInt(IDS_R_SETTINGS, IDS_RS_SPEED_STEP, nSpeedStep);
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_SPEED_NOTRESET, bSpeedNotReset);
 	profile.WriteBool(L"A-B Playback", L"Automatic", abAutomatic);
