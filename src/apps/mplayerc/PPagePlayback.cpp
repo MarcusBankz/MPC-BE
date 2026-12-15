@@ -98,12 +98,12 @@ BOOL CPPagePlayback::OnInitDialog()
 	MapDialogRect(&bounds);
 	const int width = bounds.Width() / 3;
 	const DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST;
-	CRect small(bounds.left, original.top, bounds.left + width - 2, original.top + bounds.Height());
-	CRect medium(small); medium.OffsetRect(width, 0);
-	CRect large(medium); large.OffsetRect(width, 0);
-	m_volumeSmallCtrl.Create(style, small, this, IDC_VOLUME_SMALL);
-	m_nVolumeStepCtrl.MoveWindow(medium);
-	m_volumeLargeCtrl.Create(style, large, this, IDC_VOLUME_LARGE);
+	CRect smallRect(bounds.left, original.top, bounds.left + width - 2, original.top + bounds.Height());
+	CRect mediumRect(smallRect); mediumRect.OffsetRect(width, 0);
+	CRect largeRect(mediumRect); largeRect.OffsetRect(width, 0);
+	m_volumeSmallCtrl.Create(style, smallRect, this, IDC_VOLUME_SMALL);
+	m_nVolumeStepCtrl.MoveWindow(mediumRect);
+	m_volumeLargeCtrl.Create(style, largeRect, this, IDC_VOLUME_LARGE);
 	m_volumeSmallCtrl.SetFont(GetFont());
 	m_volumeLargeCtrl.SetFont(GetFont());
 	const auto fill = [&](CComboBox& combo, LPCWSTR label, int current) {
