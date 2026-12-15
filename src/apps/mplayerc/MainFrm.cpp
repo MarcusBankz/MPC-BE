@@ -622,10 +622,41 @@ static bool ABParse(CString v, CompactAB::Time& result)
 	for(auto part:parts) seconds=seconds*60+part;
 	result=seconds*1000+n; return true;
 }
+static bool ABNameTaken(const CompactAB::Playlists& lists,const std::wstring& name,uint64_t except=0)
+{
+    for(const auto& p:lists.items) if(p.id!=except && CString(p.name.c_str()).CompareNoCase(name.c_str())==0) return true;
+    return false;
+}
+static CompactAB::Playlist& ABNewPlaylist(CompactAB::Playlists& lists)
+{
+    CompactAB::Playlist p;
+    p.id=lists.nextId++;
+    for(unsigned n=1;;++n) {
+        p.name=L"Playlist "+std::to_wstring(n);
+        if(!ABNameTaken(lists,p.name)) break;
+    }
+    lists.selected=p.id;
+    if(!lists.defaultId) lists.defaultId=p.id;
+    lists.items.push_back(std::move(p));
+    return lists.items.back();
+}
+class ABNameDialog : public CDialog {
+public:
+    CString name;
+    ABNameDialog(CWnd* parent,const wchar_t* value):CDialog(IDD_COMPACT_AB_RENAME,parent),name(value) {}
+    BOOL OnInitDialog() override {
+        CDialog::OnInitDialog(); SetDlgItemText(IDC_AB_RENAME_TEXT,name);
+        GetDlgItem(IDC_AB_RENAME_TEXT)->SetFocus();
+        static_cast<CEdit*>(GetDlgItem(IDC_AB_RENAME_TEXT))->SetSel(0,-1);
+        return FALSE;
+    }
+    void OnOK() override { GetDlgItemText(IDC_AB_RENAME_TEXT,name); name.Trim(); CDialog::OnOK(); }
+};
 class CompactABManager : public CDialog {
 public:
 	CMainFrame* frame;
 	CompactAB::SavedList data;
+	CompactAB::Playlists playlists;
 	CompactAB::Playback baseline;
 	REFERENCE_TIME baseA,baseB;
 	bool baseHasA,baseHasB,paused=false,closing=false,dirty=false;
@@ -670,14 +701,14 @@ public:
 		if(seg.repeats==-1) passes=L"Inf."; else passes.Format(L"%d",seg.repeats);
 		CString start=ABTime(seg.start), end=ABTime(seg.end);
 		start.SetAt(start.ReverseFind(L':'),L'.'); end.SetAt(end.ReverseFind(L':'),L'.');
-		const CString values[]={start,end,speed,passes};
-		const int edges[]={0,34,68,82,100};
-		for(int col=0;col<4;++col) {
+		const CString values[]={start,end,speed,passes,CString(seg.name.c_str())};
+		const int edges[]={0,24,48,61,74,100};
+		for(int col=0;col<5;++col) {
 			CRect cell(area.left+area.Width()*edges[col]/100+3,area.top,
 				area.left+area.Width()*edges[col+1]/100-5,area.bottom);
 			if(col<2 && rowFont.GetSafeHandle()) dc->SelectObject(&rowFont);
 			else if(auto font=GetFont()) dc->SelectObject(font);
-			dc->DrawText(values[col],cell,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|(col<2?DT_RIGHT:DT_CENTER));
+			dc->DrawText(values[col],cell,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS|(col<2?DT_RIGHT:col==4?DT_LEFT:DT_CENTER));
 		}
 		if(item.itemState&ODS_FOCUS) { CRect focus(area); focus.DeflateRect(1,1); dc->DrawFocusRect(focus); }
 		dc->RestoreDC(saved);
@@ -690,7 +721,7 @@ public:
 	}
 	int selected=-1;
 	CompactABManager(CMainFrame* f)
-		: CDialog(IDD_COMPACT_AB_MANAGER,f),frame(f),data(f->m_compactAB.saved),baseline(f->m_compactAB),
+		: CDialog(IDD_COMPACT_AB_MANAGER,f),frame(f),data(f->m_compactAB.saved),playlists(f->m_compactAB.playlists),baseline(f->m_compactAB),
 		  baseA(f->m_abRepeatPositionA),baseB(f->m_abRepeatPositionB),
 		  baseHasA(f->m_abRepeatPositionAEnabled),baseHasB(f->m_abRepeatPositionBEnabled) {}
 	CListBox* List() { return static_cast<CListBox*>(GetDlgItem(IDC_AB_LIST)); }
@@ -710,13 +741,13 @@ public:
 	}
 	void Fill() {
 		const bool valid=selected>=0 && selected<static_cast<int>(data.segments.size());
-		for(UINT id:{IDC_AB_START,IDC_AB_END,IDC_AB_RATE,IDC_AB_REPEATS,IDC_AB_DELETE,IDC_AB_UP,IDC_AB_DOWN,IDC_AB_PLAY}) GetDlgItem(id)->EnableWindow(valid);
+		for(UINT id:{IDC_AB_START,IDC_AB_END,IDC_AB_RATE,IDC_AB_REPEATS,IDC_AB_NAME,IDC_AB_DELETE,IDC_AB_UP,IDC_AB_DOWN,IDC_AB_PLAY}) GetDlgItem(id)->EnableWindow(valid);
 		for(UINT id=IDC_AB_A_MINUS5;id<=IDC_AB_B_PLUS5;++id) GetDlgItem(id)->EnableWindow(valid);
-		if(!valid) { for(UINT id:{IDC_AB_START,IDC_AB_END,IDC_AB_RATE,IDC_AB_REPEATS,IDC_AB_DURATION}) SetDlgItemText(id,L""); CurrentLabel(); return; }
+		if(!valid) { for(UINT id:{IDC_AB_START,IDC_AB_END,IDC_AB_RATE,IDC_AB_REPEATS,IDC_AB_NAME,IDC_AB_DURATION}) SetDlgItemText(id,L""); CurrentLabel(); return; }
 		const auto& seg=data.segments[selected];
 		SetDlgItemText(IDC_AB_START,ABTime(seg.start)); SetDlgItemText(IDC_AB_END,ABTime(seg.end));
 		CString v; v.Format(L"%.6g",seg.rate); SetDlgItemText(IDC_AB_RATE,v);
-		SetDlgItemInt(IDC_AB_REPEATS,seg.repeats,TRUE);
+		SetDlgItemInt(IDC_AB_REPEATS,seg.repeats,TRUE); SetDlgItemText(IDC_AB_NAME,seg.name.c_str());
 		ShowTimes(seg); CurrentLabel();
 	}
 	void Refresh(int index) {
@@ -739,6 +770,7 @@ public:
 	bool ReadFields(CompactAB::Segment& seg,bool warn=true) {
 		CString a,b,r; GetDlgItemText(IDC_AB_START,a); GetDlgItemText(IDC_AB_END,b); GetDlgItemText(IDC_AB_RATE,r);
 		BOOL ok=FALSE; seg.repeats=static_cast<int>(GetDlgItemInt(IDC_AB_REPEATS,&ok,TRUE)); wchar_t* end=nullptr;
+		CString name; GetDlgItemText(IDC_AB_NAME,name); name.Trim(); seg.name=name.GetString();
 		seg.rate=wcstod(r.GetString(),&end);
 		if(!ok || seg.repeats< -1 || seg.repeats>100000 || !ABParse(a,seg.start) || !ABParse(b,seg.end) || r.IsEmpty() || !end || *end || !seg.valid() || seg.rate<0.125 || seg.rate>8 || seg.end>Duration()) { if(warn) AfxMessageBox(L"Invalid segment values."); return false; }
 		return true;
@@ -747,9 +779,106 @@ public:
 		if(selected<0) return true;
 		CompactAB::Segment seg; if(!ReadFields(seg,warn)) return false;
 		auto& old=data.segments[selected];
-		if(old.start!=seg.start || old.end!=seg.end || old.rate!=seg.rate || old.repeats!=seg.repeats) { old=seg; dirty=true; List()->Invalidate(FALSE); }
+		if(old.start!=seg.start || old.end!=seg.end || old.rate!=seg.rate || old.repeats!=seg.repeats || old.name!=seg.name) { old=seg; dirty=true; List()->Invalidate(FALSE); }
 		ShowTimes(seg); return true;
 	}
+    void StorePlaylist() {
+        data.chronological=IsDlgButtonChecked(IDC_AB_CHRONO)==BST_CHECKED;
+        if(auto p=playlists.current()) p->list=data;
+    }
+    void RefreshPlaylists() {
+        auto combo=static_cast<CComboBox*>(GetDlgItem(IDC_AB_PLAYLIST));
+        combo->ResetContent(); int current=-1;
+        for(size_t i=0;i<playlists.items.size();++i) {
+            const auto& p=playlists.items[i];
+            int idx=combo->AddString(p.name.c_str());
+            if(p.id==playlists.selected) current=idx;
+        }
+        combo->SetCurSel(current);
+        const auto p=playlists.current();
+        CheckDlgButton(IDC_AB_PLAYLIST_AUTO,p && p->autoplay?BST_CHECKED:BST_UNCHECKED);
+        GetDlgItem(IDC_AB_PLAYLIST_AUTO)->EnableWindow(p!=nullptr);
+        GetDlgItem(IDC_AB_PLAYLIST_MENU)->EnableWindow(p!=nullptr);
+    }
+    void LoadSelected() {
+        const auto p=playlists.current(); data=p?p->list:CompactAB::SavedList{};
+        CheckDlgButton(IDC_AB_CHRONO,data.chronological?BST_CHECKED:BST_UNCHECKED);
+        RefreshPlaylists(); Refresh(0);
+    }
+    void NewPlaylist() {
+        if(!Capture()) return;
+        StorePlaylist(); ABNewPlaylist(playlists); dirty=true; LoadSelected();
+    }
+    void PlaylistMenu() {
+        if(!Capture() || !playlists.current()) return;
+        StorePlaylist(); auto p=playlists.current();
+        CMenu menu; menu.CreatePopupMenu();
+        menu.AppendMenuW(MF_STRING,1,L"New Playlist");
+        menu.AppendMenuW(MF_STRING,2,L"Rename Playlist");
+        menu.AppendMenuW(MF_STRING,3,L"Duplicate Playlist");
+        menu.AppendMenuW(MF_SEPARATOR);
+        menu.AppendMenuW(MF_STRING,4,L"Move Playlist Up");
+        menu.AppendMenuW(MF_STRING,5,L"Move Playlist Down");
+        menu.AppendMenuW(MF_STRING|(p->id==playlists.defaultId?MF_CHECKED:0),6,L"Set as Default Playlist");
+        menu.AppendMenuW(MF_SEPARATOR); menu.AppendMenuW(MF_STRING,7,L"Delete Playlist");
+        CRect r; GetDlgItem(IDC_AB_PLAYLIST_MENU)->GetWindowRect(r);
+        const auto cmd=menu.TrackPopupMenu(TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,r.left,r.bottom,this);
+        if(!cmd) return;
+        if(cmd==1) { NewPlaylist(); return; }
+        if(cmd==2) {
+            ABNameDialog dlg(this,p->name.c_str());
+            if(dlg.DoModal()!=IDOK || dlg.name.IsEmpty()) return;
+            if(ABNameTaken(playlists,dlg.name.GetString(),p->id)) { AfxMessageBox(L"That playlist name is already in use."); return; }
+            p->name=dlg.name.GetString();
+        } else if(cmd==3) {
+            const auto copy=*p; auto& added=ABNewPlaylist(playlists); added.list=copy.list; added.autoplay=false;
+        } else if(cmd==4 || cmd==5) {
+            const auto index=static_cast<int>(p-playlists.items.data()), next=index+(cmd==4?-1:1);
+            if(next<0 || next>=static_cast<int>(playlists.items.size())) return;
+            std::swap(playlists.items[index],playlists.items[next]);
+        } else if(cmd==6) playlists.defaultId=p->id;
+        else if(cmd==7) {
+            if(!p->list.segments.empty() && AfxMessageBox(L"Delete this playlist and all its segments?",MB_YESNO|MB_ICONWARNING)!=IDYES) return;
+            const auto id=p->id; const auto index=static_cast<size_t>(p-playlists.items.data());
+            playlists.items.erase(playlists.items.begin()+index);
+            playlists.selected=playlists.items.empty()?0:playlists.items[std::min(index,playlists.items.size()-1)].id;
+            if(playlists.defaultId==id) playlists.defaultId=playlists.selected;
+        }
+        dirty=true; LoadSelected();
+    }
+    void SegmentMenu(CPoint point) {
+        if(!Capture() || data.segments.empty()) return;
+        CPoint local=point; List()->ScreenToClient(&local); BOOL outside=FALSE;
+        const auto index=List()->ItemFromPoint(local,outside);
+        if(outside || index>=data.segments.size()) return;
+        List()->SetCurSel(index); selected=static_cast<int>(index); Fill();
+        CMenu menu,copy,move; menu.CreatePopupMenu(); copy.CreatePopupMenu(); move.CreatePopupMenu();
+        menu.AppendMenuW(MF_STRING,1,data.segments[index].name.empty()?L"Name Segment":L"Rename Segment");
+        menu.AppendMenuW(MF_STRING,2,L"Duplicate Segment");
+        for(size_t i=0;i<playlists.items.size() && i<10000;++i) if(playlists.items[i].id!=playlists.selected) {
+            copy.AppendMenuW(MF_STRING,100+i,playlists.items[i].name.c_str());
+            move.AppendMenuW(MF_STRING,10100+i,playlists.items[i].name.c_str());
+        }
+        if(copy.GetMenuItemCount()) {
+            menu.AppendMenuW(MF_POPUP,reinterpret_cast<UINT_PTR>(copy.Detach()),L"Copy to Playlist");
+            menu.AppendMenuW(MF_POPUP,reinterpret_cast<UINT_PTR>(move.Detach()),L"Move to Playlist");
+        }
+        menu.AppendMenuW(MF_SEPARATOR); menu.AppendMenuW(MF_STRING,3,L"Delete Segment");
+        const auto cmd=menu.TrackPopupMenu(TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,point.x,point.y,this);
+        if(cmd==1) {
+            ABNameDialog dlg(this,data.segments[index].name.c_str());
+            if(dlg.DoModal()!=IDOK) return;
+            data.segments[index].name=dlg.name.GetString();
+        } else if(cmd==2) { auto duplicate=data.segments[index]; data.segments.insert(data.segments.begin()+index+1,std::move(duplicate)); selected++; }
+        else if(cmd==3) data.segments.erase(data.segments.begin()+index);
+        else if(cmd>=100) {
+            const bool moving=cmd>=10100; const auto target=cmd-(moving?10100:100);
+            if(target>=playlists.items.size() || playlists.items[target].id==playlists.selected) return;
+            playlists.items[target].list.segments.push_back(data.segments[index]);
+            if(moving) data.segments.erase(data.segments.begin()+index);
+        } else return;
+        dirty=true; Refresh(selected);
+    }
 	void Snapshot() {
 		baseline=frame->m_compactAB; baseA=frame->m_abRepeatPositionA; baseB=frame->m_abRepeatPositionB;
 		baseHasA=frame->m_abRepeatPositionAEnabled; baseHasB=frame->m_abRepeatPositionBEnabled;
@@ -759,10 +888,12 @@ public:
 		const bool chrono=IsDlgButtonChecked(IDC_AB_CHRONO)==BST_CHECKED;
 		dirty=dirty || chrono!=data.chronological; data.chronological=chrono;
 		if(!dirty) return true;
-		const auto old=frame->m_compactAB.saved;
-		frame->m_compactAB.saved=data;
-		if(!frame->SaveCompactAB()) { frame->m_compactAB.saved=old; AfxMessageBox(L"Could not save A-B metadata."); return false; }
-		frame->m_compactAB.active=frame->m_compactAB.navigationIndex=std::numeric_limits<size_t>::max(); frame->m_compactAB.pass.reset();
+		StorePlaylist(); const auto old=frame->m_compactAB.saved; const auto oldLists=frame->m_compactAB.playlists;
+		frame->m_compactAB.saved=data; frame->m_compactAB.playlists=playlists;
+		if(!frame->SaveCompactAB()) { frame->m_compactAB.saved=old; frame->m_compactAB.playlists=oldLists; AfxMessageBox(L"Could not save A-B metadata."); return false; }
+		frame->m_compactAB.saved=old; frame->StopCompactAB(); frame->m_compactAB.saved=data;
+		frame->m_compactAB.active=frame->m_compactAB.navigationIndex=std::numeric_limits<size_t>::max(); frame->m_compactAB.pass.reset(); frame->m_compactAB.completedSegments.clear();
+		playlists=frame->m_compactAB.playlists;
 		dirty=false; Snapshot(); Refresh(selected); return true;
 	}
 	void Pause(bool want) {
@@ -801,6 +932,7 @@ public:
 	void Add(bool save) {
 		if(!Capture()) return;
 		CompactAB::Segment seg; if(!Current(seg)) { AfxMessageBox(L"Set both A and B markers first."); return; }
+		if(!playlists.current()) { ABNewPlaylist(playlists); RefreshPlaylists(); }
 		data.segments.push_back(seg); dirty=true; Refresh(static_cast<int>(data.segments.size())-1);
 		if(save) Save();
 	}
@@ -843,6 +975,8 @@ protected:
 		CheckDlgButton(IDC_AB_CHRONO,data.chronological?BST_CHECKED:BST_UNCHECKED);
 		SyncModes();
 		tips.Create(this,TTS_ALWAYSTIP); tips.SetMaxTipWidth(350); tips.Activate(TRUE);
+		tips.AddTool(GetDlgItem(IDC_AB_PLAYLIST_AUTO),L"Autoplay Playlist");
+		RefreshPlaylists();
 		for (UINT id : {IDC_AB_AUTO,IDC_AB_ONLY,IDC_AB_SWITCH}) tips.AddTool(GetDlgItem(id),id);
 		CheckDlgButton(IDC_AB_PAUSE,s.abPauseList?BST_CHECKED:BST_UNCHECKED);
 		DarkTheme::ThemeDialog(GetSafeHwnd()); Refresh(frame->m_compactAB.hasActive()?static_cast<int>(frame->m_compactAB.active):0);
@@ -853,6 +987,8 @@ protected:
 	LRESULT WindowProc(UINT msg,WPARAM w,LPARAM l) override {
 		if(draggingList && msg==WM_MOUSEMOVE) { POINT p; ::GetCursorPos(&p); ResizeList(ListHeight()+p.y-lastDragY); lastDragY=p.y; return 0; }
 		if(draggingList && (msg==WM_LBUTTONUP || msg==WM_CAPTURECHANGED)) { draggingList=false; if(GetCapture()==this) ReleaseCapture(); AfxGetProfile().WriteInt(L"A-B Playback",L"ListHeightPercent",100*ListHeight()/baseListHeight); return 0; }
+		if(msg==WM_CONTEXTMENU && List() && reinterpret_cast<HWND>(w)==List()->GetSafeHwnd()) { CPoint p(static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))); if(p.x==-1 && p.y==-1) { CRect r; List()->GetItemRect(std::max(0,selected),r); p=r.CenterPoint(); List()->ClientToScreen(&p); } SegmentMenu(p); return 0; }
+		if(msg==WM_NCHITTEST) { CPoint p(static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))); ScreenToClient(&p); CRect band(0,0,330,21); MapDialogRect(&band); if(band.PtInRect(p) && ChildWindowFromPoint(p,CWP_SKIPINVISIBLE)==this) return HTCAPTION; }
 		if(msg==WM_DRAWITEM && w==IDC_AB_LIST && l) { DrawSegmentRow(*reinterpret_cast<DRAWITEMSTRUCT*>(l)); return TRUE; }
 		if(msg==WM_CLOSE) { Finish(true); return 0; }
 		if(msg==WM_ACTIVATE && LOWORD(w)!=WA_INACTIVE && GetDlgItem(IDC_AB_CURRENT)) CurrentLabel();
@@ -860,11 +996,12 @@ protected:
 	}
 	BOOL PreTranslateMessage(MSG* msg) override {
 		if(tips.GetSafeHwnd()) tips.RelayEvent(msg);
+		if(msg->message==WM_LBUTTONDOWN && GetDlgItem(IDC_AB_HEADER) && msg->hwnd==GetDlgItem(IDC_AB_HEADER)->GetSafeHwnd()) { ReleaseCapture(); SendMessage(WM_NCLBUTTONDOWN,HTCAPTION,0); return TRUE; }
 		if(GetDlgItem(IDC_AB_GRIP) && msg->hwnd==GetDlgItem(IDC_AB_GRIP)->GetSafeHwnd()) {
 			if(msg->message==WM_MOUSEMOVE || msg->message==WM_SETCURSOR) { ::SetCursor(::LoadCursorW(nullptr,IDC_SIZENS)); }
 			if(msg->message==WM_LBUTTONDOWN) { POINT p; ::GetCursorPos(&p); lastDragY=p.y; manualHeight=draggingList=true; SetCapture(); return TRUE; }
 		}
-		if(msg->message==WM_KEYDOWN && msg->wParam==VK_RETURN && GetFocus() && (GetFocus()->GetDlgCtrlID()==IDC_AB_START || GetFocus()->GetDlgCtrlID()==IDC_AB_END || GetFocus()->GetDlgCtrlID()==IDC_AB_RATE || GetFocus()->GetDlgCtrlID()==IDC_AB_REPEATS)) { Capture(); return TRUE; }
+		if(msg->message==WM_KEYDOWN && msg->wParam==VK_RETURN && GetFocus() && (GetFocus()->GetDlgCtrlID()==IDC_AB_START || GetFocus()->GetDlgCtrlID()==IDC_AB_END || GetFocus()->GetDlgCtrlID()==IDC_AB_RATE || GetFocus()->GetDlgCtrlID()==IDC_AB_REPEATS || GetFocus()->GetDlgCtrlID()==IDC_AB_NAME)) { Capture(); return TRUE; }
 		if(msg->message==WM_KEYDOWN || msg->message==WM_SYSKEYDOWN) {
 			const BYTE mods=(GetKeyState(VK_CONTROL)<0?FCONTROL:0)|(GetKeyState(VK_SHIFT)<0?FSHIFT:0)|(GetKeyState(VK_MENU)<0?FALT:0);
 			for(const auto& cmd:AfxGetAppSettings().wmcmds) {
@@ -879,12 +1016,23 @@ protected:
 	BOOL OnCommand(WPARAM w,LPARAM l) override {
 		const UINT id=LOWORD(w);
 		if(closing || !GetSafeHwnd() || !List()) return CDialog::OnCommand(w,l);
-		if(HIWORD(w)==EN_KILLFOCUS && (id==IDC_AB_START || id==IDC_AB_END || id==IDC_AB_RATE || id==IDC_AB_REPEATS)) { Capture(false); return TRUE; }
+		if(HIWORD(w)==EN_KILLFOCUS && (id==IDC_AB_START || id==IDC_AB_END || id==IDC_AB_RATE || id==IDC_AB_REPEATS || id==IDC_AB_NAME)) { Capture(false); return TRUE; }
+        if(id==IDC_AB_PLAYLIST && HIWORD(w)==CBN_SELCHANGE) {
+            const int next=static_cast<CComboBox*>(GetDlgItem(id))->GetCurSel();
+            if(next>=0 && next<static_cast<int>(playlists.items.size()) && Capture()) {
+                StorePlaylist(); playlists.selected=playlists.items[next].id; dirty=true; LoadSelected();
+            } else RefreshPlaylists();
+            return TRUE;
+        }
 		if(id==IDC_AB_LIST && HIWORD(w)==LBN_SELCHANGE) {
 			const int next=List()->GetCurSel();
 			if(Capture()) Refresh(next); else List()->SetCurSel(selected); return TRUE;
 		}
 		if(HIWORD(w)!=BN_CLICKED) return CDialog::OnCommand(w,l);
+		if(id==IDC_AB_CLOSE) { Finish(true); return TRUE; }
+		if(id==IDC_AB_PLAYLIST_ADD) { NewPlaylist(); return TRUE; }
+		if(id==IDC_AB_PLAYLIST_MENU) { PlaylistMenu(); return TRUE; }
+		if(id==IDC_AB_PLAYLIST_AUTO) { if(auto p=playlists.current()) { p->autoplay=IsDlgButtonChecked(id)==BST_CHECKED; dirty=true; } return TRUE; }
 		if(id>=IDC_AB_A_MINUS5 && id<=IDC_AB_B_PLUS5) { Adjust(id); return TRUE; }
 		if(id==IDC_AB_EDIT) { Save(); return TRUE; }
 		if(id==IDC_AB_ADD) { Add(false); return TRUE; }
@@ -21819,6 +21967,35 @@ LRESULT CALLBACK CMainFrame::MenuHookProc(int nCode, WPARAM wParam, LPARAM lPara
 
 
 
+static bool ABReadName(const rapidjson::Value& value,std::wstring& name)
+{
+    if(!value.IsString()) return false;
+    if(!value.GetStringLength()) { name.clear(); return true; }
+    if(value.GetStringLength()>32767) return false;
+    const int length=static_cast<int>(value.GetStringLength());
+    const int size=::MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,value.GetString(),length,nullptr,0);
+    if(size<=0) return false;
+    name.resize(size);
+    return ::MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,value.GetString(),length,&name[0],size)==size && name.find(L'\0')==std::wstring::npos;
+}
+static rapidjson::Value ABWriteName(const std::wstring& name,rapidjson::Document::AllocatorType& alloc)
+{
+    const int size=name.empty() ? 0 : ::WideCharToMultiByte(CP_UTF8,0,name.data(),static_cast<int>(name.size()),nullptr,0,nullptr,nullptr);
+    std::string bytes(size,'\0');
+    if(size) ::WideCharToMultiByte(CP_UTF8,0,name.data(),static_cast<int>(name.size()),&bytes[0],size,nullptr,nullptr);
+    return rapidjson::Value(bytes.c_str(),static_cast<rapidjson::SizeType>(bytes.size()),alloc);
+}
+static bool ABReadSegments(const rapidjson::Value& list,CompactAB::SavedList& saved,bool legacy)
+{
+    if(!list.IsArray()) return false;
+    for(const auto& v:list.GetArray()) {
+        if(!v.IsObject() || !v.HasMember("startMs") || !v["startMs"].IsInt64() || !v.HasMember("endMs") || !v["endMs"].IsInt64() || !v.HasMember("rate") || !v["rate"].IsNumber() || !v.HasMember("repeats") || !v["repeats"].IsInt()) return false;
+        CompactAB::Segment seg{v["startMs"].GetInt64(),v["endMs"].GetInt64(),v["rate"].GetDouble(),legacy && v["repeats"].GetInt()==0 ? -1 : v["repeats"].GetInt()};
+        if(!seg.valid() || seg.rate<0.125 || seg.rate>8 || (v.HasMember("name") && !ABReadName(v["name"],seg.name))) return false;
+        saved.segments.push_back(std::move(seg));
+    }
+    return true;
+}
 void CMainFrame::LoadCompactAB()
 {
 	m_compactAB.resetMedia();
@@ -21836,26 +22013,42 @@ void CMainFrame::LoadCompactAB()
 		std::string bytes((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
 		rapidjson::Document doc;
 		doc.Parse(bytes.c_str());
-		if (!in.is_open() || doc.HasParseError() || !doc.IsObject() || !doc.HasMember("abSegments") || !doc["abSegments"].IsArray()) {
-			m_abStorageOK = false;
-			m_OSD.DisplayMessage(OSD_TOPLEFT,L"A-B metadata could not be read; file preserved.");
-			return;
-		}
-		if (doc.HasMember("abChronological") && doc["abChronological"].IsBool()) m_compactAB.saved.chronological=doc["abChronological"].GetBool();
-		const bool legacy=!doc.HasMember("abPassCountVersion");
-		if(!legacy && (!doc["abPassCountVersion"].IsInt() || doc["abPassCountVersion"].GetInt()!=2)) { m_abStorageOK=false; return; }
-		for (const auto& v : doc["abSegments"].GetArray()) {
-			if (!v.IsObject() || !v.HasMember("startMs") || !v["startMs"].IsInt64() || !v.HasMember("endMs") || !v["endMs"].IsInt64() || !v.HasMember("rate") || !v["rate"].IsNumber() || !v.HasMember("repeats") || !v["repeats"].IsInt()) { m_abStorageOK=false; break; }
-			CompactAB::Segment seg{v["startMs"].GetInt64(),v["endMs"].GetInt64(),v["rate"].GetDouble(),legacy && v["repeats"].GetInt()==0 ? -1 : v["repeats"].GetInt()};
-			if (!seg.valid() || seg.rate < 0.125 || seg.rate > 8.0 || seg.repeats > 100000) { m_abStorageOK=false; break; }
-			m_compactAB.saved.segments.push_back(seg);
-		}
-		if (!m_abStorageOK) { m_compactAB.saved.segments.clear(); m_OSD.DisplayMessage(OSD_TOPLEFT,L"Invalid A-B metadata; file preserved."); return; }
+        if(!in.is_open() || doc.HasParseError() || !doc.IsObject()) m_abStorageOK=false;
+        auto& lists=m_compactAB.playlists;
+        if(m_abStorageOK && doc.HasMember("abPlaylists")) {
+            if(!doc.HasMember("abPlaylistVersion") || !doc["abPlaylistVersion"].IsInt() || doc["abPlaylistVersion"].GetInt()!=1 || !doc["abPlaylists"].IsArray()) m_abStorageOK=false;
+            else for(const auto& v:doc["abPlaylists"].GetArray()) {
+                CompactAB::Playlist p;
+                if(!v.IsObject() || !v.HasMember("id") || !v["id"].IsUint64() || !(p.id=v["id"].GetUint64()) || p.id==std::numeric_limits<uint64_t>::max() ||
+                    !v.HasMember("name") || !ABReadName(v["name"],p.name) || p.name.empty() || ABNameTaken(lists,p.name) ||
+                    std::any_of(lists.items.begin(),lists.items.end(),[&](const auto& other){ return other.id==p.id; }) ||
+                    !v.HasMember("segments") || !ABReadSegments(v["segments"],p.list,false)) { m_abStorageOK=false; break; }
+                if(v.HasMember("chronological") && v["chronological"].IsBool()) p.list.chronological=v["chronological"].GetBool();
+                if(v.HasMember("autoplay") && v["autoplay"].IsBool()) p.autoplay=v["autoplay"].GetBool();
+                lists.nextId=std::max(lists.nextId,p.id+1); lists.items.push_back(std::move(p));
+            }
+            if(doc.HasMember("abSelectedPlaylist") && doc["abSelectedPlaylist"].IsUint64()) lists.selected=doc["abSelectedPlaylist"].GetUint64();
+            if(doc.HasMember("abDefaultPlaylist") && doc["abDefaultPlaylist"].IsUint64()) lists.defaultId=doc["abDefaultPlaylist"].GetUint64();
+            if(doc.HasMember("abNextPlaylistId") && doc["abNextPlaylistId"].IsUint64() && doc["abNextPlaylistId"].GetUint64()<std::numeric_limits<uint64_t>::max()) lists.nextId=std::max(lists.nextId,doc["abNextPlaylistId"].GetUint64());
+            if(!lists.items.empty()) {
+                if(std::none_of(lists.items.begin(),lists.items.end(),[&](const auto& p){return p.id==lists.defaultId;})) lists.defaultId=lists.items.front().id;
+                if(!lists.current()) lists.selected=lists.defaultId;
+            } else lists.selected=lists.defaultId=0;
+            if(auto p=lists.current()) m_compactAB.saved=p->list;
+        } else if(m_abStorageOK && doc.HasMember("abSegments")) {
+            const bool legacy=!doc.HasMember("abPassCountVersion");
+            if(!legacy && (!doc["abPassCountVersion"].IsInt() || doc["abPassCountVersion"].GetInt()!=2)) m_abStorageOK=false;
+            if(m_abStorageOK && !ABReadSegments(doc["abSegments"],m_compactAB.saved,legacy)) m_abStorageOK=false;
+            if(doc.HasMember("abChronological") && doc["abChronological"].IsBool()) m_compactAB.saved.chronological=doc["abChronological"].GetBool();
+            if(m_abStorageOK && !m_compactAB.saved.segments.empty()) ABNewPlaylist(lists).list=m_compactAB.saved;
+        } else if(m_abStorageOK && doc.HasMember("abPlaylistVersion")) m_abStorageOK=false;
+        if(!m_abStorageOK) { m_compactAB.saved={}; lists={}; m_OSD.DisplayMessage(OSD_TOPLEFT,L"Invalid A-B metadata; file preserved."); return; }
 	} else if (ec) { m_abStorageOK=false; return; }
 	const auto& s=AfxGetAppSettings();
-	m_compactAB.automatic=s.abAutomatic; m_compactAB.segmentsOnly=s.abOnly;
-	m_compactAB.autoSession=s.abSwitch && (s.abAutomatic || s.abOnly);
-	if (m_compactAB.autoSession && s.abOnly) {
+	const auto playlist=m_compactAB.playlists.current(); const bool localAuto=playlist && playlist->autoplay;
+	m_compactAB.automatic=s.abAutomatic; m_compactAB.segmentsOnly=s.abOnly || (localAuto && !s.abAutomatic);
+	m_compactAB.autoSession=localAuto || (s.abSwitch && (s.abAutomatic || s.abOnly));
+	if (m_compactAB.autoSession && m_compactAB.segmentsOnly) {
 		for (auto index : m_compactAB.saved.order(false)) if (ActivateCompactAB(index)) break;
 	}
 }
@@ -21872,18 +22065,28 @@ bool CMainFrame::SaveCompactAB()
 		doc.Parse(bytes.c_str());
 		if (!in.is_open() || doc.HasParseError() || !doc.IsObject()) return false;
 	} else if (ec) return false;
-	auto& alloc=doc.GetAllocator();
-	rapidjson::Value list(rapidjson::kArrayType);
-	for (const auto& seg : m_compactAB.saved.segments) {
-		rapidjson::Value v(rapidjson::kObjectType);
-		v.AddMember("startMs",static_cast<int64_t>(seg.start),alloc);
-		v.AddMember("endMs",static_cast<int64_t>(seg.end),alloc);
-		v.AddMember("rate",seg.rate,alloc); v.AddMember("repeats",seg.repeats,alloc);
-		list.PushBack(v,alloc);
-	}
-	doc.RemoveMember("abSegments"); doc.RemoveMember("abChronological"); doc.RemoveMember("abPassCountVersion");
-	doc.AddMember("abPassCountVersion",2,alloc);
-	doc.AddMember("abSegments",list,alloc); doc.AddMember("abChronological",m_compactAB.saved.chronological,alloc);
+    auto lists=m_compactAB.playlists;
+    if(!lists.current() && !m_compactAB.saved.segments.empty()) ABNewPlaylist(lists);
+    if(auto p=lists.current()) p->list=m_compactAB.saved;
+    auto& alloc=doc.GetAllocator();
+    rapidjson::Value all(rapidjson::kArrayType);
+    for(const auto& p:lists.items) {
+        rapidjson::Value entry(rapidjson::kObjectType), list(rapidjson::kArrayType);
+        entry.AddMember("id",p.id,alloc); entry.AddMember("name",ABWriteName(p.name,alloc),alloc);
+        entry.AddMember("chronological",p.list.chronological,alloc); entry.AddMember("autoplay",p.autoplay,alloc);
+        for(const auto& seg:p.list.segments) {
+            rapidjson::Value v(rapidjson::kObjectType);
+            v.AddMember("startMs",static_cast<int64_t>(seg.start),alloc);
+            v.AddMember("endMs",static_cast<int64_t>(seg.end),alloc);
+            v.AddMember("rate",seg.rate,alloc); v.AddMember("repeats",seg.repeats,alloc);
+            if(!seg.name.empty()) v.AddMember("name",ABWriteName(seg.name,alloc),alloc);
+            list.PushBack(v,alloc);
+        }
+        entry.AddMember("segments",list,alloc); all.PushBack(entry,alloc);
+    }
+    for(const auto key:{"abSegments","abChronological","abPassCountVersion","abPlaylists","abPlaylistVersion","abSelectedPlaylist","abDefaultPlaylist","abNextPlaylistId"}) doc.RemoveMember(key);
+    doc.AddMember("abPlaylistVersion",1,alloc); doc.AddMember("abPlaylists",all,alloc);
+    doc.AddMember("abSelectedPlaylist",lists.selected,alloc); doc.AddMember("abDefaultPlaylist",lists.defaultId,alloc); doc.AddMember("abNextPlaylistId",lists.nextId,alloc);
 	rapidjson::StringBuffer buffer; rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
 	if (!doc.Accept(writer)) return false;
 	std::filesystem::create_directories(path.parent_path(),ec); if (ec) return false;
@@ -21893,6 +22096,7 @@ bool CMainFrame::SaveCompactAB()
 	if (!out || !::MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
 		::DeleteFileW(temp.c_str()); return false;
 	}
+	m_compactAB.playlists=std::move(lists);
 	return true;
 }
 

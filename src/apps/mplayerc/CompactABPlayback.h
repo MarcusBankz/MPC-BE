@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <limits>
 #include <vector>
+#include <string>
+#include <utility>
 
 namespace CompactAB {
 
@@ -16,6 +18,7 @@ struct Segment {
     Time end = 0;
     double rate = 1.0;
     int repeats = 1; // -1 infinite, zero skips playback
+    std::wstring name;
     bool valid() const {
         return start >= 0 && end > start && std::isfinite(rate) && rate > 0 && repeats >= -1 && repeats <= 100000;
     }
@@ -33,6 +36,26 @@ struct SavedList {
                 return segments[a].start < segments[b].start;
             });
         return result;
+    }
+};
+
+struct Playlist {
+    std::uint64_t id = 0;
+    std::wstring name;
+    SavedList list;
+    bool autoplay = false;
+};
+
+struct Playlists {
+    std::vector<Playlist> items;
+    std::uint64_t selected = 0, nextId = 1, defaultId = 0;
+    Playlist* current() {
+        for (auto& p : items) if (p.id == selected) return &p;
+        return nullptr;
+    }
+    const Playlist* current() const {
+        for (const auto& p : items) if (p.id == selected) return &p;
+        return nullptr;
     }
 };
 
@@ -88,6 +111,7 @@ struct Playback {
     bool hiddenA = false, hiddenB = false;
     TemporaryMarkers markers;
     SavedList saved;
+    Playlists playlists;
     PassState pass;
     std::size_t active = std::numeric_limits<std::size_t>::max();
     std::size_t navigationIndex = std::numeric_limits<std::size_t>::max();
@@ -95,7 +119,7 @@ struct Playback {
     bool hasActive() const { return active < saved.segments.size(); }
     void suspend() { enabled = false; }
     void resume() { enabled = true; }
-    void resetMedia() { enabled = true; autoSession = false; completedSegments.clear(); hiddenMarkers = hiddenA = hiddenB = false; markers.clear(); saved = {}; pass.reset(); active = navigationIndex = std::numeric_limits<std::size_t>::max(); }
+    void resetMedia() { enabled = true; autoSession = false; completedSegments.clear(); hiddenMarkers = hiddenA = hiddenB = false; markers.clear(); saved = {}; playlists = {}; pass.reset(); active = navigationIndex = std::numeric_limits<std::size_t>::max(); }
     bool saveMarkers(double rate, int repeats) {
         if (!markers.complete()) return false;
         Segment segment{markers.a, markers.b, rate, repeats};
