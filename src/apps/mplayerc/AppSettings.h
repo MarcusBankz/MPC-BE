@@ -595,7 +595,7 @@ public:
 	bool abAutomatic = false, abOnly = false, abSwitch = false;
 	bool abPauseList = true;
 	bool bRememberRotation = true;
-	unsigned abRepeats = 3;
+	int abRepeats = 3;
 	double abRate = 1.0;
 	bool			fUseInternalSelectTrackLogic;
 	CStringW		strSubtitlesLanguageOrder;

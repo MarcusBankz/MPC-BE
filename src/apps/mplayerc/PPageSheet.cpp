@@ -40,7 +40,7 @@ BOOL CCompactABPrefs::OnInitDialog()
 	const auto& s = AfxGetAppSettings();
 	SyncModes();
 	CreateToolTip();
-	SetDlgItemInt(IDC_AB_REPEATS, s.abRepeats, FALSE);
+	SetDlgItemInt(IDC_AB_REPEATS, s.abRepeats, TRUE);
 	CString rate; rate.Format(L"%.3g", s.abRate);
 	SetDlgItemText(IDC_AB_RATE, rate);
 	return TRUE;
@@ -54,12 +54,12 @@ BOOL CCompactABPrefs::OnCommand(WPARAM w, LPARAM l)
 BOOL CCompactABPrefs::OnApply()
 {
 	BOOL ok = FALSE;
-	const UINT repeats = GetDlgItemInt(IDC_AB_REPEATS, &ok, FALSE);
+	const int repeats = static_cast<int>(GetDlgItemInt(IDC_AB_REPEATS, &ok, TRUE));
 	CString value; GetDlgItemText(IDC_AB_RATE, value);
 	wchar_t* end = nullptr;
 	const double rate = wcstod(value.GetString(), &end);
-	if (!ok || repeats > 100000 || !end || *end || !std::isfinite(rate) || rate < 0.125 || rate > 8.0) {
-		AfxMessageBox(L"Enter a repeat count from 0 to 100000 and a speed from 0.125 to 8.");
+	if (!ok || repeats < -1 || repeats > 100000 || !end || *end || !std::isfinite(rate) || rate < 0.125 || rate > 8.0) {
+		AfxMessageBox(L"Enter a pass count from -1 to 100000 and a speed from 0.125 to 8.");
 		return FALSE;
 	}
 	auto& s = AfxGetAppSettings();

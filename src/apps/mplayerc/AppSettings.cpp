@@ -955,7 +955,10 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	abSwitch = abAutomatic || abOnly; // preserve legacy activation default
 	profile.ReadBool(L"A-B Playback", L"SwitchVideos", abSwitch);
 	profile.ReadBool(L"A-B Playback", L"PauseList", abPauseList);
-	profile.ReadUInt(L"A-B Playback", L"Repeats", abRepeats, 0, 100000);
+	if (!profile.ReadInt(L"A-B Playback", L"Passes", abRepeats, -1, 100000)) {
+		unsigned legacy=3; profile.ReadUInt(L"A-B Playback", L"Repeats", legacy, 0, 100000);
+		abRepeats=legacy?static_cast<int>(legacy):-1;
+	}
 	profile.ReadDouble(L"A-B Playback", L"Rate", abRate, 0.125, 8.0);
 
 	m_VRSettings.Load();
@@ -1699,7 +1702,7 @@ void CAppSettings::SaveSettings()
 	profile.WriteBool(L"A-B Playback", L"SegmentsOnly", abOnly);
 	profile.WriteBool(L"A-B Playback", L"SwitchVideos", abSwitch);
 	profile.WriteBool(L"A-B Playback", L"PauseList", abPauseList);
-	profile.WriteUInt(L"A-B Playback", L"Repeats", abRepeats);
+	profile.WriteInt(L"A-B Playback", L"Passes", abRepeats);
 	profile.WriteDouble(L"A-B Playback", L"Rate", abRate);
 
 	profile.WriteInt(IDS_R_SETTINGS, IDS_RS_ONTOP, iOnTop);

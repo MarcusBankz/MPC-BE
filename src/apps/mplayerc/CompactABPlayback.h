@@ -15,9 +15,9 @@ struct Segment {
     Time start = 0;
     Time end = 0;
     double rate = 1.0;
-    unsigned repeats = 1; // zero means indefinitely
+    int repeats = 1; // -1 infinite, zero skips playback
     bool valid() const {
-        return start >= 0 && end > start && std::isfinite(rate) && rate > 0;
+        return start >= 0 && end > start && std::isfinite(rate) && rate > 0 && repeats >= -1 && repeats <= 100000;
     }
 };
 
@@ -27,7 +27,7 @@ struct SavedList {
     std::vector<std::size_t> order(bool continuous) const {
         std::vector<std::size_t> result;
         for (std::size_t i = 0; i < segments.size(); ++i)
-            if (segments[i].valid()) result.push_back(i);
+            if (segments[i].valid() && segments[i].repeats != 0) result.push_back(i);
         if (continuous || chronological)
             std::stable_sort(result.begin(), result.end(), [&](auto a, auto b) {
                 return segments[a].start < segments[b].start;
@@ -38,7 +38,7 @@ struct SavedList {
 
 enum class Boundary { none, repeat, advance };
 struct PassState {
-    unsigned completed = 0;
+    int completed = 0;
     bool infiniteOverride = false;
     bool finishCurrent = false;
 
@@ -51,8 +51,9 @@ struct PassState {
     void finish() { finishCurrent = true; }
     Boundary atEnd(const Segment& segment) {
         if (finishCurrent) { reset(); return Boundary::advance; }
-        if (infiniteOverride || segment.repeats == 0) return Boundary::repeat;
-        if (completed < std::numeric_limits<unsigned>::max()) ++completed;
+        if (segment.repeats == 0) { reset(); return Boundary::advance; }
+        if (infiniteOverride || segment.repeats == -1) return Boundary::repeat;
+        if (completed < std::numeric_limits<int>::max()) ++completed;
         if (completed < segment.repeats) return Boundary::repeat;
         reset();
         return Boundary::advance;
@@ -95,7 +96,7 @@ struct Playback {
     void suspend() { enabled = false; }
     void resume() { enabled = true; }
     void resetMedia() { enabled = true; autoSession = false; completedSegments.clear(); hiddenMarkers = hiddenA = hiddenB = false; markers.clear(); saved = {}; pass.reset(); active = navigationIndex = std::numeric_limits<std::size_t>::max(); }
-    bool saveMarkers(double rate, unsigned repeats) {
+    bool saveMarkers(double rate, int repeats) {
         if (!markers.complete()) return false;
         Segment segment{markers.a, markers.b, rate, repeats};
         if (!segment.valid()) return false;
@@ -103,7 +104,7 @@ struct Playback {
         return true;
     }
     bool activate(std::size_t index) {
-        if (index >= saved.segments.size() || !saved.segments[index].valid()) return false;
+        if (index >= saved.segments.size() || !saved.segments[index].valid() || saved.segments[index].repeats == 0) return false;
         active = navigationIndex = index; pass.reset(); return true;
     }
     Boundary boundary(Time position) {
