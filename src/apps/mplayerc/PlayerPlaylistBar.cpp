@@ -1173,6 +1173,12 @@ void CPlayerPlaylistBar::LoadState(CFrameWnd *pParent)
 
 	bool visible = false;
 	AfxGetProfile().ReadBool(section, L"Visible", visible);
+	AfxGetProfile().ReadInt(section,L"PreferredDock",m_preferredDock);
+	if(m_preferredDock!=AFX_IDW_DOCKBAR_LEFT) m_preferredDock=AFX_IDW_DOCKBAR_RIGHT;
+	int side=m_preferredDock;
+	if(AfxGetProfile().ReadInt(section,L"DockState",side) && (side==AFX_IDW_DOCKBAR_TOP || side==AFX_IDW_DOCKBAR_BOTTOM)) AfxGetProfile().WriteInt(section,L"DockState",m_preferredDock);
+	AfxGetProfile().ReadInt(section,L"DockPosX",reinterpret_cast<int&>(m_lastFloatingPoint.x));
+	AfxGetProfile().ReadInt(section,L"DockPosY",reinterpret_cast<int&>(m_lastFloatingPoint.y));
 	if (visible) {
 		ShowWindow(SW_SHOW);
 		m_bVisible = true;
@@ -1186,6 +1192,8 @@ void CPlayerPlaylistBar::SaveState()
 	__super::SaveState();
 
 	const CString section = L"ToolBars\\" + m_strSettingName;
+	AfxGetProfile().WriteInt(section,L"PreferredDock",m_preferredDock);
+	if(!IsFloating() && m_lastFloatingPoint!=CPoint(-1,-1)) { AfxGetProfile().WriteInt(section,L"DockPosX",m_lastFloatingPoint.x); AfxGetProfile().WriteInt(section,L"DockPosY",m_lastFloatingPoint.y); }
 	AfxGetProfile().WriteBool(section, L"Visible", IsWindowVisible() || m_bVisible || (AfxGetAppSettings().bHidePlaylistFullScreen && m_bHiddenDueToFullscreen));
 }
 
@@ -2843,22 +2851,54 @@ void CPlayerPlaylistBar::ResizeListColumn()
 	}
 }
 
+void CPlayerPlaylistBar::ToggleManualDock()
+{
+	if (IsFloating()) {
+		if (auto* frame=GetParentFrame()) { CRect r; frame->GetWindowRect(&r); m_lastFloatingPoint=r.TopLeft(); }
+		m_pMainFrame->DockControlBar(this,m_preferredDock);
+	} else {
+		const auto side=GetParent()->GetDlgCtrlID();
+		if(side==AFX_IDW_DOCKBAR_LEFT || side==AFX_IDW_DOCKBAR_RIGHT) m_preferredDock=side;
+		CPoint p=m_lastFloatingPoint;
+		if(p==CPoint(-1,-1)) { CRect r; m_pMainFrame->GetWindowRect(&r); p=CPoint(r.right,r.top); }
+		MONITORINFO mi={sizeof(mi)};
+		if(::GetMonitorInfoW(::MonitorFromPoint(p,MONITOR_DEFAULTTONEAREST),&mi)) { p.x=std::clamp<LONG>(p.x,mi.rcWork.left,mi.rcWork.right-40); p.y=std::clamp<LONG>(p.y,mi.rcWork.top,mi.rcWork.bottom-40); }
+		m_pMainFrame->FloatControlBar(this,p);
+	}
+	m_pMainFrame->RecalcLayout();
+}
+
+void CPlayerPlaylistBar::SelectManualDock(CPoint point)
+{
+	CMenu menu; menu.CreatePopupMenu();
+	menu.AppendMenuW(MF_STRING | (m_preferredDock==AFX_IDW_DOCKBAR_LEFT?MF_CHECKED:0),1,L"Dock Left");
+	menu.AppendMenuW(MF_STRING | (m_preferredDock==AFX_IDW_DOCKBAR_RIGHT?MF_CHECKED:0),2,L"Dock Right");
+	const auto cmd=menu.TrackPopupMenu(TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,this);
+	if(!cmd) return;
+	m_preferredDock=cmd==1?AFX_IDW_DOCKBAR_LEFT:AFX_IDW_DOCKBAR_RIGHT;
+	if(!IsFloating()) { m_pMainFrame->DockControlBar(this,m_preferredDock); m_pMainFrame->RecalcLayout(); }
+}
+
 void CPlayerPlaylistBar::OnWindowPosChanged(WINDOWPOS* lpwndpos)
 {
 	__super::OnWindowPosChanged(lpwndpos);
 	if (IsFloating()) {
 		CFrameWnd* frame = GetParentFrame();
-		if (frame && frame != m_pMainFrame && DarkTheme::IsActive()) {
-			DarkTheme::EnableForWindow(frame->GetSafeHwnd());
-			const COLORREF caption = RGB(32,32,32), text = RGB(210,210,210);
-			::DwmSetWindowAttribute(frame->GetSafeHwnd(),35,&caption,sizeof(caption));
-			::DwmSetWindowAttribute(frame->GetSafeHwnd(),36,&text,sizeof(text));
-		} else if (frame && frame != m_pMainFrame) DarkTheme::DisableForWindow(frame->GetSafeHwnd());
-	}
+		if (frame && frame != m_pMainFrame && frame->GetSafeHwnd()!=m_playlistThemedFrame) {
+			m_playlistThemedFrame=frame->GetSafeHwnd();
+			if(DarkTheme::IsActive()) {
+				DarkTheme::EnableForWindow(m_playlistThemedFrame);
+				const COLORREF caption=RGB(32,32,32), text=RGB(210,210,210), border=RGB(46,48,52);
+				::DwmSetWindowAttribute(m_playlistThemedFrame,34,&border,sizeof(border));
+				::DwmSetWindowAttribute(m_playlistThemedFrame,35,&caption,sizeof(caption));
+				::DwmSetWindowAttribute(m_playlistThemedFrame,36,&text,sizeof(text));
+			}
+		}
+	} else m_playlistThemedFrame=nullptr;
 
 	if (lpwndpos->flags & SWP_HIDEWINDOW) {
 		m_bVisible = false;
-		m_pMainFrame->SetFocus();
+		if(::GetForegroundWindow()==m_pMainFrame->GetSafeHwnd()) m_pMainFrame->SetFocus();
 	} else if (lpwndpos->flags & SWP_SHOWWINDOW) {
 		m_bVisible = true;
 	}
@@ -3259,9 +3299,7 @@ void CPlayerPlaylistBar::OnLButtonDblClk(UINT nFlags, CPoint point)
 	CRect rcBar;
 	GetClientRect(&rcBar);
 
-	if (!rcBar.PtInRect(point)) {
-		__super::OnLButtonDblClk(nFlags, point);
-	}
+	if (!rcBar.PtInRect(point)) return; // docking is explicit
 }
 
 void CPlayerPlaylistBar::OnLButtonDown(UINT nFlags, CPoint point)
@@ -3269,9 +3307,8 @@ void CPlayerPlaylistBar::OnLButtonDown(UINT nFlags, CPoint point)
 	CRect rcBar;
 	GetClientRect(&rcBar);
 
-	if (!rcBar.PtInRect(point)) {
-		__super::OnLButtonDown(nFlags, point);
-	}
+	if (!rcBar.PtInRect(point)) return;
+	if (m_tab_buttons[DOCK].r.PtInRect(point)) { ToggleManualDock(); return; }
 
 	if (m_tab_buttons[MENU].r.PtInRect(point)) {
 		TOnMenu();
@@ -3484,6 +3521,7 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 	ScreenToClient(&pt);
 
 	if (rcBar.PtInRect(pt)) {
+		if (m_tab_buttons[DOCK].r.PtInRect(pt)) { SelectManualDock(p); return; }
 		TOnMenu(true);
 		return;
 	}
@@ -4067,7 +4105,7 @@ void CPlayerPlaylistBar::TCalcLayout()
 	const int wSysButton = rcTabBar.Height();
 
 	m_rcTPage = rcTabBar;
-	m_rcTPage.right = rcTabBar.right - wSysButton;
+	m_rcTPage.right = rcTabBar.right - wSysButton * 2;
 
 	m_tab_buttons[RIGHT].bVisible = false;
 	m_tab_buttons[LEFT].bVisible = false;
@@ -4079,22 +4117,24 @@ void CPlayerPlaylistBar::TCalcLayout()
 	m_tab_buttons[MENU].r = rcTabBar;
 	m_tab_buttons[MENU].r.left = rcTabBar.right - wSysButton;
 	m_tab_buttons[MENU].r.right = m_tab_buttons[MENU].r.left + wSysButton;
+	m_tab_buttons[DOCK].r = m_tab_buttons[MENU].r;
+	m_tab_buttons[DOCK].r.OffsetRect(-wSysButton,0);
 
 
-	if (wTsSize > rcTabBar.right - wSysButton || m_cntOffset > 0) {
+	if (wTsSize > rcTabBar.right - wSysButton * 2 || m_cntOffset > 0) {
 		m_rcTPage.left = rcTabBar.left + wSysButton;
-		m_rcTPage.right = rcTabBar.right - wSysButton * 2 - 3;
+		m_rcTPage.right = rcTabBar.right - wSysButton * 3 - 3;
 		m_tab_buttons[LEFT].r = rcTabBar;
 		m_tab_buttons[RIGHT].r = rcTabBar;
 		m_tab_buttons[LEFT].bVisible = true;
 		m_tab_buttons[RIGHT].bVisible = true;
-		m_tab_buttons[RIGHT].r.left = rcTabBar.right - wSysButton * 2;
+		m_tab_buttons[RIGHT].r.left = rcTabBar.right - wSysButton * 3;
 		m_tab_buttons[RIGHT].r.right = m_tab_buttons[RIGHT].r.left + wSysButton;
 		m_tab_buttons[LEFT].r.left = rcTabBar.left;
 		m_tab_buttons[LEFT].r.right = m_tab_buttons[LEFT].r.left + wSysButton;
 
 	}
-	else if (wTsSize <= rcTabBar.right - wSysButton) {
+	else if (wTsSize <= rcTabBar.right - wSysButton * 2) {
 		m_rcTPage.left = rcTabBar.left;
 	}
 
@@ -4118,7 +4158,7 @@ void CPlayerPlaylistBar::TCalcLayout()
 	CRect rcWindow, rcClient;
 	GetWindowRect(&rcWindow);
 	GetClientRect(&rcClient);
-	const int width = wSysButton * (m_tabs.size() > 1 ? 3 : 1) + m_tabs[0].r.Width() + (rcWindow.Width() - rcClient.Width()) * 2 - 3;
+	const int width = wSysButton * (m_tabs.size() > 1 ? 4 : 2) + m_tabs[0].r.Width() + (rcWindow.Width() - rcClient.Width()) * 2 - 3;
 	const CSize cz(width + (SysVersion::IsWin8orLater() ? m_pMainFrame->GetSystemMetricsDPI(SM_CXVSCROLL) : SM_CXVSCROLL),
 				   rcTabBar.Height() * 3 + (AfxGetAppSettings().bShowPlaylistSearchBar ? m_nSearchBarHeight * 2 : 0));
 	m_szMinFloat = m_szMinHorz = m_szMinVert = m_szFixedFloat = cz;
@@ -4326,7 +4366,7 @@ void CPlayerPlaylistBar::TOnMenu(bool bUnderCursor)
 	if (dockBarID == AFX_IDW_DOCKBAR_TOP) {
 		flags |= MF_CHECKED | MFT_RADIOCHECK;
 	}
-	positionPlaylistSubMenu.AppendMenuW(flags, ID_PLSMENU_POSITION_TOP, ResStr(IDS_PLAYLIST_POSITION_TOP));
+	// Top docking is intentionally unavailable for this playlist.
 
 	flags = MF_BYPOSITION | MF_STRING | MF_ENABLED;
 	if (dockBarID == AFX_IDW_DOCKBAR_RIGHT) {
@@ -4338,7 +4378,7 @@ void CPlayerPlaylistBar::TOnMenu(bool bUnderCursor)
 	if (dockBarID == AFX_IDW_DOCKBAR_BOTTOM) {
 		flags |= MF_CHECKED | MFT_RADIOCHECK;
 	}
-	positionPlaylistSubMenu.AppendMenuW(flags, ID_PLSMENU_POSITION_BOTTOM, ResStr(IDS_PLAYLIST_POSITION_BOTTOM));
+	// Bottom docking is intentionally unavailable for this playlist.
 
 	flags = MF_BYPOSITION | MF_STRING | MF_ENABLED;
 	if (dockBarID == AFX_IDW_DOCKBAR_FLOAT) {

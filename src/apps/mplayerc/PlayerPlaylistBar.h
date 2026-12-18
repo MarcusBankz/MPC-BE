@@ -160,6 +160,11 @@ private:
 	bool m_bHiddenDueToFullscreen = false;
 
 	bool m_bVisible = false;
+	int m_preferredDock = AFX_IDW_DOCKBAR_RIGHT;
+	CPoint m_lastFloatingPoint = CPoint(-1,-1);
+	HWND m_playlistThemedFrame = nullptr;
+	void ToggleManualDock();
+	void SelectManualDock(CPoint point);
 
 	CFont m_font;
 	void ScaleFontInternal();
@@ -218,17 +223,19 @@ private:
 	enum {
 		LEFT,
 		RIGHT,
-		MENU
+		MENU,
+		DOCK
 	};
 	struct tab_button_t {
 		CString name;
 		CRect r;
 		bool bVisible = false;
 	};
-	tab_button_t m_tab_buttons[3] = {
+	tab_button_t m_tab_buttons[4] = {
 		{L"<"},
 		{L">"},
-		{L"::", {}, true}
+		{L"::", {}, true},
+		{L"\x2194", {}, true}
 	};
 
 	struct HICONDeleter {
@@ -316,6 +323,7 @@ public:
 	~CPlayerPlaylistBar();
 
 	BOOL Create(CWnd* pParentWnd, UINT defDockBarID);
+	bool ManualDockOnly() const override { return true; }
 
 	virtual void ReloadTranslatableResources();
 

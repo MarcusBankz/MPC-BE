@@ -59,6 +59,21 @@ struct Playlists {
     }
 };
 
+// Per-media Pan & Scan snapshot; independent of saved segment playlists.
+struct VideoTransform {
+    bool stored = false;
+    bool enabled = false;
+    double zoomX = 1.0, zoomY = 1.0, posX = 0.5, posY = 0.5;
+    int rotation = 0;
+    bool valid() const {
+        return stored && std::isfinite(zoomX) && std::isfinite(zoomY) &&
+            std::isfinite(posX) && std::isfinite(posY) &&
+            zoomX >= 0.2 && zoomX <= 5.0 && zoomY >= 0.2 && zoomY <= 5.0 &&
+            posX >= 0.0 && posX <= 1.0 && posY >= 0.0 && posY <= 1.0 &&
+            rotation >= 0 && rotation < 360 && rotation % 90 == 0;
+    }
+};
+
 enum class Boundary { none, repeat, advance };
 struct PassState {
     int completed = 0;

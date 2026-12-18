@@ -780,6 +780,9 @@ public:
 	CompactAB::SavedList data;
 	CompactAB::Playlists playlists;
 	CompactAB::Playback baseline;
+	CompactAB::VideoTransform transform;
+	bool transformDirty=false;
+	CString transformTip;
 	REFERENCE_TIME baseA,baseB;
 	bool baseHasA,baseHasB,paused=false,closing=false,dirty=false;
 	CToolTipCtrl tips;
@@ -843,10 +846,31 @@ public:
 	}
 	int selected=-1;
 	CompactABManager(CMainFrame* f)
-		: CDialog(IDD_COMPACT_AB_MANAGER,f),frame(f),data(f->m_compactAB.saved),playlists(f->m_compactAB.playlists),baseline(f->m_compactAB),
+		: CDialog(IDD_COMPACT_AB_MANAGER,f),frame(f),data(f->m_compactAB.saved),playlists(f->m_compactAB.playlists),baseline(f->m_compactAB),transform(f->m_abTransform),
 		  baseA(f->m_abRepeatPositionA),baseB(f->m_abRepeatPositionB),
 		  baseHasA(f->m_abRepeatPositionAEnabled),baseHasB(f->m_abRepeatPositionBEnabled) {}
 	CListCtrl* List() { return segmentList.GetSafeHwnd()?&segmentList:nullptr; }
+	void SyncTransform() {
+		const bool available=frame->m_abStorageOK && !frame->m_abDataPath.IsEmpty() && !frame->m_bAudioOnly;
+		GetDlgItem(IDC_AB_TRANSFORM_SET)->EnableWindow(available);
+		GetDlgItem(IDC_AB_TRANSFORM_REMEMBER)->EnableWindow(available && transform.valid());
+		CheckDlgButton(IDC_AB_TRANSFORM_REMEMBER,transform.valid() && transform.enabled?BST_CHECKED:BST_UNCHECKED);
+		if(transform.valid()) {
+			transformTip.Format(L"Saved transform: %s\nZoom X: %.3fx   Y: %.3fx\nRotation: %d degrees\nTranslation X: %.3f   Y: %.3f",
+				transform.enabled?L"enabled":L"disabled",transform.zoomX,transform.zoomY,transform.rotation,transform.posX,transform.posY);
+		} else transformTip=L"No saved transform. Use Set Current to capture the current video.";
+		if(tips.GetSafeHwnd()) tips.UpdateTipText(transformTip,GetDlgItem(IDC_AB_TRANSFORM_INFO));
+	}
+	void CaptureTransform() {
+		if(!frame->m_abStorageOK || frame->m_abDataPath.IsEmpty() || frame->m_bAudioOnly) return;
+		CompactAB::VideoTransform value;
+		value.stored=value.enabled=true;
+		value.zoomX=frame->m_ZoomX; value.zoomY=frame->m_ZoomY;
+		value.posX=frame->m_PosX; value.posY=frame->m_PosY;
+		value.rotation=frame->m_pCAP?frame->m_pCAP->GetRotation():0;
+		if(!value.valid()) { AfxMessageBox(L"Current video transform could not be captured."); return; }
+		transform=value; transformDirty=true; SyncTransform();
+	}
 	CompactAB::Time Duration() const {
 		REFERENCE_TIME d=0; if(frame->m_pMS) frame->m_pMS->GetDuration(&d); return d/10000;
 	}
@@ -1043,10 +1067,16 @@ public:
 		if(!Capture()) return false;
 		const bool chrono=IsDlgButtonChecked(IDC_AB_CHRONO)==BST_CHECKED;
 		dirty=dirty || chrono!=data.chronological; data.chronological=chrono;
-		if(!dirty) return true;
+		if(!dirty && !transformDirty) return true;
+		const auto oldTransform=frame->m_abTransform;
+		if(transformDirty) frame->m_abTransform=transform;
+		if(!dirty) {
+			if(!frame->SaveCompactAB()) { frame->m_abTransform=oldTransform; AfxMessageBox(L"Could not save video transform."); return false; }
+			transformDirty=false; SyncTransform(); return true;
+		}
 		StorePlaylist(); const auto old=frame->m_compactAB.saved; const auto oldLists=frame->m_compactAB.playlists;
 		frame->m_compactAB.saved=data; frame->m_compactAB.playlists=playlists;
-		if(!frame->SaveCompactAB()) { frame->m_compactAB.saved=old; frame->m_compactAB.playlists=oldLists; AfxMessageBox(L"Could not save A-B metadata."); return false; }
+		if(!frame->SaveCompactAB()) { frame->m_abTransform=oldTransform; frame->m_compactAB.saved=old; frame->m_compactAB.playlists=oldLists; AfxMessageBox(L"Could not save A-B metadata."); return false; }
 		frame->m_compactAB.saved=old; frame->StopCompactAB(); frame->m_compactAB.saved=data;
 		frame->m_compactAB.active=frame->m_compactAB.navigationIndex=std::numeric_limits<size_t>::max(); frame->m_compactAB.pass.reset(); frame->m_compactAB.completedSegments.clear();
 		const auto& prefs=AfxGetAppSettings(); const auto playlist=frame->m_compactAB.playlists.current();
@@ -1055,7 +1085,7 @@ public:
 		frame->m_compactAB.autoSession=localAuto || prefs.abAutomatic || prefs.abOnly;
 		if(frame->m_compactAB.autoSession && !frame->m_compactAB.hiddenMarkers) frame->m_compactAB.resume();
 		playlists=frame->m_compactAB.playlists;
-		dirty=false; Snapshot(); Refresh(selected); return true;
+		dirty=false; transformDirty=false; Snapshot(); Refresh(selected); SyncTransform(); return true;
 	}
 	void Pause(bool want) {
 		if(want && frame->GetMediaState()==State_Running) { frame->SendMessageW(WM_COMMAND,ID_PLAY_PAUSE); paused=true; }
@@ -1122,7 +1152,7 @@ protected:
 		ABTrace("init: begin",true); CDialog::OnInitDialog(); const auto& s=AfxGetAppSettings();
 		if(!segmentList.SubclassDlgItem(IDC_AB_LIST,this) || !playlistCombo.SubclassDlgItem(IDC_AB_PLAYLIST,this)) { PostMessage(WM_CLOSE); return FALSE; }
         ABTrace("init: controls attached");
-        segmentList.SetExtendedStyle(LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
+        segmentList.SetExtendedStyle(LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER|LVS_EX_GRIDLINES);
         const wchar_t* columns[]={L"Start",L"End",L"Speed",L"Passes",L"Name"};
         for(int i=0;i<5;++i) segmentList.InsertColumn(i,columns[i],i==0||i==4?LVCFMT_LEFT:i==1?LVCFMT_RIGHT:LVCFMT_CENTER,30);
         SizeColumns();
@@ -1132,15 +1162,26 @@ protected:
 		SyncModes();
 		tips.Create(this,TTS_ALWAYSTIP); tips.SetMaxTipWidth(350); tips.Activate(TRUE);
 		tips.AddTool(GetDlgItem(IDC_AB_PLAYLIST_AUTO),L"Autoplay Playlist");
+		transformTip=L"No saved transform.";
+		tips.AddTool(GetDlgItem(IDC_AB_TRANSFORM_INFO),transformTip);
+		SyncTransform();
+		if(DarkTheme::IsActive()) {
+			::SetWindowTheme(tips.GetSafeHwnd(),L"",L"");
+			tips.SetTipBkColor(RGB(32,32,32)); tips.SetTipTextColor(RGB(230,230,230));
+		}
 		RefreshPlaylists();
 		SetDlgItemText(IDC_AB_PLAYLIST_MENU,L"\x2699");
 		tips.AddTool(GetDlgItem(IDC_AB_PLAYLIST_MENU),L"Manage Playlists");
 		for (UINT id : {IDC_AB_AUTO,IDC_AB_ONLY,IDC_AB_SWITCH,IDC_AB_SEEK_ACROSS}) tips.AddTool(GetDlgItem(id),id);
 		CheckDlgButton(IDC_AB_PAUSE,s.abPauseList?BST_CHECKED:BST_UNCHECKED);
 		ABTrace("init: theme"); DarkTheme::ThemeDialog(GetSafeHwnd());
-		if(DarkTheme::IsActive()) { const COLORREF border=RGB(46,48,52); ::DwmSetWindowAttribute(m_hWnd,34,&border,sizeof(border)); }
+		if(DarkTheme::IsActive()) { const COLORREF border=RGB(46,48,52); ::DwmSetWindowAttribute(m_hWnd,34,&border,sizeof(border));
+            segmentList.SetBkColor(RGB(32,32,32));
+            segmentList.SetTextBkColor(RGB(32,32,32));
+            segmentList.SetTextColor(RGB(221,221,221));
+        }
 		Refresh(frame->m_compactAB.hasActive()?static_cast<int>(frame->m_compactAB.active):0);
-		ready=true; Pause(s.abPauseList); ABTrace("init: complete"); return TRUE;
+		ready=true; segmentList.Invalidate(FALSE); Pause(s.abPauseList); ABTrace("init: complete"); return TRUE;
 	}
 	void OnOK() override { Finish(true); }
 	void OnCancel() override { Finish(false); }
@@ -1175,6 +1216,18 @@ protected:
     BOOL OnNotify(WPARAM w,LPARAM l,LRESULT* result) override {
         const auto* hdr=reinterpret_cast<const NMHDR*>(l);
         if(hdr && hdr->idFrom==IDC_AB_LIST) {
+            if(hdr->code==NM_CUSTOMDRAW && ready && DarkTheme::IsActive()) {
+                auto* draw=reinterpret_cast<NMLVCUSTOMDRAW*>(l);
+                if(draw->nmcd.dwDrawStage==CDDS_PREPAINT) { *result=CDRF_NOTIFYITEMDRAW; return TRUE; }
+                if(draw->nmcd.dwDrawStage==CDDS_ITEMPREPAINT) {
+                    const auto item=static_cast<int>(draw->nmcd.dwItemSpec);
+                    if(item>=0 && item<segmentList.GetItemCount() && (segmentList.GetItemState(item,LVIS_SELECTED)&LVIS_SELECTED)) {
+                        draw->clrText=RGB(240,235,250); draw->clrTextBk=RGB(84,57,116);
+                        draw->nmcd.uItemState &= ~(CDIS_SELECTED|CDIS_FOCUS);
+                        *result=CDRF_NEWFONT; return TRUE;
+                    }
+                }
+            }
             if(hdr->code==NM_DBLCLK && ready && !refreshing && !closing) { const auto* click=reinterpret_cast<const NMITEMACTIVATE*>(l); if(click->iItem>=0) Play(); *result=0; return TRUE; }
             if(hdr->code==LVN_ITEMCHANGED && ready && !refreshing && !closing) {
                 const auto* change=reinterpret_cast<const NMLISTVIEW*>(l);
@@ -1208,6 +1261,11 @@ protected:
             return TRUE;
         }
 		if(HIWORD(w)!=BN_CLICKED) return CDialog::OnCommand(w,l);
+		if(id==IDC_AB_TRANSFORM_SET) { CaptureTransform(); return TRUE; }
+		if(id==IDC_AB_TRANSFORM_REMEMBER) {
+			if(transform.valid()) { transform.enabled=IsDlgButtonChecked(id)==BST_CHECKED; transformDirty=true; }
+			SyncTransform(); return TRUE;
+		}
 		if(id==IDC_AB_CLOSE) { Finish(true); return TRUE; }
 		if(id==IDC_AB_PLAYLIST_ADD) { AddMenu(); return TRUE; }
 		if(id==IDC_AB_PLAYLIST_MENU) { PlaylistMenu(); return TRUE; }
@@ -1443,7 +1501,7 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
 
 	m_wndPlaylistBar.Create(this, AFX_IDW_DOCKBAR_RIGHT);
 	m_wndPlaylistBar.SetBarStyle(m_wndPlaylistBar.GetBarStyle() | CBRS_TOOLTIPS | CBRS_FLYBY | CBRS_SIZE_DYNAMIC);
-	m_wndPlaylistBar.EnableDocking(CBRS_ALIGN_ANY);
+	m_wndPlaylistBar.EnableDocking(CBRS_ALIGN_LEFT|CBRS_ALIGN_RIGHT);
 	m_wndPlaylistBar.SetHeight(100);
 	m_dockingbars.emplace_back(&m_wndPlaylistBar);
 
@@ -1686,8 +1744,8 @@ void CMainFrame::OnClose()
 	s.bToggleShader = m_bToggleShader;
 	s.bToggleShaderScreenSpace = m_bToggleShaderScreenSpace;
 
-	s.dZoomX = m_ZoomX;
-	s.dZoomY = m_ZoomY;
+	s.dZoomX = m_abTransformApplied?m_abNormalZoomX:m_ZoomX;
+	s.dZoomY = m_abTransformApplied?m_abNormalZoomY:m_ZoomY;
 
 	m_wndPlaylistBar.SavePlaylist();
 
@@ -5455,6 +5513,7 @@ void CMainFrame::OnFilePostOpenMedia(std::unique_ptr<OpenMediaData>& pOMD)
 	}
 	s.nCLSwitches &= ~CLSW_OPEN;
 	LoadCompactAB();
+	ApplyRememberedTransform();
 
 	SendNowPlayingToApi();
 
@@ -5562,6 +5621,9 @@ void CMainFrame::OnFilePostOpenMedia(std::unique_ptr<OpenMediaData>& pOMD)
 void CMainFrame::OnFilePostCloseMedia()
 {
 	DLog(L"CMainFrame::OnFilePostCloseMedia() : start");
+	RestoreNormalTransform();
+	m_abTransform={};
+	m_abGapLastPosition=-1;
 	m_compactAB.resetMedia();
 	m_abDataPath.Empty();
 	m_abStorageOK = true;
@@ -8373,8 +8435,12 @@ void CMainFrame::OnUpdateViewSubresync(CCmdUI* pCmdUI)
 
 void CMainFrame::OnViewPlaylist()
 {
+	if(m_wndPlaylistBar.IsWindowVisible() && m_wndPlaylistBar.IsFloating()) {
+		if(auto* frame=m_wndPlaylistBar.GetParentFrame(); frame && ::GetForegroundWindow()!=frame->GetSafeHwnd()) { frame->SetForegroundWindow(); m_wndPlaylistBar.SetFocus(); return; }
+	}
 	ShowControlBarInternal(&m_wndPlaylistBar, !m_wndPlaylistBar.IsWindowVisible());
 	if (m_wndPlaylistBar.IsWindowVisible()) {
+		if(m_wndPlaylistBar.IsFloating()) if(auto* frame=m_wndPlaylistBar.GetParentFrame()) frame->SetForegroundWindow();
 		m_wndPlaylistBar.SetFocus();
 	}
 }
@@ -17932,6 +17998,7 @@ void CMainFrame::SeekTo(REFERENCE_TIME rtPos, bool bShowOSD/* = true*/)
 		if (!ValidateSeek(rtPos, stop)) {
 			return;
 		}
+		m_abGapLastPosition=-1; // Explicit seek is not a natural marker crossing.
 
 		m_pMS->SetPositions(&rtPos, AM_SEEKING_AbsolutePositioning, nullptr, AM_SEEKING_NoPositioning);
 
@@ -20306,10 +20373,13 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		ScreenToClient(&pt);
 		CRect client;
 		GetClientRect(&client);
-		if (pt.y >= 0 && pt.y < height && result == HTCLIENT) {
+		if (pt.y >= 0 && pt.y < height && pt.x >= client.left && pt.x < client.right) {
 			const int right = client.right;
-			// Native maximize hit testing enables Windows 11 Snap Layouts.
-			if (pt.x >= right - height * 2 && pt.x < right - height && (GetStyle() & WS_MAXIMIZEBOX)) return HTMAXBUTTON;
+			// Use the painted maximize cell even when the base frame reports a caption hit.
+			// Keep the native top resize edge on restored windows.
+			if (pt.x >= right - height * 2 && pt.x < right - height && (GetStyle() & WS_MAXIMIZEBOX)
+				&& (result == HTCLIENT || result == HTCAPTION || IsZoomed())) return HTMAXBUTTON;
+			if (result != HTCLIENT) return result;
 			if (pt.x < height * 2 || pt.x >= right - height * 4 || CompactCaptionControls(client, height).PtInRect(pt)) return HTCLIENT;
 			return HTCAPTION;
 		}
@@ -20317,6 +20387,15 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 	}
 	if (compact && message == WM_NCLBUTTONDOWN && wParam == HTMAXBUTTON) {
 		PostMessageW(WM_SYSCOMMAND, IsZoomed() ? SC_RESTORE : SC_MAXIMIZE); return 0;
+	}
+	if (compact && message == WM_NCLBUTTONUP && wParam == HTMAXBUTTON) return 0;
+	if (compact && message == WM_NCMOUSEMOVE && wParam == HTMAXBUTTON) {
+		LRESULT dwmResult=0;
+		::DwmDefWindowProc(m_hWnd,message,wParam,lParam,&dwmResult);
+		CRect client; GetClientRect(&client);
+		CRect button(client.right-height*2,0,client.right-height,height);
+		InvalidateRect(&button,FALSE);
+		return dwmResult;
 	}
 	if (compact && message == WM_RBUTTONDOWN) {
 		const CPoint pt(static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam)));
@@ -22193,10 +22272,36 @@ static bool ABReadSegments(const rapidjson::Value& list,CompactAB::SavedList& sa
     }
     return true;
 }
+void CMainFrame::ApplyRememberedTransform()
+{
+	if(!m_abTransform.valid() || !m_abTransform.enabled || m_bAudioOnly) return;
+	m_abNormalZoomX=m_ZoomX; m_abNormalZoomY=m_ZoomY;
+	m_abNormalPosX=m_PosX; m_abNormalPosY=m_PosY;
+	m_abNormalRotationOffset=m_sessionRotationOffset;
+	m_abTransformApplied=true;
+	m_ZoomX=m_abTransform.zoomX; m_ZoomY=m_abTransform.zoomY;
+	m_PosX=m_abTransform.posX; m_PosY=m_abTransform.posY;
+	if(m_pCAP && SUCCEEDED(m_pCAP->SetRotation(m_abTransform.rotation))) {
+		if(m_pCAP_preview) m_pCAP_preview->SetRotation(m_abTransform.rotation);
+	}
+	MoveVideoWindow(false,true);
+}
+
+void CMainFrame::RestoreNormalTransform()
+{
+	if(!m_abTransformApplied) return;
+	m_ZoomX=m_abNormalZoomX; m_ZoomY=m_abNormalZoomY;
+	m_PosX=m_abNormalPosX; m_PosY=m_abNormalPosY;
+	m_sessionRotationOffset=m_abNormalRotationOffset;
+	m_abTransformApplied=false;
+}
+
 void CMainFrame::LoadCompactAB()
 try
 {
 	m_compactAB.resetMedia();
+	m_abTransform={};
+	m_abGapLastPosition=-1;
 	m_abStorageOK = true;
 	m_abDataPath.Empty();
 	if (GetPlaybackMode() != PM_FILE) return;
@@ -22212,6 +22317,21 @@ try
 		rapidjson::Document doc;
 		doc.Parse(bytes.c_str());
         if(!in.is_open() || doc.HasParseError() || !doc.IsObject()) m_abStorageOK=false;
+        if(m_abStorageOK && doc.HasMember("videoTransform")) {
+            const auto& t=doc["videoTransform"];
+            CompactAB::VideoTransform value;
+            if(t.IsObject() && t.HasMember("enabled") && t["enabled"].IsBool() &&
+                t.HasMember("zoomX") && t["zoomX"].IsNumber() && t.HasMember("zoomY") && t["zoomY"].IsNumber() &&
+                t.HasMember("posX") && t["posX"].IsNumber() && t.HasMember("posY") && t["posY"].IsNumber() &&
+                t.HasMember("rotation") && t["rotation"].IsInt()) {
+                value.stored=true; value.enabled=t["enabled"].GetBool();
+                value.zoomX=t["zoomX"].GetDouble(); value.zoomY=t["zoomY"].GetDouble();
+                value.posX=t["posX"].GetDouble(); value.posY=t["posY"].GetDouble();
+                value.rotation=t["rotation"].GetInt();
+            }
+            if(value.valid()) m_abTransform=value;
+            else m_abStorageOK=false;
+        }
         auto& lists=m_compactAB.playlists;
         if(m_abStorageOK && doc.HasMember("abPlaylists")) {
             if(!doc.HasMember("abPlaylistVersion") || !doc["abPlaylistVersion"].IsInt() || doc["abPlaylistVersion"].GetInt()!=1 || !doc["abPlaylists"].IsArray()) m_abStorageOK=false;
@@ -22240,17 +22360,18 @@ try
             if(doc.HasMember("abChronological") && doc["abChronological"].IsBool()) m_compactAB.saved.chronological=doc["abChronological"].GetBool();
             if(m_abStorageOK && !m_compactAB.saved.segments.empty()) ABNewPlaylist(lists).list=m_compactAB.saved;
         } else if(m_abStorageOK && doc.HasMember("abPlaylistVersion")) m_abStorageOK=false;
-        if(!m_abStorageOK) { m_compactAB.saved={}; lists={}; m_OSD.DisplayMessage(OSD_TOPLEFT,L"Invalid A-B metadata; file preserved."); return; }
+        if(!m_abStorageOK) { m_abTransform={}; m_compactAB.saved={}; lists={}; m_OSD.DisplayMessage(OSD_TOPLEFT,L"Invalid A-B metadata; file preserved."); return; }
 	} else if (ec) { m_abStorageOK=false; return; }
 	const auto& s=AfxGetAppSettings();
 	const auto playlist=m_compactAB.playlists.current(); const bool localAuto=playlist && playlist->autoplay;
 	m_compactAB.automatic=s.abAutomatic; m_compactAB.segmentsOnly=s.abOnly || (localAuto && !s.abAutomatic);
-	m_compactAB.autoSession=localAuto || (s.abSwitch && (s.abAutomatic || s.abOnly));
+	// Gap mode arms the current file independently of the switch-video jump option.
+	m_compactAB.autoSession=localAuto || (s.abAutomatic && !s.abOnly) || (s.abSwitch && (s.abAutomatic || s.abOnly));
 	// The normal position timer starts the saved segment after media-open initialization.
 	// Never seek or change graph rate synchronously from the metadata loader.
 }
 catch(const std::exception&) {
-    m_compactAB.resetMedia(); m_abStorageOK=false;
+    m_compactAB.resetMedia(); m_abTransform={}; m_abStorageOK=false;
     m_OSD.DisplayMessage(OSD_TOPLEFT,L"A-B metadata could not be loaded; file preserved.");
 }
 
@@ -22276,6 +22397,14 @@ try
     if(!lists.current() && !m_compactAB.saved.segments.empty()) ABNewPlaylist(lists);
     if(auto p=lists.current()) p->list=m_compactAB.saved;
     auto& alloc=doc.GetAllocator();
+    if(m_abTransform.valid()) {
+        rapidjson::Value t(rapidjson::kObjectType);
+        t.AddMember("enabled",m_abTransform.enabled,alloc);
+        t.AddMember("zoomX",m_abTransform.zoomX,alloc); t.AddMember("zoomY",m_abTransform.zoomY,alloc);
+        t.AddMember("posX",m_abTransform.posX,alloc); t.AddMember("posY",m_abTransform.posY,alloc);
+        t.AddMember("rotation",m_abTransform.rotation,alloc);
+        doc.RemoveMember("videoTransform"); doc.AddMember("videoTransform",t,alloc);
+    }
     rapidjson::Value all(rapidjson::kArrayType);
     for(const auto& p:lists.items) {
         rapidjson::Value entry(rapidjson::kObjectType), list(rapidjson::kArrayType);
@@ -22407,6 +22536,8 @@ bool CMainFrame::SeekAcrossCompactAB(REFERENCE_TIME delta)
 bool CMainFrame::AdvanceCompactAB(REFERENCE_TIME position)
 {
 	if (m_eMediaLoadState!=MLS_LOADED || !m_pMS || m_abSeeking || !m_compactAB.enabled || (!m_bGraphEventComplete && GetMediaState()!=State_Running)) return false;
+	const REFERENCE_TIME previous=m_abGapLastPosition;
+	m_abGapLastPosition=position;
 	if (!m_compactAB.hasActive()) {
 		if (!m_compactAB.autoSession || m_abRepeatPositionAEnabled || m_abRepeatPositionBEnabled) return false;
 		if (m_compactAB.segmentsOnly) {
@@ -22414,7 +22545,9 @@ bool CMainFrame::AdvanceCompactAB(REFERENCE_TIME position)
 		} else if (m_compactAB.automatic) {
 			for (auto index : m_compactAB.saved.order(true)) {
 				const auto& candidate=m_compactAB.saved.segments[index];
-				if (position/10000>=candidate.start && position/10000<candidate.end && std::find(m_compactAB.completedSegments.begin(),m_compactAB.completedSegments.end(),index)==m_compactAB.completedSegments.end() && ActivateCompactAB(index)) return true;
+				const bool inside=position/10000>=candidate.start && position/10000<candidate.end;
+				const bool crossed=previous>=0 && position>=previous && previous/10000<candidate.start && position/10000>=candidate.start;
+				if ((inside || crossed) && std::find(m_compactAB.completedSegments.begin(),m_compactAB.completedSegments.end(),index)==m_compactAB.completedSegments.end() && ActivateCompactAB(index)) return true;
 			}
 		}
 		return false;
@@ -22463,7 +22596,14 @@ bool CMainFrame::AdvanceCompactAB(REFERENCE_TIME position)
 		SendMessageW(WM_COMMAND,ID_PLAY_PAUSE);
 		return true;
 	}
+	const REFERENCE_TIME endPosition=seg.end*10000;
 	StopCompactAB(); m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
+	// Resume normal-speed footage at B, not beyond a short adjacent segment.
+	if(m_compactAB.autoSession && m_compactAB.automatic && !m_compactAB.segmentsOnly && position>endPosition) {
+		m_abSeeking=true; SeekTo(endPosition,false); m_abSeeking=false;
+		m_abGapLastPosition=endPosition;
+		return true;
+	}
 	return false;
 }
 

@@ -1444,6 +1444,12 @@ BOOL CSCBMiniDockFrameWnd::Create(CWnd* pParent, DWORD dwBarStyle)
 
 void CSCBMiniDockFrameWnd::OnNcLButtonDown(UINT nHitTest, CPoint point)
 {
+    if (nHitTest == HTCAPTION) {
+        if (auto* bar = GetSizingControlBar(); bar && bar->ManualDockOnly()) {
+            CMiniFrameWnd::OnNcLButtonDown(nHitTest, point);
+            return;
+        }
+    }
     if (nHitTest == HTCAPTION || nHitTest == HTCLOSE)
     {
         baseCSCBMiniDockFrameWnd::OnNcLButtonDown(nHitTest, point);

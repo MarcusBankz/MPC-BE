@@ -108,6 +108,7 @@ public:
         m_pDockSite->DelayRecalcLayout();
     }
 
+    virtual bool ManualDockOnly() const { return false; }
     virtual COLORREF ColorThemeRGB(const int iR, const int iG, const int iB) const { return 0; }
     virtual int ScaleX(const int x) const { return x; }
     virtual int ScaleY(const int y) const { return y; }

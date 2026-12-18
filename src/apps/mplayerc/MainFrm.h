@@ -343,6 +343,13 @@ class CMainFrame : public CFrameWnd, public CDropTarget, public CDPI
 	bool m_abStorageOK = true;
 	CString m_abDataPath;
 	double m_abPreviousRate = 1.0;
+	REFERENCE_TIME m_abGapLastPosition = -1;
+	CompactAB::VideoTransform m_abTransform;
+	bool m_abTransformApplied = false;
+	double m_abNormalZoomX = 1.0, m_abNormalZoomY = 1.0, m_abNormalPosX = 0.5, m_abNormalPosY = 0.5;
+	int m_abNormalRotationOffset = 0;
+	void ApplyRememberedTransform();
+	void RestoreNormalTransform();
 	void LoadCompactAB();
 	bool SaveCompactAB();
 	bool ActivateCompactAB(size_t index, REFERENCE_TIME target=-1);
