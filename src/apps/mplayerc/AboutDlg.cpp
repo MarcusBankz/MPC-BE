@@ -51,8 +51,9 @@ BOOL CAboutDlg::OnInitDialog()
 	m_appname += L" (64-bit)";
 #endif
 
+	m_strVersionNumber.Append(L"MPC-NX v2.1.1 Portable (MPC-BE ");
 	m_strVersionNumber.Append(MPC_VERSION_WSTR);
-	m_strVersionNumber.Append(L" (Custom V2.0.6.6)");
+	m_strVersionNumber.Append(L")");
 #if (MPC_VERSION_STATUS == 0)
 	m_strVersionNumber.Append(L" dev");
 #endif
