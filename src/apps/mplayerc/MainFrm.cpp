@@ -8294,6 +8294,7 @@ void CMainFrame::OnShaderToggle1()
 	if (m_pCAP) {
 		RepaintVideo();
 	}
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncShaderPrefs();
 }
 
 void CMainFrame::OnShaderToggle2()
@@ -8312,6 +8313,7 @@ void CMainFrame::OnShaderToggle2()
 	if (m_pCAP) {
 		RepaintVideo();
 	}
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncShaderPrefs();
 }
 
 void CMainFrame::OnD3DFullscreenToggle()
@@ -9959,6 +9961,7 @@ void CMainFrame::OnSelectShaders()
 	if (IDOK != CShaderCombineDlg(GetModalParent(), bEnableD3D11).DoModal()) {
 		return;
 	}
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncShaderPrefs();
 }
 
 void CMainFrame::OnMenuAudioOption()

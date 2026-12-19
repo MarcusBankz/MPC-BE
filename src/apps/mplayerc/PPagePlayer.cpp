@@ -142,14 +142,15 @@ BOOL CPPagePlayer::OnInitDialog()
 		// Keep legacy localized resources, but hide migrated sections.
 		const UINT ids[] = {IDC_RADIO4, IDC_RADIO5, IDC_RADIO6, IDC_COMBO1, IDC_COMBO2,
 			IDC_CHECK11, IDC_CHECK1, IDC_DVD_POS, IDC_FILE_POS, IDC_CHECK2, IDC_CHECK4,
-			IDC_EDIT3, IDC_SPIN3, IDC_EDIT1, IDC_SPIN1, IDC_CHECK10};
+			IDC_EDIT3, IDC_SPIN3, IDC_EDIT1, IDC_SPIN1, IDC_CHECK10, IDC_EDIT2, IDC_EDIT4, IDC_SPIN2, IDC_SPIN4};
 		for (UINT id : ids) if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
 		CRect left(0, 77, 122, 191), history(123, 0, 296, 134);
-		MapDialogRect(&left); MapDialogRect(&history);
+		CRect network(123, 191, 296, 264);
+		MapDialogRect(&left); MapDialogRect(&history); MapDialogRect(&network);
 		for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
 			if (child->GetDlgCtrlID() != IDC_STATIC) continue;
 			CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
-			if (left.PtInRect(rect.TopLeft()) || history.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
+			if (left.PtInRect(rect.TopLeft()) || history.PtInRect(rect.TopLeft()) || network.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
 		}
 	}
 	RevertPending();
@@ -284,8 +285,6 @@ BOOL CPPagePlayer::OnApply()
 		s.iMultipleInst = m_iMultipleInst;
 		s.bTrayIcon = !!m_bTrayIcon;
 		s.dwPriority = !m_bPriority ? NORMAL_PRIORITY_CLASS : ABOVE_NORMAL_PRIORITY_CLASS;
-		s.iNetworkTimeout = m_edtNetworkTimeout;
-		s.iNetworkReceiveTimeout = m_edtNetworkReceiveTimeout;
 		pFrame->ShowTrayIcon(s.bTrayIcon);
 		::SetPriorityClass(::GetCurrentProcess(), s.dwPriority);
 	}

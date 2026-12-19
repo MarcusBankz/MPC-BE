@@ -357,7 +357,16 @@ void CCompactSettingPrefs::RevertPending()
 	if (!GetSafeHwnd()) return;
 	m_loading = true;
 	const auto& s = AfxGetAppSettings();
-	if (m_id == IDD_PREF_REMOTE) {
+	if (m_id == IDD_PREF_NETWORK) {
+		SetDlgItemInt(IDC_EDIT2, s.iNetworkTimeout, FALSE);
+		SetDlgItemInt(IDC_EDIT4, s.iNetworkReceiveTimeout, FALSE);
+	} else if (m_id == IDD_PREF_SHADERS) {
+		auto* frame = AfxGetMainFrame();
+		CheckDlgButton(IDC_CHECK1, frame->m_bToggleShader ? BST_CHECKED : BST_UNCHECKED);
+		CheckDlgButton(IDC_CHECK2, frame->m_bToggleShaderScreenSpace ? BST_CHECKED : BST_UNCHECKED);
+		GetDlgItem(IDC_CHECK1)->EnableWindow(!s.ShaderList.empty());
+		GetDlgItem(IDC_CHECK2)->EnableWindow(!s.ShaderListScreenSpace.empty() || !s.Shaders11PostScale.empty());
+	} else if (m_id == IDD_PREF_REMOTE) {
 		CheckDlgButton(IDC_CHECK1, s.bWinLirc ? BST_CHECKED : BST_UNCHECKED);
 		SetDlgItemText(IDC_EDIT1, s.strWinLircAddr);
 		GetDlgItem(IDC_EDIT1)->EnableWindow(s.bWinLirc);
@@ -402,6 +411,26 @@ void CCompactSettingPrefs::RevertPending()
 BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 {
 	if (!m_loading && l && HIWORD(w) == BN_CLICKED) {
+		if (m_id == IDD_PREF_SHADERS) {
+			auto* frame = AfxGetMainFrame();
+			switch (LOWORD(w)) {
+			case IDC_CHECK1:
+				if (frame->m_bToggleShader != (IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED)) frame->OnShaderToggle1();
+				break;
+			case IDC_CHECK2:
+				if (frame->m_bToggleShaderScreenSpace != (IsDlgButtonChecked(IDC_CHECK2) == BST_CHECKED)) frame->OnShaderToggle2();
+				break;
+			case IDC_BUTTON1:
+				frame->OnSelectShaders();
+				break;
+			case IDC_BUTTON2:
+				frame->OnViewShaderEditor();
+				break;
+			default: return CPPageBase::OnCommand(w, l);
+			}
+			RevertPending();
+			return TRUE;
+		}
 		if (m_id == IDD_PREF_REMOTE && LOWORD(w) == IDC_CHECK1) {
 			GetDlgItem(IDC_EDIT1)->EnableWindow(IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED);
 		}
@@ -458,7 +487,7 @@ BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 
 BOOL CCompactSettingPrefs::OnSetActive()
 {
-	if (m_id == IDD_PREF_OSD_INFO) RevertPending();
+	if (m_id == IDD_PREF_OSD_INFO || m_id == IDD_PREF_SHADERS) RevertPending();
 	if (m_id == IDD_PREF_SUB_SYNC) SyncSubtitleDelay();
 	return CPPageBase::OnSetActive();
 }
@@ -466,7 +495,18 @@ BOOL CCompactSettingPrefs::OnSetActive()
 BOOL CCompactSettingPrefs::OnApply()
 {
 	auto& s = AfxGetAppSettings();
-	if (m_id == IDD_PREF_REMOTE) {
+	if (m_id == IDD_PREF_NETWORK) {
+		BOOL validConnection = FALSE, validReceive = FALSE;
+		const UINT connection = GetDlgItemInt(IDC_EDIT2, &validConnection, FALSE);
+		const UINT receive = GetDlgItemInt(IDC_EDIT4, &validReceive, FALSE);
+		if (!validConnection || !validReceive || connection < APP_NETTIMEOUT_MIN || connection > APP_NETTIMEOUT_MAX
+			|| receive < APP_NETRECEIVETIMEOUT_MIN || receive > APP_NETRECEIVETIMEOUT_MAX) {
+			AfxMessageBox(L"Connection timeout must be 2-60 seconds; receiving timeout must be 2-10 seconds.");
+			return FALSE;
+		}
+		s.iNetworkTimeout = static_cast<int>(connection);
+		s.iNetworkReceiveTimeout = static_cast<int>(receive);
+	} else if (m_id == IDD_PREF_REMOTE) {
 		s.bWinLirc = IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED;
 		GetDlgItemText(IDC_EDIT1, s.strWinLircAddr);
 		if (s.bWinLirc) s.WinLircClient.Connect(s.strWinLircAddr);
@@ -558,6 +598,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_videoSizingPrefs);
 	AddPage(&m_transformPrefs);
 	AddPage(&m_color);
+	AddPage(&m_shaderPrefs);
 	AddPage(&m_sync);
 	AddPage(&m_volumePrefs);
 	AddPage(&m_audio);
@@ -586,6 +627,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_perfRAM);
 	AddPage(&m_perfGPU);
 	AddPage(&m_perfMemory);
+	AddPage(&m_networkPrefs);
 	AddPage(&m_youtube);
 	AddPage(&m_webserver);
 	AddPage(&m_tuner);
@@ -661,6 +703,7 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Video::Video Sizing & Aspect Ratio",
 			L"Video::Video Transformations",
 			L"Video::Color Adjustments",
+			L"Video::Video Processing & Shaders",
 			L"Video::Synchronization",
 			L"Audio::Volume & Amplification",
 			L"Filters & Renderers::Audio Rendering",
@@ -689,6 +732,7 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Performance::RAM Preloading",
 			L"Performance::GPU Preloading",
 			L"Performance::Memory & Resource Management",
+			L"Advanced::Network & Streaming",
 			L"Advanced::Online Video",
 			L"Advanced::Web Server",
 			L"Advanced::Capture & Tuner",
@@ -813,6 +857,8 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEDVD, L"Location of the DVD drive or the \"\"VIDEO_TS\"\" folder | Default | User defined path: | Preferred language for DVD Navigator | Menu | Audio | Subtitles | Additional settings | Allow closed captions in 'Line 21 Decoder' | Start playback from Main Title" },
 		{ IDD_PREF_SPEED, L"Playback speed increments | Do not reset speed for session" },
 		{ IDD_PREF_VOLUME_STEPS, L"Volume | Balance | Amplification | Maximum volume | Allow dangerous levels | Small | Medium | Large | Volume increments" },
+		{ IDD_PREF_NETWORK, L"Network timeouts | Connection | Receiving data | Streaming | seconds" },
+		{ IDD_PREF_SHADERS, L"Video Processing | Shaders | Pre-resize | Post-resize | Shader Combiner | Shader Editor" },
 		{ IDD_PREF_REMOTE, L"WinLIRC | Remote control | Server address | Remote command assignments" },
 		{ IDD_PREF_PERF_PLAYBACK, L"Coming in V3 | Playback & Video Switching | Performance" },
 		{ IDD_PREF_PERF_RAM, L"Coming in V3 | RAM Preloading | Memory limit | Delay | Duration" },
@@ -977,7 +1023,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_remotePrefs || GetActivePage() == &m_subPositionPrefs || GetActivePage() == &m_subSyncPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_networkPrefs || GetActivePage() == &m_remotePrefs || GetActivePage() == &m_subPositionPrefs || GetActivePage() == &m_subSyncPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -998,6 +1044,7 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				else if (GetActivePage() == &m_repeatPrefs) m_repeatPrefs.RevertPending();
 				else if (GetActivePage() == &m_videoSizingPrefs) m_videoSizingPrefs.RevertPending();
 				else if (GetActivePage() == &m_transformPrefs) m_transformPrefs.RevertPending();
+				else if (GetActivePage() == &m_networkPrefs) m_networkPrefs.RevertPending();
 				else if (GetActivePage() == &m_remotePrefs) m_remotePrefs.RevertPending();
 				else if (GetActivePage() == &m_subPositionPrefs) m_subPositionPrefs.RevertPending();
 				else if (GetActivePage() == &m_subSyncPrefs) m_subSyncPrefs.RevertPending();

@@ -183,6 +183,8 @@ private:
 	CCompactSettingPrefs m_subSyncPrefs{IDD_PREF_SUB_SYNC};
 	CCompactSettingPrefs m_osdInfoPrefs{IDD_PREF_OSD_INFO};
 	CCompactSettingPrefs m_remotePrefs{IDD_PREF_REMOTE};
+	CCompactSettingPrefs m_networkPrefs{IDD_PREF_NETWORK};
+	CCompactSettingPrefs m_shaderPrefs{IDD_PREF_SHADERS};
 	CPPageBase m_perfPlayback{IDD_PREF_PERF_PLAYBACK};
 	CPPageBase m_perfRAM{IDD_PREF_PERF_RAM};
 	CPPageBase m_perfGPU{IDD_PREF_PERF_GPU};
@@ -210,6 +212,7 @@ public:
 	void SyncRepeatMode();
 	void SyncPlaylistDock();
 	void SyncOSDInfo() { m_osdInfoPrefs.RevertPending(); }
+	void SyncShaderPrefs() { m_shaderPrefs.RevertPending(); }
 	void SyncSubtitleDelay() { m_subSyncPrefs.SyncSubtitleDelay(); }
 	BOOL PreTranslateMessage(MSG* msg) override;
 private:

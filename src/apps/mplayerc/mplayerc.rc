@@ -610,6 +610,32 @@ BEGIN
     LTEXT "These controls are disabled. No settings are stored or applied in V2.",IDC_STATIC,10,145,276,24
 END
 
+IDD_PREF_NETWORK DIALOGEX 0, 0, 296, 264
+STYLE DS_SETFONT | WS_CHILD
+CAPTION "Network & Streaming"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    GROUPBOX "Network timeouts",IDC_STATIC,5,5,286,60
+    LTEXT "Connection (seconds):",IDC_STATIC,10,18,145,10
+    EDITTEXT IDC_EDIT2,160,16,55,13,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT "Receiving data (seconds):",IDC_STATIC,10,37,145,10
+    EDITTEXT IDC_EDIT4,160,35,55,13,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT "Online Video contains yt-dlp, streaming addresses and user agent settings.",IDC_STATIC,10,75,276,24
+END
+
+IDD_PREF_SHADERS DIALOGEX 0, 0, 296, 264
+STYLE DS_SETFONT | WS_CHILD
+CAPTION "Video Processing & Shaders"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    GROUPBOX "Pixel shaders (live)",IDC_STATIC,5,5,286,82
+    CONTROL "Enable pre-resize pixel shaders",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,18,270,10
+    CONTROL "Enable post-resize pixel shaders",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,34,270,10
+    PUSHBUTTON "Shader Combiner...",IDC_BUTTON1,10,55,125,14
+    PUSHBUTTON "Shader Editor",IDC_BUTTON2,145,55,125,14
+    LTEXT "Uses the existing renderer-specific shader chains. Scaling filters remain in Video Rendering.",IDC_STATIC,10,95,276,28
+END
+
 IDD_PREF_AUDIO_TRACKS DIALOGEX 0, 0, 296, 264
 STYLE DS_SETFONT | WS_CHILD
 CAPTION "Track Selection & Synchronization"
