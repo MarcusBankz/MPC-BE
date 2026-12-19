@@ -132,7 +132,7 @@ private:
 	CCompactABPrefs       m_abPrefs;
 	CCompactRepeatPrefs   m_repeatPrefs;
 	CCompactSettingPrefs m_speedPrefs{IDD_PREF_SPEED};
-	CCompactSettingPrefs m_volumePrefs{IDD_PREF_VOLUME_STEPS};
+	CPPageAudio m_volumePrefs{IDD_PREF_VOLUME_STEPS};
 	CCompactSettingPrefs m_seekingPrefs{IDD_PREF_SEEKING};
 	CPPageDVD             m_dvd;
 	CPPageCapture         m_tuner;

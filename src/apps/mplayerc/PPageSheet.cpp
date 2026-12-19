@@ -191,10 +191,7 @@ void CCompactSettingPrefs::RevertPending()
 	if (m_id == IDD_PREF_SPEED) {
 		FillCombo(IDC_COMBOSPEEDSTEP, s.nSpeedStep, true);
 		CheckDlgButton(IDC_CHECK9, s.bSpeedNotReset ? BST_CHECKED : BST_UNCHECKED);
-	} else if (m_id == IDD_PREF_VOLUME_STEPS) {
-		FillCombo(IDC_VOLUME_SMALL, s.nVolumeStepSmall, false);
-		FillCombo(IDC_COMBOVOLUME, s.nVolumeStep, false);
-		FillCombo(IDC_VOLUME_LARGE, s.nVolumeStepLarge, false);
+
 	} else if (m_id == IDD_PREF_SEEKING) {
 		CheckDlgButton(IDC_CHECK3, s.fFastSeek ? BST_CHECKED : BST_UNCHECKED);
 		SetDlgItemInt(IDC_EDIT1, s.nJumpDistS, FALSE);
@@ -226,11 +223,6 @@ BOOL CCompactSettingPrefs::OnApply()
 	if (m_id == IDD_PREF_SPEED) {
 		s.nSpeedStep = ReadCombo(IDC_COMBOSPEEDSTEP, s.nSpeedStep);
 		s.bSpeedNotReset = IsDlgButtonChecked(IDC_CHECK9) == BST_CHECKED;
-	} else if (m_id == IDD_PREF_VOLUME_STEPS) {
-		s.nVolumeStepSmall = ReadCombo(IDC_VOLUME_SMALL, s.nVolumeStepSmall);
-		s.nVolumeStep = ReadCombo(IDC_COMBOVOLUME, s.nVolumeStep);
-		s.nVolumeStepLarge = ReadCombo(IDC_VOLUME_LARGE, s.nVolumeStepLarge);
-		AfxGetMainFrame()->m_wndToolBar.m_volctrl.SetPageSize(s.nVolumeStep);
 	} else if (m_id == IDD_PREF_SEEKING) {
 		BOOL validS = FALSE, validM = FALSE, validL = FALSE;
 		const UINT small = GetDlgItemInt(IDC_EDIT1, &validS, FALSE);
@@ -376,8 +368,8 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Video::Video Rendering & Sizing",
 			L"Video::Color Adjustments",
 			L"Video::Synchronization",
-			L"Audio::Volume & Amplification (Increments)",
-			L"Audio::Audio Output",
+			L"Audio::Volume & Amplification",
+			L"Filters & Renderers::Audio Rendering",
 			L"Audio::Audio Processing",
 			L"Subtitles::General Behavior & Selection",
 			L"Subtitles::Appearance",
@@ -498,7 +490,7 @@ BOOL CPPageSheet::OnEraseBkgnd(CDC* pDC)
 static CString PreferencesResourceLabels(UINT_PTR id)
 {
 	static const struct { UINT id; const wchar_t* labels; } index[] = {
-		{ IDD_PPAGEAUDIO, L"Audio renderer | Properties | Dual output | Audio | Volume | Min | Max | Balance | Amplification | Maximum volume | Allow dangerous levels | Audio open settings | Auto-load audio files | Reset | Prefer external audio files over embedded audio track" },
+		{ IDD_PPAGEAUDIO, L"Audio renderer | Properties | Dual output" },
 		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Output sample format: | Int16 | Int24 | Int32 | Float | Audio time shift (ms): | Small stereo speakers | Default" },
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Tray icon | Process priority above normal | Network timeouts | Connection | Receiving data" },
 		{ IDD_PREF_TOOLBAR, L"Controls size | Toolbar size" },
@@ -509,7 +501,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_TIMELINE, L"Seek bar text" },
 		{ IDD_PPAGEDVD, L"Location of the DVD drive or the \"\"VIDEO_TS\"\" folder | Default | User defined path: | Preferred language for DVD Navigator | Menu | Audio | Subtitles | Additional settings | Allow closed captions in 'Line 21 Decoder' | Start playback from Main Title" },
 		{ IDD_PREF_SPEED, L"Playback speed increments | Do not reset speed for session" },
-		{ IDD_PREF_VOLUME_STEPS, L"Volume increments | Small | Medium | Large" },
+		{ IDD_PREF_VOLUME_STEPS, L"Volume | Balance | Amplification | Maximum volume | Allow dangerous levels | Small | Medium | Large | Volume increments | Auto-load audio files | Prefer external audio files over embedded audio track" },
 		{ IDD_PREF_SEEKING, L"Fast seek on keyframe | Jump distances | Small jump | Medium jump | Large jump | milliseconds | Default" },
 		{ IDD_COMPACT_REPEAT_PREFS, L"Repeat mode | Off | All | One | Shuffle playlist items" },
 		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Seek Across Saved A/B Segments | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
@@ -666,7 +658,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_volumePrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -690,7 +682,6 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				else if (GetActivePage() == &m_timelinePrefs) m_timelinePrefs.RevertPending();
 				else if (GetActivePage() == &m_playback) m_playback.RevertPending();
 				else if (GetActivePage() == &m_speedPrefs) m_speedPrefs.RevertPending();
-				else if (GetActivePage() == &m_volumePrefs) m_volumePrefs.RevertPending();
 				else if (GetActivePage() == &m_seekingPrefs) m_seekingPrefs.RevertPending();
 			}
 			UpdateRevertPage();

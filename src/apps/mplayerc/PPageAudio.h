@@ -30,6 +30,9 @@ class CPPageAudio : public CPPageBase
 	DECLARE_DYNAMIC(CPPageAudio)
 
 private:
+	UINT m_pageId;
+	CComboBox m_smallStep, m_mediumStep, m_largeStep;
+	void LoadVolumeSteps();
 	struct audioDeviceInfo_t {
 		CStringW friendlyName;
 		CLSID clsid = GUID_NULL;
@@ -41,7 +44,8 @@ private:
 	int m_oldVolume = 0; //not very nice solution
 
 public:
-	CPPageAudio();
+	explicit CPPageAudio(UINT id = IDD_PPAGEAUDIO);
+	void OnVolumeStepChanged() { SetModified(); }
 	virtual ~CPPageAudio();
 
 	enum { IDD = IDD_PPAGEAUDIO };
