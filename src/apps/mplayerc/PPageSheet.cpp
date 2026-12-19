@@ -35,22 +35,47 @@ void CCompactABPrefs::SyncModes()
 	CheckDlgButton(IDC_AB_ONLY,s.abOnly?BST_CHECKED:BST_UNCHECKED);
 	CheckDlgButton(IDC_AB_SWITCH,s.abSwitch?BST_CHECKED:BST_UNCHECKED);
 	CheckDlgButton(IDC_AB_SEEK_ACROSS,s.abSeekAcross?BST_CHECKED:BST_UNCHECKED);
+	if (!m_loading) RefreshPending();
 }
 BOOL CCompactABPrefs::OnInitDialog()
 {
 	CPPageBase::OnInitDialog();
-	const auto& s = AfxGetAppSettings();
-	SyncModes();
 	CreateToolTip();
-	SetDlgItemInt(IDC_AB_REPEATS, s.abRepeats, TRUE);
-	CString rate=Rate2String(s.abRate);
-	SetDlgItemText(IDC_AB_RATE, rate);
+	RevertPending();
 	return TRUE;
 }
+void CCompactABPrefs::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	m_loading = true;
+	const auto& s = AfxGetAppSettings();
+	SyncModes();
+	SetDlgItemInt(IDC_AB_REPEATS, s.abRepeats, TRUE);
+	SetDlgItemText(IDC_AB_RATE, Rate2String(s.abRate));
+	m_loading = false;
+	RefreshPending();
+}
+
+void CCompactABPrefs::RefreshPending()
+{
+	if (m_loading || !GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	BOOL valid = FALSE;
+	const int passes = static_cast<int>(GetDlgItemInt(IDC_AB_REPEATS, &valid, TRUE));
+	CString rate;
+	GetDlgItemText(IDC_AB_RATE, rate);
+	m_pending = !valid || passes != s.abRepeats || rate != Rate2String(s.abRate)
+		|| (IsDlgButtonChecked(IDC_AB_AUTO) == BST_CHECKED) != s.abAutomatic
+		|| (IsDlgButtonChecked(IDC_AB_ONLY) == BST_CHECKED) != s.abOnly
+		|| (IsDlgButtonChecked(IDC_AB_SWITCH) == BST_CHECKED) != s.abSwitch
+		|| (IsDlgButtonChecked(IDC_AB_SEEK_ACROSS) == BST_CHECKED) != s.abSeekAcross;
+	SetModified(m_pending);
+}
+
 BOOL CCompactABPrefs::OnCommand(WPARAM w, LPARAM l)
 {
 	if (l && ((LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE) || LOWORD(w)==IDC_AB_SWITCH || LOWORD(w)==IDC_AB_SEEK_ACROSS) &&
-		(HIWORD(w) == BN_CLICKED || HIWORD(w) == EN_CHANGE)) SetModified();
+		(HIWORD(w) == BN_CLICKED || HIWORD(w) == EN_CHANGE)) RefreshPending();
 	return CPPageBase::OnCommand(w,l);
 }
 BOOL CCompactABPrefs::OnApply()
@@ -71,6 +96,7 @@ BOOL CCompactABPrefs::OnApply()
 	s.abSeekAcross = IsDlgButtonChecked(IDC_AB_SEEK_ACROSS) == BST_CHECKED;
 	s.abRepeats = repeats; if(value!=Rate2String(s.abRate)) s.abRate=std::round(rate*1000.0)/1000.0;
 	AfxGetMainFrame()->UpdateCompactABPreferences();
+	RevertPending();
 	return CPPageBase::OnApply();
 }
 
@@ -242,6 +268,14 @@ BOOL CPPageSheet::OnInitDialog()
 			buttons[i]->Create(names[i],WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_PUSHBUTTON,rect,this,ids[i]);
 			buttons[i]->SetFont(GetFont());
 		}
+		// Initially supported only on the A/B page; never offer a destructive generic reset.
+		const int revertWidth = bw + bw / 2;
+		CRect revertRect(gap, y, gap + revertWidth, y + bh);
+		if (revertRect.right + gap < client.right - 3 * bw - 3 * gap &&
+			m_revertPage.Create(L"Revert Page", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, revertRect, this, 0x7F02)) {
+			m_revertPage.SetFont(GetFont());
+			m_revertPage.EnableWindow(FALSE);
+		}
 	}
 
 	if (CTreeCtrl* pTree = GetPageTreeControl()) {
@@ -345,9 +379,21 @@ BOOL CPPageSheet::PreTranslateMessage(MSG* msg)
 	return __super::PreTranslateMessage(msg);
 }
 
+void CPPageSheet::UpdateRevertPage()
+{
+	if (m_revertPage.GetSafeHwnd()) {
+		m_revertPage.EnableWindow(GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending());
+	}
+}
+
 LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 {
 	if(modelessOptions && GetSafeHwnd()) {
+		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F02 && reinterpret_cast<HWND>(lParam) == m_revertPage.GetSafeHwnd()) {
+			if (GetActivePage() == &m_abPrefs && m_abPrefs.HasPending()) m_abPrefs.RevertPending();
+			UpdateRevertPage();
+			return 0;
+		}
 		if(message==WM_CLOSE || (message==WM_COMMAND && LOWORD(wParam)==IDCANCEL)) {
 			__super::WindowProc(WM_COMMAND,MAKEWPARAM(IDCANCEL,BN_CLICKED),0);
 			if(GetSafeHwnd() && !GetActivePage()) DestroyWindow();
@@ -356,10 +402,13 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		if(message==WM_COMMAND && (LOWORD(wParam)==IDOK || LOWORD(wParam)==ID_APPLY_NOW)) {
 			const bool close=LOWORD(wParam)==IDOK;
 			if(SendMessage(PSM_APPLY) && close && GetSafeHwnd()) DestroyWindow();
+			if (GetSafeHwnd()) UpdateRevertPage();
 			return 0;
 		}
 	}
-	return __super::WindowProc(message,wParam,lParam);
+	const LRESULT result = __super::WindowProc(message,wParam,lParam);
+	if (GetSafeHwnd() && (message == PSM_CHANGED || message == PSM_UNCHANGED || message == PSM_SETCURSEL || message == WM_NOTIFY)) UpdateRevertPage();
+	return result;
 }
 
 void CPPageSheet::OnContextMenu(CWnd* /*pWnd*/, CPoint /*point*/)

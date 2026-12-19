@@ -32,6 +32,12 @@ class CCompactABPrefs : public CPPageBase {
 public:
 	CCompactABPrefs() : CPPageBase(IDD_COMPACT_AB_PREFS, IDD_COMPACT_AB_PREFS) {}
 	void SyncModes();
+	void RevertPending();
+	bool HasPending() const { return m_pending; }
+private:
+	bool m_loading = false;
+	bool m_pending = false;
+	void RefreshPending();
 protected:
 	BOOL OnInitDialog() override;
 	BOOL OnApply() override;
@@ -125,6 +131,8 @@ public:
 private:
 	CButton m_modelessOK, m_modelessCancel, m_modelessApply;
 	CEdit m_preferencesSearch;
+	CButton m_revertPage;
+	void UpdateRevertPage();
 	void FindPreferencesPage();
 protected:
 	LRESULT WindowProc(UINT message, WPARAM wParam, LPARAM lParam) override;
