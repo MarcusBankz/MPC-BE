@@ -303,8 +303,33 @@ BOOL CPPageVideo::OnInitDialog()
 
 void CPPageVideo::RevertPending()
 {
-	if (!GetSafeHwnd() || m_pageId != IDD_PREF_VIDEO_SIZING) return;
+	if (!GetSafeHwnd()) return;
 	const auto& s = AfxGetAppSettings();
+	if (m_pageId != IDD_PREF_VIDEO_SIZING) {
+		const auto& rs = s.m_VRSettings;
+		m_iVideoRendererType = m_iVideoRendererType_store = rs.iVideoRenderer;
+		SelectByItemData(m_cbVideoRenderer, rs.iVideoRenderer);
+		m_chkD3DFullscreen.SetCheck(rs.bExclusiveFullscreen);
+		m_chk10bitOutput.SetCheck(rs.ExtraSets.b10BitOutput);
+		m_chkMPCVRFullscreenControl.SetCheck(rs.ExtraSets.bMPCVRFullscreenControl);
+		m_cbEVROutputRange.SetCurSel(rs.ExtraSets.iEVROutputRange);
+		m_iEvrBuffers = rs.ExtraSets.nEVRBuffers;
+		m_bResetDevice = rs.ExtraSets.bResetDevice;
+		SelectByItemData(m_cbDX9PresentMode, rs.ExtraSets.iPresentMode);
+		SelectByItemData(m_cbDX9SurfaceFormat, rs.ExtraSets.iSurfaceFormat);
+		m_iD3D9RenderDevice = -1;
+		for (INT_PTR i = 0; i < m_D3D9GUIDNames.GetCount(); ++i) {
+			if (m_D3D9GUIDNames[i] == rs.ExtraSets.sD3DRenderDevice) { m_iD3D9RenderDevice = static_cast<int>(i); break; }
+		}
+		m_bD3D9RenderDevice = m_iD3D9RenderDevice >= 0;
+		UpdateData(FALSE);
+		OnVideoRendererChange();
+		OnSurfaceFormatChange();
+		UpdateResizerList(rs.ExtraSets.iResizer);
+		UpdateDownscalerList(rs.ExtraSets.iDownscaler);
+		SetModified(FALSE);
+		return;
+	}
 	m_cbFrameMode.SetCurSel(s.iDefaultVideoSize);
 	m_chkNoSmallUpscale.SetCheck(s.bNoSmallUpscale);
 	m_chkNoSmallDownscale.SetCheck(s.bNoSmallDownscale);

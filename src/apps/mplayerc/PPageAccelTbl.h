@@ -64,6 +64,7 @@ private:
 
 public:
 	CPPageAccelTbl();
+	void RevertPending();
 	virtual ~CPPageAccelTbl() = default;
 
 	static CString MakeAccelModLabel(BYTE fVirt);

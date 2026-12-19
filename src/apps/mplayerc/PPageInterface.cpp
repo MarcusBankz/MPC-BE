@@ -236,6 +236,25 @@ void CPPageInterface::RevertPending()
 		m_edPlsFontPercent.SetRange(100, 200);
 		m_edPlsFontPercent = s.iPlsFontPercent;
 		SyncPlaylistDisplay();
+	} else if (m_pageId == IDD_PPAGEINTERFACE) {
+		OnCancel();
+		m_UseDarkThemeCtrl.SetCheck(s.bUseDarkTheme);
+		m_chkDarkMenu.SetCheck(s.bDarkMenu);
+		m_chkDarkTitle.SetCheck(s.bDarkTitle);
+		m_chkDarkDialogs.SetCheck(s.bDarkDialogs);
+		m_fUseWin7TaskBar = s.fUseWin7TaskBar;
+		m_nThemeBrightness = m_nThemeBrightness_Old;
+		m_nThemeRed = m_nThemeRed_Old;
+		m_nThemeGreen = m_nThemeGreen_Old;
+		m_nThemeBlue = m_nThemeBlue_Old;
+		m_clrFaceABGR = m_clrFaceABGR_Old;
+		m_clrOutlineABGR = m_clrOutlineABGR_Old;
+		DarkTheme::CommitThemeColors();
+		if (DarkTheme::IsActive()) {
+			TreePropSheet::CPropPageFrameDefault::s_clrFace = DarkTheme::FaceColor();
+			DarkTheme::RefreshColors(::GetAncestor(GetSafeHwnd(), GA_ROOT));
+		}
+		Invalidate();
 	} else return;
 	UpdateData(FALSE);
 	SetModified(FALSE);
@@ -472,15 +491,10 @@ void CPPageInterface::OnClickClrDefault()
 
 	OnThemeChange();
 
-	m_nThemeBrightness_Old	= s.nThemeBrightness;
-	m_nThemeRed_Old			= s.nThemeRed;
-	m_nThemeGreen_Old		= s.nThemeGreen;
-	m_nThemeBlue_Old		= s.nThemeBlue;
 
-	m_clrFaceABGR_Old		= s.clrFaceABGR;
-	m_clrOutlineABGR_Old	= s.clrOutlineABGR;
 
 	UpdateData(FALSE);
+	SetModified();
 
 	// Reset is a one-shot (not a drag), so re-tint the Options sheet to the default colours here.
 	if (DarkTheme::IsActive()) {

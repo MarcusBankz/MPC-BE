@@ -621,6 +621,17 @@ BOOL CPPageAccelTbl::OnInitDialog()
 	// EXCEPTION: OCX Property Pages should return FALSE
 }
 
+void CPPageAccelTbl::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	m_wmcmds = s.wmcmds;
+	m_bGlobalMedia = s.bGlobalMedia;
+	UpdateData(FALSE);
+	FilterList();
+	SetModified(FALSE);
+}
+
 BOOL CPPageAccelTbl::OnApply()
 {
 	AfxGetMyApp()->UnregisterHotkeys();
