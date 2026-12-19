@@ -38,6 +38,8 @@ CPPageBase::CPPageBase(UINT nIDTemplate, UINT nIDCaption)
 			|| nIDTemplate == IDD_PPAGEINTERFACE
 			|| nIDTemplate == IDD_PPAGEWINDOWSIZE
 			|| nIDTemplate == IDD_PPAGEPLAYBACK
+			|| nIDTemplate == IDD_PPAGEMOUSE
+			|| nIDTemplate == IDD_PPAGEOSD
 			|| nIDTemplate == IDD_PPAGEMISC
 			|| nIDTemplate == IDD_PPAGESUBRENDERING
 			|| nIDTemplate == IDD_PPAGEYOUTUBE) {

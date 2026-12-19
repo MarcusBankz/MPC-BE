@@ -37,6 +37,7 @@ class CPPageMouse : public CPPageBase
 
 	CButton m_chkMouseLeftClickOpenRecent;
 	CButton m_chkMouseEasyMove;
+	CButton m_chkHideWindowedMousePointer;
 	CButton m_chkMouseLongPressLeftSpeed;
 
 	CPlayerListCtrl m_list;

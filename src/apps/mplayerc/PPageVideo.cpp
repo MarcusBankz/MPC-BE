@@ -118,11 +118,12 @@ BOOL CPPageVideo::OnInitDialog()
 		m_cbFrameMode.AddString(ResStr(IDS_FRAME_FROMOUTSIDE));
 		m_cbFrameMode.AddString(ResStr(IDS_FRAME_ZOOM1));
 		m_cbFrameMode.AddString(ResStr(IDS_FRAME_ZOOM2));
-		m_cbFrameMode.SetCurSel(s.iDefaultVideoSize);
+		m_frameModeEdited = false;
+		m_cbFrameMode.SetCurSel(AfxGetMainFrame()->m_iVideoSize);
 	
 		m_chkNoSmallUpscale.SetCheck(s.bNoSmallUpscale);
 		m_chkNoSmallDownscale.SetCheck(s.bNoSmallDownscale);
-		OnFrameModeChange();
+		RefreshFrameModeControls();
 		SetModified(FALSE);
 		return TRUE;
 	}
@@ -330,11 +331,21 @@ void CPPageVideo::RevertPending()
 		SetModified(FALSE);
 		return;
 	}
-	m_cbFrameMode.SetCurSel(s.iDefaultVideoSize);
+	m_frameModeEdited = false;
+	m_cbFrameMode.SetCurSel(AfxGetMainFrame()->m_iVideoSize);
 	m_chkNoSmallUpscale.SetCheck(s.bNoSmallUpscale);
 	m_chkNoSmallDownscale.SetCheck(s.bNoSmallDownscale);
-	OnFrameModeChange();
+	RefreshFrameModeControls();
 	SetModified(FALSE);
+}
+
+void CPPageVideo::SyncLiveFraming()
+{
+	if (m_pageId != IDD_PREF_VIDEO_SIZING || !m_cbFrameMode.GetSafeHwnd()) return;
+	// An explicit, unapplied Preferences choice takes precedence until Apply or Revert.
+	if (m_frameModeEdited) return;
+	m_cbFrameMode.SetCurSel(AfxGetMainFrame()->m_iVideoSize);
+	RefreshFrameModeControls();
 }
 
 BOOL CPPageVideo::OnApply()
@@ -342,10 +353,22 @@ BOOL CPPageVideo::OnApply()
 	if (!UpdateData()) return FALSE;
 	if (m_pageId == IDD_PREF_VIDEO_SIZING) {
 		auto& s = AfxGetAppSettings();
-		if (m_cbFrameMode.GetCurSel() != CB_ERR) s.iDefaultVideoSize = m_cbFrameMode.GetCurSel();
-		s.bNoSmallUpscale = !!m_chkNoSmallUpscale.GetCheck();
-		s.bNoSmallDownscale = !!m_chkNoSmallDownscale.GetCheck();
-		AfxGetMainFrame()->ApplyExraRendererSettings();
+		auto* frame = AfxGetMainFrame();
+		const int mode = m_cbFrameMode.GetCurSel();
+		const bool framingEdited = m_frameModeEdited && mode >= DVS_HALF && mode <= DVS_ZOOM2;
+		const bool noSmallUpscale = !!m_chkNoSmallUpscale.GetCheck();
+		const bool noSmallDownscale = !!m_chkNoSmallDownscale.GetCheck();
+		const bool scalingChanged = s.bNoSmallUpscale != noSmallUpscale || s.bNoSmallDownscale != noSmallDownscale;
+		s.bNoSmallUpscale = noSmallUpscale;
+		s.bNoSmallDownscale = noSmallDownscale;
+		m_frameModeEdited = false;
+		if (framingEdited) {
+			s.iDefaultVideoSize = mode;
+			frame->OnViewDefaultVideoFrame(ID_VIEW_VF_HALF + mode);
+		} else if (scalingChanged) {
+			frame->MoveVideoWindow();
+		}
+		SyncLiveFraming();
 		return CPPageBase::OnApply();
 	}
 
@@ -583,6 +606,13 @@ void CPPageVideo::OnSurfaceFormatChange()
 
 void CPPageVideo::OnFrameModeChange()
 {
+	m_frameModeEdited = true;
+	RefreshFrameModeControls();
+	SetModified();
+}
+
+void CPPageVideo::RefreshFrameModeControls()
+{
 	if (m_cbFrameMode.GetCurSel() == ID_VIEW_VF_FROMINSIDE - ID_VIEW_VF_HALF) {
 		m_chkNoSmallUpscale.EnableWindow(TRUE);
 		m_chkNoSmallDownscale.EnableWindow(TRUE);
@@ -590,13 +620,12 @@ void CPPageVideo::OnFrameModeChange()
 		m_chkNoSmallUpscale.EnableWindow(FALSE);
 		m_chkNoSmallDownscale.EnableWindow(FALSE);
 	}
-
-	SetModified();
 }
 
 void CPPageVideo::OnBnClickedDefault()
 {
 	if (m_pageId == IDD_PREF_VIDEO_SIZING) {
+		m_frameModeEdited = true;
 		m_cbFrameMode.SetCurSel(ID_VIEW_VF_FROMINSIDE - ID_VIEW_VF_HALF);
 		m_chkNoSmallUpscale.SetCheck(BST_UNCHECKED);
 		m_chkNoSmallUpscale.EnableWindow(TRUE);

@@ -31,9 +31,6 @@ class CPPageMisc : public CPPageBase
 private:
 	BOOL m_bPriority = FALSE;
 
-	BOOL m_bHideWindowedMousePointer = FALSE;
-	BOOL m_fLCDSupport       = FALSE;
-	BOOL m_bWinMediaControls = FALSE;
 	BOOL m_fMiniDump         = FALSE;
 	CComboBox m_cbFFmpegExePath;
 

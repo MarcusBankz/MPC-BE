@@ -32,6 +32,8 @@ class CPPageVideo : public CPPageBase
 
 private:
 	UINT m_pageId;
+	bool m_frameModeEdited = false;
+	void RefreshFrameModeControls();
 	enum { IDD = IDD_PPAGEVIDEO };
 
 	CStringArray m_D3D9GUIDNames;
@@ -63,6 +65,7 @@ private:
 public:
 	explicit CPPageVideo(UINT id = IDD_PPAGEVIDEO);
 	void RevertPending();
+	void SyncLiveFraming();
 	virtual ~CPPageVideo();
 
 protected:

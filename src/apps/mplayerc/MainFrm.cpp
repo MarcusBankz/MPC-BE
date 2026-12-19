@@ -8614,10 +8614,12 @@ void CMainFrame::OnViewZoomAutoFit()
 
 void CMainFrame::OnViewDefaultVideoFrame(UINT nID)
 {
+	if (nID < ID_VIEW_VF_HALF || nID > ID_VIEW_VF_ZOOM2) return;
 	m_iVideoSize = nID - ID_VIEW_VF_HALF;
 	m_ZoomX = m_ZoomY = 1;
 	m_PosX = m_PosY = 0.5;
 	MoveVideoWindow();
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncLiveFraming();
 }
 
 void CMainFrame::OnUpdateViewDefaultVideoFrame(CCmdUI* pCmdUI)
@@ -8655,10 +8657,7 @@ void CMainFrame::OnViewSwitchVideoFrame()
 			m_OSD.DisplayMessage(OSD_TOPLEFT, ResStr(IDS_TOUCH_WINDOW_FROM_OUTSIDE));
 			break;
 	}
-	m_iVideoSize = vs;
-	m_ZoomX = m_ZoomY = 1;
-	m_PosX = m_PosY = 0.5;
-	MoveVideoWindow();
+	OnViewDefaultVideoFrame(ID_VIEW_VF_HALF + vs);
 }
 
 void CMainFrame::OnViewKeepaspectratio()

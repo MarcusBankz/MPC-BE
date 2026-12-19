@@ -42,9 +42,6 @@ void CPPageMisc::DoDataExchange(CDataExchange* pDX)
 
 	DDX_Check(pDX, IDC_CHECK8, m_bPriority);
 
-	DDX_Check(pDX, IDC_CHECK5, m_bHideWindowedMousePointer);
-	DDX_Check(pDX, IDC_CHECK_LCD, m_fLCDSupport);
-	DDX_Check(pDX, IDC_CHECK9, m_bWinMediaControls);
 	DDX_Check(pDX, IDC_CHECK2, m_fMiniDump);
 	DDX_Control(pDX, IDC_COMBO1, m_cbFFmpegExePath);
 	DDX_Control(pDX, IDC_CHECK3, m_updaterAutoCheckCtrl);
@@ -67,24 +64,11 @@ BOOL CPPageMisc::OnInitDialog()
 	__super::OnInitDialog();
 
 	SetCursor(m_hWnd, IDC_COMBO1, IDC_HAND);
-	// Hide migrated controls in legacy translated templates as well.
-	for (UINT id : {IDC_EDIT1, IDC_EDIT2, IDC_EDIT3, IDC_BUTTON1, IDC_CHECK7}) {
-		if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
-	}
-	CRect band(0, 0, 296, 40); MapDialogRect(&band);
-	for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
-		if (child->GetDlgCtrlID() != IDC_STATIC) continue;
-		CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
-		if (band.PtInRect(rect.TopLeft()) && rect.bottom <= band.bottom) child->ShowWindow(SW_HIDE);
-	}
 
 	CAppSettings& s = AfxGetAppSettings();
 
 	m_bPriority = s.dwPriority != NORMAL_PRIORITY_CLASS;
 
-	m_bHideWindowedMousePointer = s.bHideWindowedMousePointer;
-	m_fLCDSupport = s.fLCDSupport;
-	m_bWinMediaControls = s.bWinMediaControls;
 	m_fMiniDump = s.fMiniDump;
 
 	m_cbFFmpegExePath.AddString(L"ffmpeg.exe");
@@ -96,8 +80,6 @@ BOOL CPPageMisc::OnInitDialog()
 	m_updaterAutoCheckCtrl.SetCheck(s.bUpdaterAutoCheck);
 	m_nUpdaterDelay = s.nUpdaterDelay;
 	m_updaterDelaySpin.SetRange32(1, 365);
-	// Settings management moved to General.
-	for (UINT id : {IDC_RESET_SETTINGS, IDC_EXPORT_SETTINGS}) if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
 	// Manual ZIP updates only; hide updater controls even in translated dialogs.
 	for (const int id : {IDC_CHECK3, IDC_EDIT4, IDC_SPIN1, IDC_STATIC5, IDC_STATIC6}) {
 		if (CWnd* ctrl = GetDlgItem(id)) {
@@ -117,9 +99,6 @@ void CPPageMisc::RevertPending()
 	const auto& s = AfxGetAppSettings();
 	m_bPriority = s.dwPriority != NORMAL_PRIORITY_CLASS;
 
-	m_bHideWindowedMousePointer = s.bHideWindowedMousePointer;
-	m_fLCDSupport = s.fLCDSupport;
-	m_bWinMediaControls = s.bWinMediaControls;
 	m_fMiniDump = s.fMiniDump;
 	m_cbFFmpegExePath.ResetContent();
 	m_cbFFmpegExePath.AddString(L"ffmpeg.exe");
@@ -141,9 +120,6 @@ BOOL CPPageMisc::OnApply()
 	s.dwPriority = !m_bPriority ? NORMAL_PRIORITY_CLASS : ABOVE_NORMAL_PRIORITY_CLASS;
 	::SetPriorityClass(::GetCurrentProcess(), s.dwPriority);
 
-	s.bHideWindowedMousePointer = !!m_bHideWindowedMousePointer;
-	s.fLCDSupport               = !!m_fLCDSupport;
-	s.bWinMediaControls         = !!m_bWinMediaControls;
 	s.fMiniDump                 = !!m_fMiniDump;
 	CMiniDump::SetState(s.fMiniDump);
 

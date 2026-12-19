@@ -221,6 +221,7 @@ public:
 	void SyncOSDInfo() { m_osdInfoPrefs.SyncOSDInfo(); }
 	void SyncAudioShift() { m_audioTrackPrefs.SyncAudioShift(); }
 	void SyncLiveVolume() { m_volumePrefs.SyncLiveVolume(); }
+	void SyncLiveFraming() { m_videoSizingPrefs.SyncLiveFraming(); }
 	void SyncShaderPrefs() { m_shaderPrefs.RevertPending(); }
 	void SyncSubtitleDelay() { m_subSyncPrefs.SyncSubtitleDelay(); }
 	int PendingSubtitleRenderer();

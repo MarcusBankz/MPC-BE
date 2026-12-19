@@ -419,6 +419,8 @@ void CCompactSettingPrefs::RevertPending()
 		CheckDlgButton(IDC_CHECK1, s.bWinLirc ? BST_CHECKED : BST_UNCHECKED);
 		SetDlgItemText(IDC_EDIT1, s.strWinLircAddr);
 		GetDlgItem(IDC_EDIT1)->EnableWindow(s.bWinLirc);
+		CheckDlgButton(IDC_CHECK_LCD, s.fLCDSupport ? BST_CHECKED : BST_UNCHECKED);
+		CheckDlgButton(IDC_CHECK9, s.bWinMediaControls ? BST_CHECKED : BST_UNCHECKED);
 	} else if (m_id == IDD_PREF_SUB_POSITION) {
 		CheckDlgButton(IDC_CHECK3, s.fOverridePlacement ? BST_CHECKED : BST_UNCHECKED);
 		SetDlgItemInt(IDC_EDIT2, s.nHorPos, TRUE);
@@ -599,6 +601,8 @@ BOOL CCompactSettingPrefs::OnApply()
 		GetDlgItemText(IDC_EDIT1, s.strWinLircAddr);
 		if (s.bWinLirc) s.WinLircClient.Connect(s.strWinLircAddr);
 		else s.WinLircClient.DisConnect();
+		s.fLCDSupport = IsDlgButtonChecked(IDC_CHECK_LCD) == BST_CHECKED;
+		s.bWinMediaControls = IsDlgButtonChecked(IDC_CHECK9) == BST_CHECKED;
 	} else if (m_id == IDD_PREF_SUB_POSITION) {
 		BOOL validX = FALSE, validY = FALSE;
 		const int x = static_cast<int>(GetDlgItemInt(IDC_EDIT2, &validX, TRUE));
@@ -991,7 +995,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 	static const struct { UINT id; const wchar_t* labels; } index[] = {
 		{ IDD_PPAGEAUDIO, L"Audio renderer | Properties | Dual output" },
 		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Small stereo speakers | Default" },
-		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Disable Open Disc menu | Network timeouts | Connection | Receiving data" },
+		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Disable Open Disc menu" },
 		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Hide playlist in fullscreen" },
 		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Similar files | Next on error | Skip invalid files | Determine duration" },
 		{ IDD_PREF_TOOLBAR, L"Controls size | Toolbar size" },
@@ -1003,14 +1007,14 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_SPEED, L"Playback speed increments | Do not reset speed for session" },
 		{ IDD_PREF_VOLUME_STEPS, L"Volume | Balance | Amplification | Maximum volume | Allow dangerous levels | Small | Medium | Large | Volume increments" },
 		{ IDD_PREF_SHADERS, L"Video Processing | Shaders | Pre-resize | Post-resize | Shader Combiner | Shader Editor" },
-		{ IDD_PREF_REMOTE, L"WinLIRC | Remote control | Server address | Remote command assignments" },
+		{ IDD_PREF_REMOTE, L"WinLIRC | Remote control | Server address | Remote command assignments | Enable Logitech LCD support | Use Windows Media Controls | Use Window Media Controls | System integration" },
 		{ IDD_PREF_PERF_PLAYBACK, L"Coming in V3 | Playback & Video Switching | Performance" },
 		{ IDD_PREF_PERF_RAM, L"Coming in V3 | RAM Preloading | Memory limit | Delay | Duration" },
 		{ IDD_PREF_PERF_GPU, L"Coming in V3 | GPU Preloading" },
 		{ IDD_PREF_PERF_MEMORY, L"Coming in V3 | Memory & Resource Management" },
 		{ IDD_PREF_SUB_POSITION, L"Override placement | Horizontal | Vertical | Position & Sizing | Angle | Scale | Alignment | Margins | Relative to video frame | Reset geometry" },
 		{ IDD_PREF_SUB_SYNC, L"Subtitle delay interval | Synchronization | milliseconds | Current delay | Set now | Use Subresync" },
-		{ IDD_PREF_OSD_INFO, L"Remaining time | Local time | Media filename | Show zero hours in status bar and OSD | Displayed Information & Notifications" },
+		{ IDD_PREF_OSD_INFO, L"Remaining time | Local time | Persistent media filename | Media filename | Show zero hours in status bar and OSD | Displayed Information & Notifications" },
 		{ IDD_PREF_AUDIO_TRACKS, L"Default track preference | Audio language | Subtitle language | Auto-load audio files | Search paths | Prefer external audio files over embedded audio track | Audio time shift (ms)" },
 		{ IDD_PREF_SEEKING, L"Fast seek on keyframe | Jump distances | Small jump | Medium jump | Large jump | milliseconds | Default" },
 		{ IDD_COMPACT_REPEAT_PREFS, L"Repeat mode | Off | All | One | Shuffle playlist items | Playback count | Rewind when done playing" },
@@ -1020,23 +1024,23 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGESUBRENDERING, L"Subtitle renderer: | Properties | Texture settings (open the video again to see the changes) | Sub pictures to buffer: | Maximum texture resolution: | Allow animation when buffering | Allow dropping some subpictures if the queue is running late | Warning | If you override and enable full-screen antialiasing somewhere at your videocard's settings, subtitles aren't going to look any better but it will surely eat your cpu." },
 		{ IDD_PPAGEFORMATS, L"File extensions | Default | Set | Association | &Video | A&udio | &Modify | A&ll | &None | With icons | Autoplay | Video | Music | DVD | Audio CD | Explorer Context Menu | Directory | Files" },
 		{ IDD_PPAGEINTERFACE, L"Use \"\"dark\"\" theme (default) | Brightness: | Volume indicator colors: | Fill: | Background: | Default | Enable dark menu | Enable dark title (Windows 10 or later) | Enable dark dialogs (Windows 10 or later) | Use Windows 7 (or later) Taskbar features | Logo | Internal: | External: | Browse..." },
-		{ IDD_PPAGEOSD, L"Show OSD | Show name of media file | Show seek time | Font: | Background: | Transparent: | Border Size: | Shadow | Anti-aliasing | Default" },
+		{ IDD_PPAGEOSD, L"Show OSD | Show filename at playback start | Show seek time notification | Show name of media file | Show seek time | Font: | Background: | Transparent: | Border Size: | Shadow | Anti-aliasing | Default" },
 		{ IDD_PPAGEWINDOWSIZE, L"Window size at startup | Standard window size | Remember last window size | Set specified window size | Set specified video area | Current size | After starting playback | not change | scale to video size | fit window to screen | Larger only | Return initial window position and size after closing file | Remember last window position | Limit window proportions on resize | Snap to desktop edges | Tray icon | Prevent minimize when fullscreen on a non-default monitor" },
 		{ IDD_PPAGEEXTERNALFILTERS, L"Add Filter... | Remove | Prefer | Block | Set merit: | Down | Add Media Type... | Add Sub Type... | Delete | Reset List" },
 		{ IDD_PPAGEACCELTBL, L"Filter: | Remote command assignments | Global Media Keys | Select All | Reset Selected" },
 		{ IDD_PPAGESUBSTYLE, L"Font | Spacing | Angle (z,°) | Scale (x,%) | Scale (y,%) | Border Style | Outline | Opaque box | Border width | Shadow depth | Screen Alignment && Margins | Left | Right | Top | Bottom | Position subtitles relative to the video frame | Colors && Transparency | Primary | PRI | Secondary | SEC | OUTL | Shadow | SHAD | Link alpha channels | Reset" },
-		{ IDD_PPAGEMOUSE, L"Left button | Click | If nothing is loaded, open recent file | Double click | Move window by the video area | Enable long press speed-up | Long press speed | Long press delay | Right click | Default" },
+		{ IDD_PPAGEMOUSE, L"Left button | Click | If nothing is loaded, open recent file | Double click | Move window by the video area | Enable long press speed-up | Long press speed | Long press delay | Right click | Auto-hide cursor during windowed playback | Auto-hide the pointer during playback in windowed mode | Default" },
 		{ IDD_PPAGEINTERNALFILTERS, L"Source filters | Buffer length | Splitter configuration | AC3 | AIFF | AMR | AVI | APE | Bink Video | CDDA (Audio CD) | CDXA (VCD/SVCD/XCD) | DirectShow Media | DSD (DSF/DFF) | DTS/DTS-HD | DVD Video Title Set | FLAC | FLIC animation | FLV | Matroska/WebM | MP4/MOV | MPEG Audio | MPEG PS/TS/PVA | MusePack | Ogg/Opus/Speex | RAW Video | RealMedia | RoQ | SHOUTcast | Std input | TAK | TTA | WAV/Wave64/RF64 | WavPack | UDP/HTTP | DVR Video" },
 		{ IDD_PREF_VIDEO_DECODING, L"Video decoder configuration | DVD-Video decoder configuration | Hardware acceleration | AMV Video | Apple ProRes | AOMedia Video 1 (AV1) | AVS3 | Avid DNxHD | Bink Video | Canopus Lossless/HQ/HQX | CineForm | Cinepak | Dirac | DivX | DV Video | FLV1/4 | H.263 | H.264/AVC | H.264 (MVC 3D) | H.265/HEVC | H.266/VVC | Indeo 3/4/5 | Lossless video (HuffYUV, FFV1, Lagarith, MagicYUV) | MJPEG | MPEG-1 Video | MPEG-2 Video | DVD-Video | MS MPEG-4 | PNG | QuickTime video (8BPS, QTRle, rpza) | Screen Recorder (CSCD, MS, TSCC, VMnc, G2M) | SpeedHQ | SVQ1/3 | Theora | Ut Video | VC-1 | Vidvox Hap | VP3/5/6 | VP7/8/9 | WMV1/2/3 | Xvid/MPEG-4 | RealVideo | Uncompressed video (v210, Y8, I420, \x2026)" },
 		{ IDD_PREF_AUDIO_DECODING, L"Audio decoder configuration | Output sample format: | Int16 | Int24 | Int32 | Float | AAC | AC3/E-AC3/TrueHD/MLP | AC-4 (Experimental) | ALAC | ALS | AMR | APE | Bink Audio | DSP Group TrueSpeech | DTS | DSD/DST | FLAC | Indeo Audio | LPCM | MPEG Audio | MusePack SV7/SV8 | Nellymoser | Opus | PS2 Audio (PCM/ADPCM) | QDesign Music Codec | RealAudio | Shorten | Speex | TAK | TTA | Vorbis | Voxware MetaSound | WavPack lossless audio | WMA v.1/v.2 | WMA v.9 Professional | WMA Lossless | WMA Voice | Other PCM/ADPCM" },
 		{ IDD_PPAGEFILTERSPRIORITY, L"Source Filters | HTTP: | UDP: | AVI: | MKV: | MPEG-TS: | MPEG-PS: | MP4: | FLV: | WMV: | To use this functionality, add the desired source filters to 'External Filters' and click 'Apply'. After that, you can specify the desired source filter for a specific file format." },
 
-		{ IDD_PREF_VIDEO_SIZING, L"Framing | Default mode | Do not scale at small frame size increases | Do not scale at small frame size decreases | Default" },
+		{ IDD_PREF_VIDEO_SIZING, L"Framing | Framing mode | Default mode | Do not scale at small frame size increases | Do not scale at small frame size decreases | Default" },
 		{ IDD_PPAGEVIDEO, L"Video renderer | Properties | EVR-CP and EVR Sync settings | Select D3D9 Render Device | Exclusive full screen on an additional window | 10-bit RGB output | Reset when changing display | EVR Buffers: | Surface format: | Resizer: | Downscaling <50%: | Output range: | MPC Video Renderer settings | Exclusive full screen on an additional window (experimental) | Default | Presentation mode:" },
 		{ IDD_PPAGEYOUTUBE, L"Network timeouts | Connection | Receiving data | Preferred video format: | 50/60 fps | HDR | Preferred audio format: | Preferred audio track language: | Load playlist | Use the built-in YouTube playlist parser | yt-dlp | Executable file: | Select max bitrate | AceStream address: | MatriX (TorrServer) address: | User agent: | Default" },
 		{ IDD_PPAGEWEBSERVER, L"Listen on port: | Image quality %: | Enable compression | Allow access from localhost only | Enable preview | Print debug information | Launch in web browser... | Serve pages from: | Browse... | Deploy... | Default page: | CGI handlers: (.ext1=path1;.ext2=path2;...)" },
 		{ IDD_PPAGECOLOR, L"Color controls (for EVR, madVR and MPC VR) | Brightness | Contrast | Hue | Saturation | Reset | Color Management | (for EVR-CP, surface 10/16-bit) | Input type: | Ambient Light: | Rendering Intent:" },
-		{ IDD_PPAGEMISC, L"Auto-hide the pointer during playback in windowed mode | Process priority above normal | Enable Logitech LCD support | Use Window Media Controls | Enable MiniDump | FFmpeg executable file: | Update check | Enable automatic update check | Delay between each check: | day(s) | Settings management | Reset | Export" },
+		{ IDD_PPAGEMISC, L"Process priority above normal | Enable MiniDump | FFmpeg executable file | Manual updates" },
 		{ IDD_PPAGECAPTURE, L"Default Device | Analog | Digital | Analog settings | Video | Audio | Country | Digital settings (BDA) | Network Provider | Tuner | Receiver" },
 		{ IDD_PPAGESYNC, L"EVR (custom presenter) settings | VSync | Internal VSync | Enable frame time correction | Flush GPU before VSync | Flush GPU after Present | Wait for flushes | EVR Sync settings | Sync video to display | Present at nearest VSync | Frequency adjustment: | Target sync offset: | Control limits: | +/- | Changes take effect after the playback has been closed and restarted." },
 		{ IDD_PPAGEFULLSCREEN, L"Launch files in fullscreen | Show controls in fullscreen for | sec. | 0: auto-hide; -1: don't hide | Exit fullscreen at the end of playback | Exit fullscreen when focus lost | Fullscreen monitor | Use autochange fullscreen monitor mode | Add | Del | Down | Delay: | Change display mode before starting playback | Apply default monitor mode on fullscreen exit | Restore resolution on program exit" },

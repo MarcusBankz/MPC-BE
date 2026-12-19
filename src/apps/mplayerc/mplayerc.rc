@@ -411,11 +411,12 @@ CAPTION "Video Sizing & Aspect Ratio"
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
     GROUPBOX "Framing",IDC_STATIC,5,5,286,94
-    LTEXT "Default mode:",IDC_STATIC,12,20,130,10
+    LTEXT "Framing mode:",IDC_STATIC,12,20,130,10
     COMBOBOX IDC_COMBO8,148,17,132,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     CONTROL "Do not scale at small frame size increases",IDC_CHECK7,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,42,270,12
     CONTROL "Do not scale at small frame size decreases",IDC_CHECK8,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,60,270,12
     PUSHBUTTON "Default",IDC_BUTTON3,214,77,66,14
+    LTEXT "Changing framing here applies it to the current video and saves the default. Menu and hotkey changes remain session-only.",IDC_STATIC,12,108,270,32
 END
 
 IDD_PREF_TRANSFORM DIALOGEX 0, 0, 296, 264
@@ -435,10 +436,11 @@ BEGIN
     GROUPBOX "File handling",IDC_STATIC,5,5,286,45
     LTEXT "Additionally add to playlist:",IDC_STATIC,12,21,155,10
     COMBOBOX IDC_COMBO5,170,18,110,75,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    GROUPBOX "Navigation",IDC_STATIC,5,57,286,125
-    CONTROL "Play next item on error",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,104,270,12
-    CONTROL "Skip invalid files",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,122,270,12
-    CONTROL "Determine file duration",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,140,270,12
+    GROUPBOX "Navigation",IDC_STATIC,5,57,286,76
+    CONTROL "Play next item on error",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,70,270,12
+    CONTROL "Skip invalid files",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,88,270,12
+    CONTROL "Determine file duration",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,106,270,12
+    LTEXT "Navigation checkboxes apply immediately; file handling uses Apply or OK.",IDC_STATIC,12,142,270,24
 END
 
 IDD_PREF_VIDEO_NAV DIALOGEX 0, 0, 296, 264
@@ -476,6 +478,7 @@ BEGIN
     EDITTEXT IDC_EDIT2,190,17,90,14,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP
     CONTROL "Show tooltips",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,42,270,12
     CONTROL "Show search bar",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,60,270,12
+    LTEXT "Tooltips and search bar apply immediately; font size uses Apply or OK.",IDC_STATIC,12,104,270,24
 END
 
 IDD_PREF_SPEED DIALOGEX 0, 0, 296, 264
@@ -582,8 +585,8 @@ BEGIN
     GROUPBOX "Persistent playback information",IDC_STATIC,5,5,286,61
     CONTROL "Show remaining time",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,17,270,10
     CONTROL "Show local time",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,32,270,10
-    CONTROL "Show media filename",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,47,270,10
-    LTEXT "These controls use the same immediate actions as the playback menu.",IDC_STATIC,10,74,276,20
+    CONTROL "Show persistent media filename",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,47,270,10
+    LTEXT "These persistent overlays use the same immediate actions as the playback menu.",IDC_STATIC,10,74,276,20
     GROUPBOX "Time display",IDC_STATIC,5,99,286,37
     CONTROL "Show zero hours in status bar and OSD",IDC_CHECK8,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,113,270,10
 END
@@ -599,6 +602,10 @@ BEGIN
     EDITTEXT IDC_EDIT1,115,33,169,14,ES_AUTOHSCROLL
     LTEXT "Per-command remote assignments remain in Keyboard & Hotkeys.",IDC_STATIC,10,75,276,25
     LTEXT "uICE is not available in the current native implementation.",IDC_STATIC,10,105,276,20
+    GROUPBOX "System integration",IDC_STATIC,5,130,286,60
+    CONTROL "Enable Logitech LCD support",IDC_CHECK_LCD,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,143,270,10
+    CONTROL "Use Windows Media Controls",IDC_CHECK9,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,158,270,10
+    LTEXT "Restart the player for startup integration changes.",IDC_STATIC,12,174,270,10
 END
 
 IDD_PREF_PERF_PLAYBACK DIALOGEX 0, 0, 296, 264
@@ -966,11 +973,11 @@ IDD_PPAGEOSD DIALOGEX 0, 0, 296, 264
 STYLE DS_SETFONT | WS_CHILD
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    GROUPBOX        "",IDC_STATIC,7,4,169,43,WS_GROUP
-    CONTROL         "Show OSD",IDC_SHOW_OSD,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,11,156,9
-    CONTROL         "Show name of media file",IDC_CHECK14,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,23,148,9
-    CONTROL         "Show seek time",IDC_CHECK15,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,35,152,9
-    GROUPBOX        "",IDC_STATIC,7,49,282,60
+    GROUPBOX        "OSD notifications",IDC_STATIC,7,4,212,43,WS_GROUP
+    CONTROL         "Show OSD",IDC_SHOW_OSD,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,15,156,9
+    CONTROL         "Show filename at playback start",IDC_CHECK14,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,26,190,9
+    CONTROL         "Show seek time notification",IDC_CHECK15,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,37,190,9
+    GROUPBOX        "Appearance",IDC_STATIC,7,49,282,60
     RTEXT           "Font:",IDC_STATIC,13,60,43,8
     COMBOBOX        IDC_COMBO1,61,57,104,64,CBS_DROPDOWNLIST | CBS_SORT | WS_VSCROLL | WS_TABSTOP
     EDITTEXT        IDC_EDIT3,169,57,29,13,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
@@ -1320,6 +1327,7 @@ BEGIN
     LTEXT           "Right click",IDC_STATIC,10,134,60,8
     COMBOBOX        IDC_COMBO3,70,133,166,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     CONTROL         "",IDC_LIST1,"SysListView32",LVS_REPORT | LVS_SINGLESEL | LVS_ALIGNLEFT | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP,5,152,286,88
+    CONTROL         "Auto-hide cursor during windowed playback",IDC_CHECK4,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,5,244,214,10
     PUSHBUTTON      "Default",IDC_BUTTON2,225,243,66,13
 END
 
@@ -1620,28 +1628,19 @@ IDD_PPAGEMISC DIALOGEX 0, 0, 296, 264
 STYLE DS_SETFONT | WS_CHILD
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    GROUPBOX        "Jump distances (small, medium, large in ms)",IDC_STATIC,7,5,220,34
-    EDITTEXT        IDC_EDIT1,15,17,40,14,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
-    EDITTEXT        IDC_EDIT2,64,17,40,14,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
-    EDITTEXT        IDC_EDIT3,110,17,40,14,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
-    PUSHBUTTON      "Default",IDC_BUTTON1,158,17,56,14
-    CONTROL         "Auto-hide the pointer during playback in windowed mode",IDC_CHECK5,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,73,282,9
-    CONTROL         "Process priority above normal",IDC_CHECK8,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,97,282,9
-    CONTROL         "Enable Logitech LCD support",IDC_CHECK_LCD,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,113,264,9
-    CONTROL         "Use Window Media Controls",IDC_CHECK9,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,125,220,9
-    CONTROL         "Enable MiniDump",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,137,184,9
-    LTEXT           "FFmpeg executable file:",IDC_STATIC,7,152,104,8
-    COMBOBOX        IDC_COMBO1,113,150,170,30,CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
-    GROUPBOX        "Update check",IDC_STATIC,5,167,286,40
+    GROUPBOX "Process and diagnostics",IDC_STATIC,5,5,286,48
+    CONTROL "Process priority above normal",IDC_CHECK8,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,18,270,10
+    CONTROL "Enable MiniDump",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,34,270,10
+    GROUPBOX "External tools",IDC_STATIC,5,60,286,40
+    LTEXT "FFmpeg executable file:",IDC_STATIC,12,76,104,8
+    COMBOBOX IDC_COMBO1,118,73,165,30,CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT "This portable edition uses manual updates.",IDC_STATIC,12,112,270,20
     CONTROL         "Enable automatic update check",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,179,250,9
     LTEXT           "Delay between each check:",IDC_STATIC5,10,192,110,8
     EDITTEXT        IDC_EDIT4,120,190,30,13,ES_CENTER | ES_AUTOHSCROLL | ES_NUMBER
     CONTROL         "",IDC_SPIN1,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS | UDS_HOTTRACK,140,190,13,14
     LTEXT           "day(s)",IDC_STATIC6,155,192,50,8
-    GROUPBOX        "Settings management",IDC_STATIC,5,209,286,28
-    PUSHBUTTON      "Reset",IDC_RESET_SETTINGS,10,220,55,14
-    PUSHBUTTON      "Export",IDC_EXPORT_SETTINGS,73,220,55,14
+
 END
 
 IDD_TUNER_SCAN DIALOGEX 0, 0, 407, 246

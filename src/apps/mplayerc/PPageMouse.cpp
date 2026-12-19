@@ -78,6 +78,7 @@ void CPPageMouse::DoDataExchange(CDataExchange* pDX)
 	DDX_Control(pDX, IDC_COMBO5, m_cmbMouseLongPressLeftSpeedDelay);
 	DDX_Control(pDX, IDC_CHECK1, m_chkMouseLeftClickOpenRecent);
 	DDX_Control(pDX, IDC_CHECK2, m_chkMouseEasyMove);
+	DDX_Control(pDX, IDC_CHECK4, m_chkHideWindowedMousePointer);
 	DDX_Control(pDX, IDC_CHECK3, m_chkMouseLongPressLeftSpeed);
 	DDX_Control(pDX, IDC_LIST1, m_list);
 }
@@ -136,6 +137,7 @@ BOOL CPPageMouse::OnInitDialog()
 
 	m_chkMouseLeftClickOpenRecent.SetCheck(s.bMouseLeftClickOpenRecent ? BST_CHECKED : BST_UNCHECKED);
 	m_chkMouseEasyMove.SetCheck(s.bMouseEasyMove ? BST_CHECKED : BST_UNCHECKED);
+	m_chkHideWindowedMousePointer.SetCheck(s.bHideWindowedMousePointer ? BST_CHECKED : BST_UNCHECKED);
 	m_chkMouseLongPressLeftSpeed.SetCheck(s.bMouseLeftLongPressSpeed ? BST_CHECKED : BST_UNCHECKED);
 
 	CStringW str;
@@ -235,6 +237,7 @@ void CPPageMouse::RevertPending()
 	SelectByItemData(m_cmbRightButtonClick, s.nMouseRightClick);
 	m_chkMouseLeftClickOpenRecent.SetCheck(s.bMouseLeftClickOpenRecent);
 	m_chkMouseEasyMove.SetCheck(s.bMouseEasyMove);
+	m_chkHideWindowedMousePointer.SetCheck(s.bHideWindowedMousePointer);
 	m_chkMouseLongPressLeftSpeed.SetCheck(s.bMouseLeftLongPressSpeed);
 	SelectByItemData(m_cmbMouseLongPressLeftSpeedRate, s.nMouseLeftLongPressSpeedRate);
 	SelectByItemData(m_cmbMouseLongPressLeftSpeedDelay, s.nMouseLeftLongPressSpeedDelay);
@@ -298,6 +301,7 @@ BOOL CPPageMouse::OnApply()
 
 	s.bMouseLeftClickOpenRecent = !!m_chkMouseLeftClickOpenRecent.GetCheck();
 	s.bMouseEasyMove            = !!m_chkMouseEasyMove.GetCheck();
+	s.bHideWindowedMousePointer = !!m_chkHideWindowedMousePointer.GetCheck();
 	s.bMouseLeftLongPressSpeed  = !!m_chkMouseLongPressLeftSpeed.GetCheck();
 	s.nMouseLeftLongPressSpeedRate = (int)GetCurItemData(m_cmbMouseLongPressLeftSpeedRate);
 	s.nMouseLeftLongPressSpeedDelay = (int)GetCurItemData(m_cmbMouseLongPressLeftSpeedDelay);
@@ -464,6 +468,7 @@ void CPPageMouse::OnBnClickedReset()
 
 	m_chkMouseLeftClickOpenRecent.SetCheck(BST_UNCHECKED);
 	m_chkMouseEasyMove.SetCheck(BST_CHECKED);
+	m_chkHideWindowedMousePointer.SetCheck(BST_UNCHECKED);
 	m_chkMouseLongPressLeftSpeed.SetCheck(BST_UNCHECKED);
 	SelectByItemData(m_cmbMouseLongPressLeftSpeedRate, 2);
 	SelectByItemData(m_cmbMouseLongPressLeftSpeedDelay, 300);
