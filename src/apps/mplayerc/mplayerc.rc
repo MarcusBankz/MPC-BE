@@ -507,6 +507,43 @@ BEGIN
     COMBOBOX IDC_VOLUME_LARGE,198,181,85,75,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 END
 
+IDD_PREF_SUB_POSITION DIALOGEX 0, 0, 296, 264
+STYLE DS_SETFONT | WS_CHILD
+CAPTION "Position & Sizing"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    GROUPBOX "Subtitle placement",IDC_STATIC,5,5,286,70
+    CONTROL "Override placement",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,17,270,10
+    LTEXT "Horizontal (%):",IDC_STATIC,10,34,100,10
+    EDITTEXT IDC_EDIT2,115,32,55,13,ES_RIGHT | ES_AUTOHSCROLL
+    LTEXT "Vertical (%):",IDC_STATIC,10,50,100,10
+    EDITTEXT IDC_EDIT3,115,48,55,13,ES_RIGHT | ES_AUTOHSCROLL
+    LTEXT "Default style alignment, margins and font scaling remain in Appearance.",IDC_STATIC,10,82,276,22
+END
+
+IDD_PREF_SUB_SYNC DIALOGEX 0, 0, 296, 264
+STYLE DS_SETFONT | WS_CHILD
+CAPTION "Synchronization"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    GROUPBOX "Subtitle delay",IDC_STATIC,5,5,286,42
+    LTEXT "Delay interval (ms):",IDC_STATIC,10,21,135,10
+    EDITTEXT IDC_EDIT4,150,19,65,13,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT "Used by the existing subtitle delay increase and decrease commands.",IDC_STATIC,10,54,276,22
+END
+
+IDD_PREF_OSD_INFO DIALOGEX 0, 0, 296, 264
+STYLE DS_SETFONT | WS_CHILD
+CAPTION "Displayed Information & Notifications"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    GROUPBOX "Persistent playback information",IDC_STATIC,5,5,286,61
+    CONTROL "Show remaining time",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,17,270,10
+    CONTROL "Show local time",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,32,270,10
+    CONTROL "Show media filename",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,47,270,10
+    LTEXT "These controls use the same immediate actions as the playback menu.",IDC_STATIC,10,74,276,20
+END
+
 IDD_PREF_AUDIO_TRACKS DIALOGEX 0, 0, 296, 264
 STYLE DS_SETFONT | WS_CHILD
 CAPTION "Track Selection & Synchronization"

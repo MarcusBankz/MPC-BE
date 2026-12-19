@@ -86,6 +86,7 @@ public:
 	explicit CCompactSettingPrefs(UINT id) : CPPageBase(id), m_id(id) {}
 	void RevertPending();
 	void SyncPlaylistNavigation();
+	BOOL OnSetActive() override;
 protected:
 	BOOL OnInitDialog() override;
 	BOOL OnApply() override;
@@ -177,6 +178,9 @@ private:
 	CPPageAudio           m_audio;
 	CPPageSoundProcessing m_soundprocessing;
 	CCompactAudioTrackPrefs m_audioTrackPrefs;
+	CCompactSettingPrefs m_subPositionPrefs{IDD_PREF_SUB_POSITION};
+	CCompactSettingPrefs m_subSyncPrefs{IDD_PREF_SUB_SYNC};
+	CCompactSettingPrefs m_osdInfoPrefs{IDD_PREF_OSD_INFO};
 	CPPageSubtitles       m_subtitles;
 	CPPageSubRend         m_subMisc;
 	CPPageSubStyle        m_substyle;
@@ -199,6 +203,7 @@ public:
 	void SyncABModes() { m_abPrefs.SyncModes(); }
 	void SyncRepeatMode();
 	void SyncPlaylistDock();
+	void SyncOSDInfo() { m_osdInfoPrefs.RevertPending(); }
 	BOOL PreTranslateMessage(MSG* msg) override;
 private:
 	CButton m_modelessOK, m_modelessCancel, m_modelessApply;

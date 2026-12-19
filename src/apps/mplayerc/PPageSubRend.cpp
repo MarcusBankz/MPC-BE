@@ -132,6 +132,15 @@ BOOL CPPageSubRend::OnInitDialog()
 	m_nSubDelayInterval = s.nSubDelayInterval;
 
 	CorrectCWndWidth(GetDlgItem(IDC_CHECK3));
+	for (UINT id : {IDC_CHECK3, IDC_EDIT2, IDC_EDIT3, IDC_SPIN2, IDC_SPIN3, IDC_STATIC1, IDC_STATIC2, IDC_STATIC3, IDC_STATIC4, IDC_EDIT4}) {
+		if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
+	}
+	CRect band(0, 0, 296, 36); MapDialogRect(&band);
+	for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
+		if (child->GetDlgCtrlID() != IDC_STATIC) continue;
+		CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
+		if (band.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
+	}
 
 	UpdateData(FALSE);
 
@@ -146,19 +155,11 @@ BOOL CPPageSubRend::OnApply()
 
 	CAppSettings& s = AfxGetAppSettings();
 
-	if (s.fOverridePlacement != !!m_fOverridePlacement
-			|| s.nHorPos != m_edtHorPos
-			|| s.nVerPos != m_edtVerPos
-			|| s.m_VRSettings.SubpicSets.nCount != m_nSPCSize
-			|| s.nSubDelayInterval != m_nSubDelayInterval
+	if (s.m_VRSettings.SubpicSets.nCount != m_nSPCSize
 			|| s.m_VRSettings.SubpicSets.iMaxTexWidth != TexIndex2Width(m_spmaxres.GetCurSel())
 			|| s.m_VRSettings.SubpicSets.bAllowDrop != !!m_bbSPAllowDropSubPic
 			|| s.m_VRSettings.SubpicSets.bAnimationWhenBuffering != !!m_bSPCAllowAnimationWhenBuffering) {
-		s.fOverridePlacement = !!m_fOverridePlacement;
-		s.nHorPos = m_edtHorPos;
-		s.nVerPos = m_edtVerPos;
 		s.m_VRSettings.SubpicSets.nCount = m_nSPCSize;
-		s.nSubDelayInterval = m_nSubDelayInterval;
 		s.m_VRSettings.SubpicSets.iMaxTexWidth = TexIndex2Width(m_spmaxres.GetCurSel());
 		s.m_VRSettings.SubpicSets.bAllowDrop = !!m_bbSPAllowDropSubPic;
 		s.m_VRSettings.SubpicSets.bAnimationWhenBuffering = !!m_bSPCAllowAnimationWhenBuffering;
