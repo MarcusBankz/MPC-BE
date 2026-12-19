@@ -772,7 +772,7 @@ void CPPageFormats::SetListItemState(int nItem)
 		return;
 	}
 
-	const CString str = AfxGetAppSettings().m_Formats[(int)m_list.GetItemData(nItem)].GetExtsWithPeriod();
+	const CString str = m_formatsDraft[(int)m_list.GetItemData(nItem)].GetExtsWithPeriod();
 
 	std::list<CString> exts;
 	ExplodeMin(str, exts, ' ');
@@ -878,8 +878,8 @@ BOOL CPPageFormats::OnInitDialog()
 
 	BuildCheckImageList();
 
-	CMediaFormats& mf = AfxGetAppSettings().m_Formats;
-	mf.UpdateData(false);
+	m_formatsDraft = AfxGetAppSettings().m_Formats;
+	CMediaFormats& mf = m_formatsDraft;
 	int i = 0;
 	for (const auto& mfc : mf) {
 		CString label;
@@ -1104,6 +1104,33 @@ void GetUnRegisterExts(CString saved_ext, CString new_ext, std::list<CString>& U
 	}
 }
 
+void CPPageFormats::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	m_formatsDraft = s.m_Formats;
+	m_lUnRegisterExts.clear();
+	for (int i = 0; i < m_list.GetItemCount(); ++i) {
+		const auto& category = m_formatsDraft[(int)m_list.GetItemData(i)];
+		CString label;
+		label.Format(L"%s (%s)", category.GetDescription(), category.GetExts());
+		m_list.SetItemText(i, COL_CATEGORY, label);
+		SetListItemState(i);
+	}
+	const int row = m_list.GetSelectionMark();
+	if (row >= 0) m_exts = m_formatsDraft[(int)m_list.GetItemData(row)].GetExts();
+	m_chContextFiles.SetCheck(s.bSetContextFiles);
+	m_chContextDir.SetCheck(s.bSetContextDir);
+	m_chAssociatedWithIcons.SetCheck(s.bAssociatedWithIcons);
+	m_apvideo.SetCheck(IsAutoPlayRegistered(AP_VIDEO));
+	m_apmusic.SetCheck(IsAutoPlayRegistered(AP_MUSIC));
+	m_apaudiocd.SetCheck(IsAutoPlayRegistered(AP_AUDIOCD));
+	m_apdvd.SetCheck(IsAutoPlayRegistered(AP_DVDMOVIE));
+	UpdateData(FALSE);
+	m_bFileExtChanged = false;
+	SetModified(FALSE);
+}
+
 BOOL CPPageFormats::OnApply()
 {
 	bool bSetAssociatedWithIconOld	= !!m_chAssociatedWithIcons.GetCheck();
@@ -1112,7 +1139,7 @@ BOOL CPPageFormats::OnApply()
 	UpdateData();
 
 	CAppSettings& s = AfxGetAppSettings();
-	CMediaFormats& mf = s.m_Formats;
+	CMediaFormats& mf = m_formatsDraft;
 
 	{
 		int i = m_list.GetSelectionMark();
@@ -1127,6 +1154,7 @@ BOOL CPPageFormats::OnApply()
 		}
 	}
 
+	s.m_Formats = m_formatsDraft;
 	for (const auto& ext : m_lUnRegisterExts) {
 		UnRegisterExt(ext);
 	}
@@ -1279,7 +1307,7 @@ void CPPageFormats::OnLvnItemchangedList1(NMHDR *pNMHDR, LRESULT *pResult)
 
 	if (pNMLV->iItem >= 0 && pNMLV->iSubItem == COL_CATEGORY
 			&& (pNMLV->uChanged&LVIF_STATE) && (pNMLV->uNewState&LVIS_SELECTED)) {
-		m_exts = AfxGetAppSettings().m_Formats[(int)m_list.GetItemData(pNMLV->iItem)].GetExts();
+		m_exts = m_formatsDraft[(int)m_list.GetItemData(pNMLV->iItem)].GetExts();
 		UpdateData(FALSE);
 	}
 
@@ -1344,7 +1372,7 @@ void CPPageFormats::OnBnClickedAll()
 
 void CPPageFormats::OnBnClickedVideo()
 {
-	const CMediaFormats& mf = AfxGetAppSettings().m_Formats;
+	const CMediaFormats& mf = m_formatsDraft;
 
 	for (int i = 0, j = m_list.GetItemCount(); i < j; i++) {
 		SetChecked(i, mf[(int)m_list.GetItemData(i)].GetFileType() == TVideo ? 1 : 0);
@@ -1356,7 +1384,7 @@ void CPPageFormats::OnBnClickedVideo()
 
 void CPPageFormats::OnBnClickedAudio()
 {
-	const CMediaFormats& mf = AfxGetAppSettings().m_Formats;
+	const CMediaFormats& mf = m_formatsDraft;
 
 	for (int i = 0, j = m_list.GetItemCount(); i < j; i++) {
 		SetChecked(i, mf[(int)m_list.GetItemData(i)].GetFileType() == TAudio ? 1 : 0);
@@ -1405,7 +1433,7 @@ void CPPageFormats::OnBnClickedDefault()
 	int iItem = m_list.GetSelectionMark();
 	if (iItem >= 0) {
 		DWORD_PTR i = m_list.GetItemData(iItem);
-		auto& mfc = AfxGetAppSettings().m_Formats[i];
+		auto& mfc = m_formatsDraft[i];
 
 		mfc.RestoreDefaultExts();
 		GetUnRegisterExts(m_exts, mfc.GetExts(), m_lUnRegisterExts);
@@ -1432,7 +1460,7 @@ void CPPageFormats::OnBnClickedSet()
 	int iItem = m_list.GetSelectionMark();
 	if (iItem >= 0) {
 		DWORD_PTR i = m_list.GetItemData(iItem);
-		auto& mfc = AfxGetAppSettings().m_Formats[i];
+		auto& mfc = m_formatsDraft[i];
 
 		GetUnRegisterExts(mfc.GetExts(), m_exts, m_lUnRegisterExts);
 		mfc.SetExts(m_exts);
@@ -1470,7 +1498,7 @@ void CPPageFormats::OnUpdateButtonDefault(CCmdUI* pCmdUI)
 	CString orgexts, newexts;
 	GetDlgItem(IDC_EDIT1)->GetWindowTextW(newexts);
 	newexts.Trim();
-	orgexts = AfxGetAppSettings().m_Formats[i].GetBackupExts();
+	orgexts = m_formatsDraft[i].GetBackupExts();
 
 	pCmdUI->Enable(!!newexts.CompareNoCase(orgexts));
 }
@@ -1487,7 +1515,7 @@ void CPPageFormats::OnUpdateButtonSet(CCmdUI* pCmdUI)
 	CString orgexts, newexts;
 	GetDlgItem(IDC_EDIT1)->GetWindowTextW(newexts);
 	newexts.Trim();
-	orgexts = AfxGetAppSettings().m_Formats[i].GetExts();
+	orgexts = m_formatsDraft[i].GetExts();
 
 	if (!!newexts.CompareNoCase(orgexts)) {
 		m_bFileExtChanged = true;

@@ -24,6 +24,7 @@
 #include <afxwin.h>
 #include "PPageBase.h"
 #include "PlayerListCtrl.h"
+#include "MediaFormats.h"
 
 #define ShellExt   GetProgramDir() + L"MPCBEShellExt.dll"
 #define ShellExt64 GetProgramDir() + L"MPCBEShellExt64.dll"
@@ -41,6 +42,7 @@ private:
 	bool m_onoffDark = false; // the dark-theme state the m_onoff checkbox glyphs were built for
 	bool m_bInsufficientPrivileges;
 	bool m_bFileExtChanged;
+	CMediaFormats m_formatsDraft;
 
 	void BuildCheckImageList(); // (re)builds the checkbox glyph image list for the current theme
 
@@ -69,6 +71,7 @@ private:
 
 public:
 	CPPageFormats();
+	void RevertPending();
 	~CPPageFormats() = default;
 
 	enum {COL_CATEGORY};
