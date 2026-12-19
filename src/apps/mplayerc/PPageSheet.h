@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include <set>
+
 #include "PPagePlayer.h"
 #include "PPageFormats.h"
 #include "PPageAccelTbl.h"
@@ -233,6 +235,9 @@ private:
 	CButton m_revertPage;
 	CButton m_sectionSwitch;
 	bool m_sectionDirty[4] = {};
+	std::set<CPropertyPage*> m_dirtyPages;
+	bool m_refreshingPage = true;
+	void RefreshModifiedPages();
 	int SectionIndex(const CPropertyPage* page) const;
 	void UpdateSectionSwitch();
 	bool m_footerRefreshPending = false;

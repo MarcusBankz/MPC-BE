@@ -29,6 +29,15 @@
 
 namespace {
 constexpr UINT WM_PREF_REFRESH_FOOTER = WM_APP + 0x5A1;
+// Native page initialization and restoration can emit EN_CHANGE/CBN_SELCHANGE.
+// Preserve the outer guard during nested property-sheet messages.
+class ScopedPageRefresh {
+	bool& m_flag;
+	const bool m_previous;
+public:
+	explicit ScopedPageRefresh(bool& flag) : m_flag(flag), m_previous(flag) { m_flag = true; }
+	~ScopedPageRefresh() { m_flag = m_previous; }
+};
 }
 
 BOOL CCompactAudioTrackPrefs::OnInitDialog()
@@ -692,7 +701,7 @@ UINT CPPageSheet::ResolvePageId(UINT idPage)
 CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	: CTreePropSheet(pszCaption, pParentWnd, 0)
 {
-	int nWidth = 210;
+	int nWidth = 260; // DPI-scaled fixed width; native tree label tooltips remain available.
 
 	if (CDPI* pDpi = dynamic_cast<CDPI*>(AfxGetMainWnd())) {
 		nWidth = pDpi->ScaleX(nWidth);
@@ -930,6 +939,7 @@ BOOL CPPageSheet::OnInitDialog()
 			buttons[i]->Create(names[i],WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_PUSHBUTTON,rect,this,ids[i]);
 			buttons[i]->SetFont(GetFont());
 		}
+		if (m_modelessApply.GetSafeHwnd()) m_modelessApply.EnableWindow(FALSE);
 		// Enable only pages with explicit, non-destructive restoration handlers.
 		const int revertWidth = bw + bw / 2;
 		CRect revertRect(gap, y, gap + revertWidth, y + bh);
@@ -962,6 +972,7 @@ BOOL CPPageSheet::OnInitDialog()
 		}
 	}
 
+	m_refreshingPage = false;
 	QueueFooterRefresh();
 	return bResult;
 }
@@ -1209,27 +1220,38 @@ void CPPageSheet::UpdateSectionSwitch()
 
 void CPPageSheet::UpdateModifiedPage(HWND page, bool modified)
 {
-	auto* tree = GetPageTreeControl();
-	if (!tree || !tree->GetSafeHwnd() || !page) return;
+	if (!page) return;
 	for (int i = 0; i < GetPageCount(); ++i) {
-		if (GetPage(i)->GetSafeHwnd() != page) continue;
+		auto* nativePage = GetPage(i);
+		if (nativePage->GetSafeHwnd() != page) continue;
+		if (modified) m_dirtyPages.insert(nativePage);
+		else m_dirtyPages.erase(nativePage);
+		const int section = SectionIndex(nativePage);
+		if (section >= 0) m_sectionDirty[section] = modified;
+		break;
+	}
+}
+
+void CPPageSheet::RefreshModifiedPages()
+{
+	if (m_modelessApply.GetSafeHwnd()) m_modelessApply.EnableWindow(!m_dirtyPages.empty());
+	auto* tree = GetPageTreeControl();
+	if (!tree || !tree->GetSafeHwnd()) return;
+	for (int i = 0; i < GetPageCount(); ++i) {
 		const int section = SectionIndex(GetPage(i));
+		bool modified = m_dirtyPages.count(GetPage(i)) != 0;
 		if (m_sectionSwitch.GetSafeHwnd() && section >= 0) {
-			m_sectionDirty[section] = modified;
 			modified = m_sectionDirty[section & ~1] || m_sectionDirty[(section & ~1) + 1];
 		}
-		if (auto node = GetPageTreeItem(i)) {
-			tree->SetItemState(node, modified ? TVIS_BOLD : 0, TVIS_BOLD);
-		}
-		break;
+		if (auto node = GetPageTreeItem(i)) tree->SetItemState(node, modified ? TVIS_BOLD : 0, TVIS_BOLD);
 	}
 }
 
 void CPPageSheet::ClearModifiedPages()
 {
-	for (int i = 0; i < GetPageCount(); ++i) {
-		UpdateModifiedPage(GetPage(i)->GetSafeHwnd(), false);
-	}
+	m_dirtyPages.clear();
+	for (auto& dirty : m_sectionDirty) dirty = false;
+	RefreshModifiedPages();
 }
 
 int CPPageSheet::PendingSubtitleRenderer()
@@ -1259,14 +1281,14 @@ void CPPageSheet::UpdateRevertPage()
 		auto* activePage = GetPage(index);
 		bool enabled = activePage == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
 		if (activePage == &m_internalfilters || activePage == &m_videoDecodingPrefs || activePage == &m_audioDecodingPrefs || activePage == &m_repeatPrefs || activePage == &m_videoSizingPrefs || activePage == &m_volumePrefs || activePage == &m_audio || activePage == &m_soundprocessing || activePage == &m_substyle || activePage == &m_subtitles || activePage == &m_subMisc || activePage == &m_mouse || activePage == &m_misc || activePage == &m_sync || activePage == &m_videoNavPrefs || activePage == &m_webserver || activePage == &m_formats || activePage == &m_interface || activePage == &m_acceltbl || activePage == &m_video || activePage == &m_windowsize || activePage == &m_tuner || activePage == &m_fullscreen || activePage == &m_color || activePage == &m_externalfilters || activePage == &m_filterspriority || activePage == &m_osd || activePage == &m_youtube || activePage == &m_remotePrefs || activePage == &m_subPositionPrefs || activePage == &m_subSyncPrefs || activePage == &m_audioTrackPrefs || activePage == &m_playlistNavPrefs || activePage == &m_toolbarPrefs || activePage == &m_playlistAppearancePrefs || activePage == &m_player || activePage == &m_historyPrefs || activePage == &m_storagePrefs || activePage == &m_menuPrefs || activePage == &m_timelinePrefs || activePage == &m_playback || activePage == &m_speedPrefs || activePage == &m_seekingPrefs) {
-			if (auto* tree = GetPageTreeControl()) {
-				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
+			const int section = SectionIndex(activePage);
+			enabled = m_dirtyPages.count(activePage) != 0;
+			if (m_sectionSwitch.GetSafeHwnd() && section >= 0) {
+				enabled = m_sectionDirty[section & ~1] || m_sectionDirty[(section & ~1) + 1];
 			}
 		}
 		if (activePage == &m_osdInfoPrefs) {
-			if (auto* tree = GetPageTreeControl()) {
-				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
-			}
+			enabled = m_dirtyPages.count(activePage) != 0;
 		}
 		m_revertPage.EnableWindow(enabled);
 	}
@@ -1275,8 +1297,12 @@ void CPPageSheet::UpdateRevertPage()
 LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 {
 	if(modelessOptions && GetSafeHwnd()) {
+		// Reject spurious native dirty messages before they reach the property sheet.
+		// Do not clear previously pending edits when switching pages.
+		if (message == PSM_CHANGED && m_refreshingPage) return 0;
 		if (message == WM_PREF_REFRESH_FOOTER) {
 			m_footerRefreshPending = false;
+			RefreshModifiedPages();
 			UpdateRevertPage();
 			UpdateSectionSwitch();
 			return 0;
@@ -1291,7 +1317,8 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 			}
 			return 0;
 		}
-		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F02 && reinterpret_cast<HWND>(lParam) == m_revertPage.GetSafeHwnd()) {
+		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F02 && m_revertPage.GetSafeHwnd() && reinterpret_cast<HWND>(lParam) == m_revertPage.GetSafeHwnd()) {
+			ScopedPageRefresh refresh(m_refreshingPage);
 			if (GetActivePage() == &m_abPrefs && m_abPrefs.HasPending()) m_abPrefs.RevertPending();
 			else if (m_revertPage.IsWindowEnabled()) {
 				const int section = SectionIndex(GetActivePage());
@@ -1351,6 +1378,7 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				else if (GetActivePage() == &m_speedPrefs) m_speedPrefs.RevertPending();
 				else if (GetActivePage() == &m_seekingPrefs) m_seekingPrefs.RevertPending();
 			}
+			RefreshModifiedPages();
 			UpdateRevertPage();
 			return 0;
 		}
@@ -1369,7 +1397,21 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 			return 0;
 		}
 	}
-	const LRESULT result = __super::WindowProc(message,wParam,lParam);
+	// Guard only synchronous native page activation, not ordinary control edits.
+	bool activating = message == PSM_SETCURSEL || message == PSM_SETCURSELID;
+	if (message == WM_NOTIFY && lParam) {
+		const auto* notification = reinterpret_cast<const NMHDR*>(lParam);
+		auto* tree = GetPageTreeControl();
+		activating = tree && notification->hwndFrom == tree->GetSafeHwnd() &&
+			(notification->code == TVN_SELCHANGINGA || notification->code == TVN_SELCHANGINGW);
+	}
+	LRESULT result;
+	if (modelessOptions && activating) {
+		ScopedPageRefresh refresh(m_refreshingPage);
+		result = __super::WindowProc(message,wParam,lParam);
+	} else {
+		result = __super::WindowProc(message,wParam,lParam);
+	}
 	if (modelessOptions && GetSafeHwnd()) {
 		if (message == WM_NOTIFY && lParam) {
 			const auto* notification = reinterpret_cast<const NMHDR*>(lParam);
