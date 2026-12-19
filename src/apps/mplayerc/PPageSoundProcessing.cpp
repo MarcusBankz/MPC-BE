@@ -258,11 +258,12 @@ void CPPageSoundProcessing::RevertPending()
 	m_sldNormLevel.SetPos(s.iAudioNormLevel);
 	m_sldNormRealeaseTime.SetPos(s.iAudioNormRealeaseTime);
 	m_chkAudioFilters.SetCheck(s.bAudioFilters);
-	const int separator = s.strAudioFilter1.Find(L'=');
-	const CString name = separator < 0 ? s.strAudioFilter1 : s.strAudioFilter1.Left(separator);
+	const CStringW filter(s.strAudioFilter1);
+	const int separator = filter.Find(L'=');
+	const CStringW name = separator < 0 ? filter : filter.Left(separator);
 	const int index = m_cmbFilter1Name.FindStringExact(0, name);
 	m_cmbFilter1Name.SetCurSel(index == CB_ERR ? 0 : index);
-	m_edtFilter1Args.SetWindowText(separator < 0 ? CString() : s.strAudioFilter1.Mid(separator + 1));
+	m_edtFilter1Args.SetWindowText(separator < 0 ? CStringW() : filter.Mid(separator + 1));
 	OnFilter1NameChange();
 	m_chkFiltersNotForStereo.SetCheck(s.bAudioFiltersNotForStereo);
 	m_chkInt16.SetCheck((s.iAudioSampleFormats & SFMT_INT16) != 0);

@@ -60,7 +60,6 @@ void CPPageSubtitles::DoDataExchange(CDataExchange* pDX)
 {
 	CPPageBase::DoDataExchange(pDX);
 
-	DDX_Control(pDX, IDC_COMBO2, m_cbSubtitleRenderer);
 	DDX_Check(pDX, IDC_CHECK1, m_fPrioritizeExternalSubtitles);
 	DDX_Check(pDX, IDC_CHECK2, m_fDisableInternalSubtitles);
 	DDX_Check(pDX, IDC_CHECK3, m_fAutoReloadExtSubtitles);
@@ -73,11 +72,8 @@ BOOL CPPageSubtitles::OnInitDialog()
 {
 	__super::OnInitDialog();
 
-	SetCursor(m_hWnd, IDC_COMBO2, IDC_HAND);
 
 	const CAppSettings& s = AfxGetAppSettings();
-
-	UpdateSubRenderersList(s.iSubtitleRenderer);
 
 	m_fPrioritizeExternalSubtitles = s.fPrioritizeExternalSubtitles;
 	m_fDisableInternalSubtitles    = s.fDisableInternalSubtitles;
@@ -100,8 +96,13 @@ BOOL CPPageSubtitles::OnInitDialog()
 
 	UpdateData(FALSE);
 
-	OnSubtitleRendererChange();
-	GetDlgItem(IDC_CHECK_SUBRESYNC)->ShowWindow(SW_HIDE);
+	for (UINT id : {IDC_COMBO2, IDC_BUTTON2, IDC_CHECK_SUBRESYNC}) if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
+	CRect band(0, 0, 296, 19); MapDialogRect(&band);
+	for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
+		if (child->GetDlgCtrlID() != IDC_STATIC) continue;
+		CRect r; child->GetWindowRect(&r); ScreenToClient(&r);
+		if (band.PtInRect(r.TopLeft())) child->ShowWindow(SW_HIDE);
+	}
 
 	CreateToolTip();
 	SetModified(FALSE);
@@ -113,7 +114,6 @@ void CPPageSubtitles::RevertPending()
 {
 	if (!GetSafeHwnd()) return;
 	const auto& s = AfxGetAppSettings();
-	UpdateSubRenderersList(s.iSubtitleRenderer);
 	m_fPrioritizeExternalSubtitles = s.fPrioritizeExternalSubtitles;
 	m_fDisableInternalSubtitles = s.fDisableInternalSubtitles;
 	m_fAutoReloadExtSubtitles = s.fAutoReloadExtSubtitles;
@@ -121,7 +121,6 @@ void CPPageSubtitles::RevertPending()
 	SelectByItemData(m_cbDefaultEncoding, s.iSubtitleDefaultCodePage);
 	m_bAutoDetectCodePage = s.bSubtitleAutoDetectCodePage;
 	UpdateData(FALSE);
-	OnSubtitleRendererChange();
 	SetModified(FALSE);
 }
 
@@ -133,7 +132,6 @@ BOOL CPPageSubtitles::OnApply()
 
 	const bool fAutoReloadExtSubtitles = s.fAutoReloadExtSubtitles;
 
-	s.iSubtitleRenderer            = m_cbSubtitleRenderer.GetCurSel();
 	s.fPrioritizeExternalSubtitles = !!m_fPrioritizeExternalSubtitles;
 	s.fDisableInternalSubtitles    = !!m_fDisableInternalSubtitles;
 	s.fAutoReloadExtSubtitles      = !!m_fAutoReloadExtSubtitles;
@@ -159,57 +157,8 @@ BOOL CPPageSubtitles::OnApply()
 	return __super::OnApply();
 }
 
-void CPPageSubtitles::UpdateSubRenderersList(int select)
-{
-	m_cbSubtitleRenderer.ResetContent();
-
-	CAppSettings& s = AfxGetAppSettings();
-	CRenderersSettings& rs = s.m_VRSettings;
-
-	m_cbSubtitleRenderer.AddString(ResStr(IDS_SUB_NOT_USE)); // SUBRNDT_NONE
-
-	CString str = ResStr(IDS_SUB_USE_INTERNAL);
-	int iVideoRenderer = rs.iVideoRenderer;
-	if (s.iSelectedVideoRenderer != -1) {
-		rs.iVideoRenderer = s.iSelectedVideoRenderer;
-	}
-	if (!s.IsISRSelect()) {
-		str += L" " + ResStr(IDS_REND_NOT_AVAILABLE);
-	}
-	m_cbSubtitleRenderer.AddString(str); // SUBRNDT_ISR
-
-	bool VRwithSR =
-		rs.iVideoRenderer == VIDRNDT_EVR_CP ||
-		rs.iVideoRenderer == VIDRNDT_SYNC   ||
-		rs.iVideoRenderer == VIDRNDT_MPCVR  ||
-		rs.iVideoRenderer == VIDRNDT_MADVR  ||
-		rs.iVideoRenderer == VIDRNDT_FRANKY;
-
-	str = L"VSFilter/xy-VSFilter";
-	if (!IsCLSIDRegistered(CLSID_VSFilter_autoloading)) {
-		str += L" " + ResStr(IDS_REND_NOT_INSTALLED);
-	}
-	m_cbSubtitleRenderer.AddString(str); // SUBRNDT_VSFILTER
-
-	str = L"XySubFilter";
-	if (!IsCLSIDRegistered(CLSID_XySubFilter)) {
-		str += L" " + ResStr(IDS_REND_NOT_INSTALLED);
-	} else if (!VRwithSR) {
-		str += L" " + ResStr(IDS_REND_NOT_AVAILABLE);
-	}
-	m_cbSubtitleRenderer.AddString(str); // SUBRNDT_XYSUBFILTER
-
-	if (m_cbSubtitleRenderer.SetCurSel(select) == CB_ERR) {
-		m_cbSubtitleRenderer.SetCurSel(1);
-	}
-
-	rs.iVideoRenderer = iVideoRenderer;
-}
-
 BEGIN_MESSAGE_MAP(CPPageSubtitles, CPPageBase)
 	ON_BN_CLICKED(IDC_BUTTON1, OnBnClickedButton1)
-	ON_BN_CLICKED(IDC_BUTTON2, OnSubRendPropClick)
-	ON_CBN_SELCHANGE(IDC_COMBO2, OnSubtitleRendererChange)
 	ON_UPDATE_COMMAND_UI(IDC_CHECK2, OnUpdateISRSelect)
 	ON_UPDATE_COMMAND_UI(IDC_CHECK3, OnUpdateISRSelect)
 END_MESSAGE_MAP()
@@ -223,57 +172,13 @@ void CPPageSubtitles::OnBnClickedButton1()
 	SetModified();
 }
 
-void CPPageSubtitles::OnSubtitleRendererChange()
-{
-	BOOL EnablePropButton = FALSE;
-
-	switch (m_cbSubtitleRenderer.GetCurSel()) {
-	case 2:
-		if (IsCLSIDRegistered(CLSID_VSFilter_autoloading)) {
-			EnablePropButton = TRUE;
-		}
-		break;
-	case 3:
-		if (IsCLSIDRegistered(CLSID_XySubFilter)) {
-			EnablePropButton = TRUE;
-		}
-		break;
-	}
-
-	GetDlgItem(IDC_BUTTON2)->EnableWindow(EnablePropButton);
-
-	SetModified();
-}
-
-void CPPageSubtitles::OnSubRendPropClick()
-{
-	CLSID clsid;
-	switch (m_cbSubtitleRenderer.GetCurSel()) {
-	case 2: clsid = CLSID_VSFilter_autoloading; break;
-	case 3: clsid = CLSID_XySubFilter;          break;
-	default:
-		return;
-	}
-
-	CComPtr<IBaseFilter> pBF;
-	if (SUCCEEDED(pBF.CoCreateInstance(clsid))) {
-		CComQIPtr<ISpecifyPropertyPages> pSPP = pBF.p;
-		if (pSPP) {
-			CComPropertySheet ps(ResStr(IDS_PROPSHEET_PROPERTIES), this);
-			ps.AddPages(pSPP);
-			ps.DoModal();
-		}
-	}
-}
-
 void CPPageSubtitles::OnUpdateISRSelect(CCmdUI* pCmdUI)
 {
-	pCmdUI->Enable(m_cbSubtitleRenderer.GetCurSel() == SUBRNDT_ISR);
+	pCmdUI->Enable(AfxGetAppSettings().iSubtitleRenderer == SUBRNDT_ISR);
 }
 
 BOOL CPPageSubtitles::OnSetActive()
 {
-	UpdateSubRenderersList(m_cbSubtitleRenderer.GetCurSel());
 
 	return CPPageBase::OnSetActive();
 }

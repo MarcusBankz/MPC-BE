@@ -33,6 +33,11 @@ class CPPageSubRend : public CPPageBase
 
 public:
 	CPPageSubRend();
+	CComboBox m_cbSubtitleRenderer;
+	void UpdateSubRenderersList(int select);
+	afx_msg void OnSubtitleRendererChange();
+	afx_msg void OnSubRendPropClick();
+	BOOL OnSetActive() override;
 	void RevertPending();
 	virtual ~CPPageSubRend();
 

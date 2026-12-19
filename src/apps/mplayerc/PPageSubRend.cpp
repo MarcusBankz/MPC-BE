@@ -22,6 +22,8 @@
 #include "stdafx.h"
 #include "MainFrm.h"
 #include "PPageSubRend.h"
+#include <clsids.h>
+#include "ComPropertySheet.h"
 
 
 // CPPageSubRend dialog
@@ -40,6 +42,7 @@ void CPPageSubRend::DoDataExchange(CDataExchange* pDX)
 {
 	__super::DoDataExchange(pDX);
 
+	DDX_Control(pDX, IDC_COMBO2, m_cbSubtitleRenderer);
 	DDX_Check(pDX, IDC_CHECK3, m_fOverridePlacement);
 	DDX_Control(pDX, IDC_EDIT2, m_edtHorPos);
 	DDX_Control(pDX, IDC_EDIT3, m_edtVerPos);
@@ -56,6 +59,8 @@ void CPPageSubRend::DoDataExchange(CDataExchange* pDX)
 }
 
 BEGIN_MESSAGE_MAP(CPPageSubRend, CPPageBase)
+	ON_BN_CLICKED(IDC_BUTTON2, OnSubRendPropClick)
+	ON_CBN_SELCHANGE(IDC_COMBO2, OnSubtitleRendererChange)
 	ON_UPDATE_COMMAND_UI(IDC_EDIT2, OnUpdatePosOverride)
 	ON_UPDATE_COMMAND_UI(IDC_SPIN2, OnUpdatePosOverride)
 	ON_UPDATE_COMMAND_UI(IDC_EDIT3, OnUpdatePosOverride)
@@ -108,6 +113,16 @@ int TexIndex2Width(unsigned i)
 
 BOOL CPPageSubRend::OnInitDialog()
 {
+	if (!GetDlgItem(IDC_COMBO2)) {
+		auto create = [this](DWORD style, LPCWSTR cls, LPCWSTR title, int id, CRect r) {
+			MapDialogRect(&r);
+			HWND h = ::CreateWindowExW(0, cls, title, WS_CHILD | WS_VISIBLE | style, r.left, r.top, r.Width(), r.Height(), GetSafeHwnd(), reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), AfxGetInstanceHandle(), nullptr);
+			if (h && GetFont()) ::SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(GetFont()->GetSafeHandle()), TRUE);
+		};
+		create(SS_LEFT, L"STATIC", L"Subtitle renderer:", IDC_STATIC, CRect(10,166,84,176));
+		create(CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, L"COMBOBOX", L"", IDC_COMBO2, CRect(89,164,234,229));
+		create(BS_PUSHBUTTON | WS_TABSTOP, L"BUTTON", L"Properties", IDC_BUTTON2, CRect(237,163,287,177));
+	}
 	__super::OnInitDialog();
 
 	SetCursor(m_hWnd, IDC_COMBO1, IDC_HAND);
@@ -142,9 +157,12 @@ BOOL CPPageSubRend::OnInitDialog()
 		if (band.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
 	}
 
+	UpdateSubRenderersList(s.iSubtitleRenderer);
+	OnSubtitleRendererChange();
 	UpdateData(FALSE);
 
 	CreateToolTip();
+	SetModified(FALSE);
 
 	return TRUE;
 }
@@ -153,6 +171,8 @@ void CPPageSubRend::RevertPending()
 {
 	if (!GetSafeHwnd()) return;
 	const auto& s = AfxGetAppSettings();
+	UpdateSubRenderersList(s.iSubtitleRenderer);
+	OnSubtitleRendererChange();
 	m_nSPCSize = s.m_VRSettings.SubpicSets.nCount;
 	m_spmaxres.SetCurSel(TexWidth2Index(s.m_VRSettings.SubpicSets.iMaxTexWidth));
 	m_bSPCAllowAnimationWhenBuffering = s.m_VRSettings.SubpicSets.bAnimationWhenBuffering;
@@ -166,6 +186,7 @@ BOOL CPPageSubRend::OnApply()
 	UpdateData();
 
 	CAppSettings& s = AfxGetAppSettings();
+	s.iSubtitleRenderer = m_cbSubtitleRenderer.GetCurSel();
 
 	if (s.m_VRSettings.SubpicSets.nCount != m_nSPCSize
 			|| s.m_VRSettings.SubpicSets.iMaxTexWidth != TexIndex2Width(m_spmaxres.GetCurSel())
@@ -182,6 +203,102 @@ BOOL CPPageSubRend::OnApply()
 	}
 
 	return __super::OnApply();
+}
+
+void CPPageSubRend::UpdateSubRenderersList(int select)
+{
+	m_cbSubtitleRenderer.ResetContent();
+
+	CAppSettings& s = AfxGetAppSettings();
+	CRenderersSettings& rs = s.m_VRSettings;
+
+	m_cbSubtitleRenderer.AddString(ResStr(IDS_SUB_NOT_USE)); // SUBRNDT_NONE
+
+	CString str = ResStr(IDS_SUB_USE_INTERNAL);
+	int iVideoRenderer = rs.iVideoRenderer;
+	if (s.iSelectedVideoRenderer != -1) {
+		rs.iVideoRenderer = s.iSelectedVideoRenderer;
+	}
+	if (!s.IsISRSelect()) {
+		str += L" " + ResStr(IDS_REND_NOT_AVAILABLE);
+	}
+	m_cbSubtitleRenderer.AddString(str); // SUBRNDT_ISR
+
+	bool VRwithSR =
+		rs.iVideoRenderer == VIDRNDT_EVR_CP ||
+		rs.iVideoRenderer == VIDRNDT_SYNC   ||
+		rs.iVideoRenderer == VIDRNDT_MPCVR  ||
+		rs.iVideoRenderer == VIDRNDT_MADVR  ||
+		rs.iVideoRenderer == VIDRNDT_FRANKY;
+
+	str = L"VSFilter/xy-VSFilter";
+	if (!IsCLSIDRegistered(CLSID_VSFilter_autoloading)) {
+		str += L" " + ResStr(IDS_REND_NOT_INSTALLED);
+	}
+	m_cbSubtitleRenderer.AddString(str); // SUBRNDT_VSFILTER
+
+	str = L"XySubFilter";
+	if (!IsCLSIDRegistered(CLSID_XySubFilter)) {
+		str += L" " + ResStr(IDS_REND_NOT_INSTALLED);
+	} else if (!VRwithSR) {
+		str += L" " + ResStr(IDS_REND_NOT_AVAILABLE);
+	}
+	m_cbSubtitleRenderer.AddString(str); // SUBRNDT_XYSUBFILTER
+
+	if (m_cbSubtitleRenderer.SetCurSel(select) == CB_ERR) {
+		m_cbSubtitleRenderer.SetCurSel(1);
+	}
+
+	rs.iVideoRenderer = iVideoRenderer;
+}
+
+void CPPageSubRend::OnSubtitleRendererChange()
+{
+	BOOL EnablePropButton = FALSE;
+
+	switch (m_cbSubtitleRenderer.GetCurSel()) {
+	case 2:
+		if (IsCLSIDRegistered(CLSID_VSFilter_autoloading)) {
+			EnablePropButton = TRUE;
+		}
+		break;
+	case 3:
+		if (IsCLSIDRegistered(CLSID_XySubFilter)) {
+			EnablePropButton = TRUE;
+		}
+		break;
+	}
+
+	GetDlgItem(IDC_BUTTON2)->EnableWindow(EnablePropButton);
+
+	SetModified();
+}
+
+void CPPageSubRend::OnSubRendPropClick()
+{
+	CLSID clsid;
+	switch (m_cbSubtitleRenderer.GetCurSel()) {
+	case 2: clsid = CLSID_VSFilter_autoloading; break;
+	case 3: clsid = CLSID_XySubFilter;          break;
+	default:
+		return;
+	}
+
+	CComPtr<IBaseFilter> pBF;
+	if (SUCCEEDED(pBF.CoCreateInstance(clsid))) {
+		CComQIPtr<ISpecifyPropertyPages> pSPP = pBF.p;
+		if (pSPP) {
+			CComPropertySheet ps(ResStr(IDS_PROPSHEET_PROPERTIES), this);
+			ps.AddPages(pSPP);
+			ps.DoModal();
+		}
+	}
+}
+
+BOOL CPPageSubRend::OnSetActive()
+{
+	UpdateSubRenderersList(m_cbSubtitleRenderer.GetCurSel());
+	return CPPageBase::OnSetActive();
 }
 
 void CPPageSubRend::OnUpdatePosOverride(CCmdUI* pCmdUI)

@@ -35,7 +35,6 @@ public:
 	virtual ~CPPageSubtitles();
 
 	enum { IDD = IDD_PPAGESUBTITLES };
-	CComboBox m_cbSubtitleRenderer;
 	BOOL m_fPrioritizeExternalSubtitles = FALSE;
 	BOOL m_fDisableInternalSubtitles    = FALSE;
 	BOOL m_fAutoReloadExtSubtitles      = FALSE;
@@ -50,12 +49,9 @@ protected:
 
 	virtual BOOL OnSetActive();
 
-	void UpdateSubRenderersList(int select);
 
 	DECLARE_MESSAGE_MAP()
 public:
 	afx_msg void OnBnClickedButton1();
-	afx_msg void OnSubtitleRendererChange();
-	afx_msg void OnSubRendPropClick();
 	afx_msg void OnUpdateISRSelect(CCmdUI* pCmdUI);
 };
