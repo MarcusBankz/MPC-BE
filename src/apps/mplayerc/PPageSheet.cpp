@@ -274,6 +274,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_storagePrefs);
 	AddPage(&m_interface);
 	AddPage(&m_menuPrefs);
+	AddPage(&m_toolbarPrefs);
 	AddPage(&m_timelinePrefs);
 	AddPage(&m_logo);
 	AddPage(&m_windowsize);
@@ -292,6 +293,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_soundprocessing);
 	AddPage(&m_subtitles);
 	AddPage(&m_substyle);
+	AddPage(&m_playlistAppearancePrefs);
 	AddPage(&m_osd);
 	AddPage(&m_acceltbl);
 	AddPage(&m_mouse);
@@ -360,6 +362,7 @@ BOOL CPPageSheet::OnInitDialog()
 			L"General::Settings Storage & Management",
 			L"Interface::Theme & Appearance",
 			L"Interface::Menus & Title Bar",
+			L"Interface::Playback Toolbar",
 			L"Interface::Timeline & Seek Bar",
 			L"Interface::Logo",
 			L"Interface::Window Sizing & Behavior",
@@ -378,6 +381,7 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Audio::Audio Processing",
 			L"Subtitles::General Behavior & Selection",
 			L"Subtitles::Appearance",
+			L"Playlist::Appearance & Thumbnails",
 			L"OSD::General Behavior & Layout",
 			L"Controls::Keyboard & Hotkeys",
 			L"Controls::Mouse Controls",
@@ -497,6 +501,8 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEAUDIO, L"Audio renderer | Properties | Dual output | Audio | Volume | Min | Max | Balance | Amplification | Maximum volume | Allow dangerous levels | Audio open settings | Auto-load audio files | Reset | Prefer external audio files over embedded audio track" },
 		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Output sample format: | Int16 | Int24 | Int32 | Float | Audio time shift (ms): | Small stereo speakers | Default" },
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Tray icon | Process priority above normal | Network timeouts | Connection | Receiving data" },
+		{ IDD_PREF_TOOLBAR, L"Controls size | Toolbar size" },
+		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size" },
 		{ IDD_PREF_HISTORY, L"History | Keep history | Maximum number of entries | Number of recent files | Remember DVD position | Remember file position | Remember last Pan-n-Scan Zoom | Remember main playlist | Remember selected tracks in playlist | Display title for URL in recent files" },
 		{ IDD_PREF_STORAGE, L"Location of settings | Windows registry | User profile | Player folder | Reset All Settings | Export Settings" },
 		{ IDD_PREF_MENUS, L"Title bar text | Disable Open Disc menu" },
@@ -510,7 +516,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEPLAYBACK, L"Playback | Play | Repeat forever | time(s) | Rewind when done playing | Default track preference | Subtitles: | Audio: | (Example: eng jap swe) | Open settings | When opening an audio file, | Additionally add to playlist: | Use worker thread to construct the filter graph | Report pins which fail to render | Pause the video playback when minimized | Remember video rotation between videos" },
 		{ IDD_PPAGESUBRENDERING, L"Override placement | Horizontal: | Vertical: | Delay interval | Texture settings (open the video again to see the changes) | Sub pictures to buffer: | Maximum texture resolution: | Allow animation when buffering | Allow dropping some subpictures if the queue is running late | Warning | If you override and enable full-screen antialiasing somewhere at your videocard's settings, subtitles aren't going to look any better but it will surely eat your cpu." },
 		{ IDD_PPAGEFORMATS, L"File extensions | Default | Set | Association | &Video | A&udio | &Modify | A&ll | &None | With icons | Autoplay | Video | Music | DVD | Audio CD | Explorer Context Menu | Directory | Files" },
-		{ IDD_PPAGEINTERFACE, L"Use \"\"dark\"\" theme (default) | Brightness: | Volume indicator colors: | Fill: | Background: | Default | Enable dark menu | Enable dark title (Windows 10 or later) | Controls size: | Enable dark dialogs (Windows 10 or later) | Use time tooltips: | Use the preview in the search | Size relative to screen width: | Online | Use chapter markers | Use flybar | Playlist font size: | Use Windows 7 (or later) Taskbar features" },
+		{ IDD_PPAGEINTERFACE, L"Use \"\"dark\"\" theme (default) | Brightness: | Volume indicator colors: | Fill: | Background: | Default | Enable dark menu | Enable dark title (Windows 10 or later) | Enable dark dialogs (Windows 10 or later) | Use time tooltips: | Use the preview in the search | Size relative to screen width: | Online | Use chapter markers | Use flybar | Use Windows 7 (or later) Taskbar features" },
 		{ IDD_PPAGEOSD, L"Show OSD | Show name of media file | Show seek time | Font: | Background: | Transparent: | Border Size: | Shadow | Anti-aliasing | Default" },
 		{ IDD_PPAGEWINDOWSIZE, L"Window size at startup | Standard window size | Remember last window size | Set specified window size | Set specified video area | Current size | After starting playback | not change | scale to video size | fit window to screen | Larger only | Return initial window position and size after closing file | Remember last window position | Limit window proportions on resize | Snap to desktop edges" },
 		{ IDD_PPAGEEXTERNALFILTERS, L"Add Filter... | Remove | Prefer | Block | Set merit: | Down | Add Media Type... | Add Sub Type... | Delete | Reset List" },
@@ -660,7 +666,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_volumePrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_volumePrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -675,7 +681,9 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F02 && reinterpret_cast<HWND>(lParam) == m_revertPage.GetSafeHwnd()) {
 			if (GetActivePage() == &m_abPrefs && m_abPrefs.HasPending()) m_abPrefs.RevertPending();
 			else if (m_revertPage.IsWindowEnabled()) {
-				if (GetActivePage() == &m_player) m_player.RevertPending();
+				if (GetActivePage() == &m_toolbarPrefs) m_toolbarPrefs.RevertPending();
+				else if (GetActivePage() == &m_playlistAppearancePrefs) m_playlistAppearancePrefs.RevertPending();
+				else if (GetActivePage() == &m_player) m_player.RevertPending();
 				else if (GetActivePage() == &m_historyPrefs) m_historyPrefs.RevertPending();
 				else if (GetActivePage() == &m_storagePrefs) m_storagePrefs.RevertPending();
 				else if (GetActivePage() == &m_menuPrefs) m_menuPrefs.RevertPending();

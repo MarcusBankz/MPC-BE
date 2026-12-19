@@ -29,8 +29,8 @@
 // CPPageInterface dialog
 
 IMPLEMENT_DYNAMIC(CPPageInterface, CPPageBase)
-CPPageInterface::CPPageInterface()
-	: CPPageBase(CPPageInterface::IDD, CPPageInterface::IDD)
+CPPageInterface::CPPageInterface(UINT id)
+	: CPPageBase(id), m_pageId(id)
 {
 }
 
@@ -41,6 +41,15 @@ CPPageInterface::~CPPageInterface()
 void CPPageInterface::DoDataExchange(CDataExchange* pDX)
 {
 	__super::DoDataExchange(pDX);
+	if (m_pageId == IDD_PREF_TOOLBAR) {
+		DDX_Check(pDX, IDC_CHECK_FLYBAR, m_fFlybar);
+		DDX_Control(pDX, IDC_CONTROLS_SIZE_COMBO, m_cbToolbarSize);
+		return;
+	}
+	if (m_pageId == IDD_PREF_PLAYLIST_APPEARANCE) {
+		DDX_Control(pDX, IDC_EDIT2, m_edPlsFontPercent);
+		return;
+	}
 
 	DDX_Control(pDX, IDC_CHECK3, m_UseDarkThemeCtrl);
 	DDX_Slider(pDX, IDC_SLIDER1, m_nThemeBrightness);
@@ -64,14 +73,12 @@ void CPPageInterface::DoDataExchange(CDataExchange* pDX)
 	DDX_Control(pDX, IDC_EDIT1, m_edSmartSeekSize);
 	DDX_Control(pDX, IDC_COMBO4, m_SmartSeekVR);
 	DDX_Check(pDX, IDC_CHECK_CHM, m_fChapterMarker);
-	DDX_Check(pDX, IDC_CHECK_FLYBAR, m_fFlybar);
-	DDX_Control(pDX, IDC_EDIT2, m_edPlsFontPercent);
-	DDX_Control(pDX, IDC_CONTROLS_SIZE_COMBO, m_cbToolbarSize);
 }
 
 BOOL CPPageInterface::OnInitDialog()
 {
 	__super::OnInitDialog();
+	if (m_pageId != IDD_PPAGEINTERFACE) { RevertPending(); return TRUE; }
 
 	SetCursor(m_hWnd, IDC_COMBO1, IDC_HAND);
 	CorrectCWndWidth(&m_UseDarkThemeCtrl);
@@ -138,16 +145,15 @@ BOOL CPPageInterface::OnInitDialog()
 	m_previewIntervalLabel.EnableWindow(m_fSmartSeek);
 
 	m_fChapterMarker	= s.fChapterMarker;
-	m_fFlybar			= s.fFlybar;
-	m_edPlsFontPercent.SetRange(100, 200);
-	m_edPlsFontPercent	= s.iPlsFontPercent;
-
-	for (unsigned i = 24; i <= 48; i += 4) {
-		const int idx = m_cbToolbarSize.AddString(std::to_wstring(i).c_str());
-		m_cbToolbarSize.SetItemData(idx, i);
-		if (i == s.iToolbarSize) {
-			m_cbToolbarSize.SetCurSel(idx);
-		}
+	// Toolbar and playlist appearance now have their own pages.
+	for (UINT id : {IDC_CHECK_FLYBAR, IDC_EDIT2, IDC_CONTROLS_SIZE_COMBO, IDC_STATIC8}) {
+		if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
+	}
+	CRect band(0, 184, 296, 201); MapDialogRect(&band);
+	for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
+		if (child->GetDlgCtrlID() != IDC_STATIC) continue;
+		CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
+		if (band.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
 	}
 
 	EnableToolTips(TRUE);
@@ -173,9 +179,54 @@ BOOL CPPageInterface::OnInitDialog()
 	return TRUE;
 }
 
+void CPPageInterface::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	if (m_pageId == IDD_PREF_TOOLBAR) {
+		m_fFlybar = s.fFlybar;
+		m_cbToolbarSize.ResetContent();
+		for (unsigned i = 24; i <= 48; i += 4) {
+			const int row = m_cbToolbarSize.AddString(std::to_wstring(i).c_str());
+			m_cbToolbarSize.SetItemData(row, i);
+			if (i == s.iToolbarSize) m_cbToolbarSize.SetCurSel(row);
+		}
+	} else if (m_pageId == IDD_PREF_PLAYLIST_APPEARANCE) {
+		m_edPlsFontPercent.SetRange(100, 200);
+		m_edPlsFontPercent = s.iPlsFontPercent;
+	} else return;
+	UpdateData(FALSE);
+	SetModified(FALSE);
+}
+
 BOOL CPPageInterface::OnApply()
 {
-	UpdateData();
+	if (!UpdateData()) return FALSE;
+	if (m_pageId != IDD_PPAGEINTERFACE) {
+		auto& s = AfxGetAppSettings();
+		auto pFrame = AfxGetMainFrame();
+		if (m_pageId == IDD_PREF_TOOLBAR) {
+			s.fFlybar = !!m_fFlybar;
+			if (m_cbToolbarSize.GetCurSel() != CB_ERR) {
+				const int toolbarSize = static_cast<int>(GetCurItemData(m_cbToolbarSize));
+				if (s.iToolbarSize != toolbarSize) {
+					s.iToolbarSize = toolbarSize;
+					pFrame->m_wndToolBar.ScaleToolbar();
+					pFrame->RecalcLayout();
+					pFrame->m_wndFlyBar.UpdateButtonImages();
+					pFrame->m_OSD.UpdateButtonImages();
+				}
+			}
+			if (s.fFlybar && !pFrame->m_wndFlyBar) pFrame->CreateFlyBar();
+			else if (!s.fFlybar && pFrame->m_wndFlyBar) pFrame->DestroyFlyBar();
+		} else if (m_pageId == IDD_PREF_PLAYLIST_APPEARANCE) {
+			if (s.iPlsFontPercent != m_edPlsFontPercent) {
+				s.iPlsFontPercent = m_edPlsFontPercent;
+				pFrame->m_wndPlaylistBar.ScaleFont();
+			}
+		}
+		return CPPageBase::OnApply();
+	}
 
 	CAppSettings& s = AfxGetAppSettings();
 
@@ -222,29 +273,6 @@ BOOL CPPageInterface::OnApply()
 	if (!s.fSmartSeek) pFrame->PreviewWindowHide();
 
 	s.fChapterMarker		= !!m_fChapterMarker;
-	s.fFlybar				= !!m_fFlybar;
-
-	if (s.iPlsFontPercent != m_edPlsFontPercent) {
-		s.iPlsFontPercent = m_edPlsFontPercent;
-		pFrame->m_wndPlaylistBar.ScaleFont(); // Only the font size is changed, not the height of the lines. Need to restart the player.
-	}
-
-	auto toolbarSize = static_cast<int>(GetCurItemData(m_cbToolbarSize));
-	if (s.iToolbarSize != toolbarSize) {
-		s.iToolbarSize = toolbarSize;
-		pFrame->m_wndToolBar.ScaleToolbar();
-		pFrame->RecalcLayout();
-
-		pFrame->m_wndFlyBar.UpdateButtonImages();
-		pFrame->m_OSD.UpdateButtonImages();
-	}
-
-	if (s.fFlybar && !pFrame->m_wndFlyBar) {
-		pFrame->CreateFlyBar();
-
-	} else if (!s.fFlybar && pFrame->m_wndFlyBar) {
-		pFrame->DestroyFlyBar();
-	}
 
 	pFrame->CreateThumbnailToolbar();
 	pFrame->UpdateThumbarButton();
@@ -290,6 +318,7 @@ BOOL CPPageInterface::OnApply()
 
 void CPPageInterface::OnCancel()
 {
+	if (m_pageId != IDD_PPAGEINTERFACE) { CPPageBase::OnCancel(); return; }
 	CAppSettings& s = AfxGetAppSettings();
 
 	s.nThemeBrightness	= m_nThemeBrightness_Old;
@@ -375,8 +404,6 @@ void CPPageInterface::OnUpdateCheck3(CCmdUI* pCmdUI)
 	GetDlgItem(IDC_BUTTON_CLRDEFAULT)->EnableWindow(bUseDarkTheme);
 	GetDlgItem(IDC_STATIC_CLRFACE)->EnableWindow(bUseDarkTheme);
 	GetDlgItem(IDC_STATIC_CLROUTLINE)->EnableWindow(bUseDarkTheme);
-	GetDlgItem(IDC_STATIC8)->EnableWindow(bUseDarkTheme);
-	GetDlgItem(IDC_CONTROLS_SIZE_COMBO)->EnableWindow(bUseDarkTheme);
 	m_chkDarkMenu.EnableWindow(bUseDarkTheme);
 	if (SysVersion::IsWin10v1809orLater()) {
 		m_chkDarkTitle.EnableWindow(bUseDarkTheme);

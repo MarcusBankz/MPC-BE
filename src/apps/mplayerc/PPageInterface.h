@@ -32,7 +32,8 @@ class CPPageInterface : public CPPageBase
 	DECLARE_DYNAMIC(CPPageInterface)
 
 public:
-	CPPageInterface();
+	explicit CPPageInterface(UINT id = IDD_PPAGEINTERFACE);
+	void RevertPending();
 	virtual ~CPPageInterface();
 
 	enum { IDD = IDD_PPAGEINTERFACE };
@@ -75,6 +76,8 @@ public:
 	COLORREF m_clrFaceABGR_Old;
 	COLORREF m_clrOutlineABGR_Old;
 
+private:
+	UINT m_pageId;
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);
 	virtual BOOL OnInitDialog();
