@@ -59,6 +59,7 @@ public:
 	CIntEdit  m_edSmartSeekSize;
 	CComboBox m_SmartSeekVR;
 	CComboBox m_previewInterval;
+	CComboBox m_seekBarText;
 	CStatic m_previewIntervalLabel;
 	BOOL      m_fChapterMarker   = FALSE;
 	BOOL      m_fFlybar          = TRUE;

@@ -41,6 +41,17 @@ CPPageInterface::~CPPageInterface()
 void CPPageInterface::DoDataExchange(CDataExchange* pDX)
 {
 	__super::DoDataExchange(pDX);
+	if (m_pageId == IDD_PREF_TIMELINE) {
+		DDX_Control(pDX, IDC_COMBO2, m_seekBarText);
+		DDX_Check(pDX, IDC_CHECK8, m_fUseTimeTooltip);
+		DDX_Control(pDX, IDC_COMBO3, m_TimeTooltipPosition);
+		DDX_Check(pDX, IDC_CHECK_PRV, m_fSmartSeek);
+		DDX_Check(pDX, IDC_CHECK6, m_bSmartSeekOnline);
+		DDX_Control(pDX, IDC_EDIT1, m_edSmartSeekSize);
+		DDX_Control(pDX, IDC_COMBO4, m_SmartSeekVR);
+		DDX_Check(pDX, IDC_CHECK_CHM, m_fChapterMarker);
+		return;
+	}
 	if (m_pageId == IDD_PREF_TOOLBAR) {
 		DDX_Check(pDX, IDC_CHECK_FLYBAR, m_fFlybar);
 		DDX_Control(pDX, IDC_CONTROLS_SIZE_COMBO, m_cbToolbarSize);
@@ -66,18 +77,55 @@ void CPPageInterface::DoDataExchange(CDataExchange* pDX)
 	DDX_Control(pDX, IDC_SLIDER4, m_ThemeBlueCtrl);
 	DDX_Check(pDX, IDC_CHECK_WIN7, m_fUseWin7TaskBar);
 
-	DDX_Check(pDX, IDC_CHECK8, m_fUseTimeTooltip);
-	DDX_Control(pDX, IDC_COMBO3, m_TimeTooltipPosition);
-	DDX_Check(pDX, IDC_CHECK_PRV, m_fSmartSeek);
-	DDX_Check(pDX, IDC_CHECK6, m_bSmartSeekOnline);
-	DDX_Control(pDX, IDC_EDIT1, m_edSmartSeekSize);
-	DDX_Control(pDX, IDC_COMBO4, m_SmartSeekVR);
-	DDX_Check(pDX, IDC_CHECK_CHM, m_fChapterMarker);
+
 }
 
 BOOL CPPageInterface::OnInitDialog()
 {
 	__super::OnInitDialog();
+	if (m_pageId == IDD_PREF_TIMELINE) {
+		const auto& s = AfxGetAppSettings();
+		m_seekBarText.AddString(ResStr(IDS_TEXTBAR_NOTHING));
+		m_seekBarText.AddString(ResStr(IDS_TEXTBAR_FILENANE));
+		m_seekBarText.AddString(ResStr(IDS_TEXTBAR_TITLE));
+		m_seekBarText.AddString(ResStr(IDS_TEXTBAR_FULLPATH));
+		CorrectComboListWidth(m_seekBarText);
+		m_fUseTimeTooltip = s.fUseTimeTooltip;
+		m_TimeTooltipPosition.AddString(ResStr(IDS_TIME_TOOLTIP_ABOVE));
+		m_TimeTooltipPosition.AddString(ResStr(IDS_TIME_TOOLTIP_BELOW));
+		m_TimeTooltipPosition.SetCurSel(s.nTimeTooltipPosition);
+	
+		m_fSmartSeek		= s.fSmartSeek;
+		m_bSmartSeekOnline	= s.bSmartSeekOnline;
+		m_edSmartSeekSize.SetRange(5, 30);
+		m_edSmartSeekSize	= s.iSmartSeekSize;
+		m_SmartSeekVR.AddString(L"EVR");
+		m_SmartSeekVR.AddString(L"EVR-CP");
+		m_SmartSeekVR.SetCurSel(s.iSmartSeekVR);
+		// Use unused space below the existing controls, including localized templates.
+		CRect labelRect(12, 163, 120, 175), comboRect(127, 161, 279, 237);
+		MapDialogRect(&labelRect);
+		MapDialogRect(&comboRect);
+		m_previewIntervalLabel.Create(L"Preview interval:", WS_CHILD | WS_VISIBLE | SS_LEFT, labelRect, this);
+		m_previewIntervalLabel.SetFont(GetFont());
+		m_previewInterval.Create(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, comboRect, this, IDC_PREVIEW_INTERVAL);
+		m_previewInterval.SetFont(GetFont());
+		const int intervals[] = {0, 250, 500, 1000, 2000, 3000, 5000, 10000};
+		const LPCWSTR labels[] = {L"Frame (keyframe limited)", L"0.25 sec", L"0.5 sec", L"1 sec", L"2 sec", L"3 sec", L"5 sec", L"10 sec"};
+		for (int i = 0; i < _countof(intervals); ++i) {
+			const int index = m_previewInterval.AddString(labels[i]);
+			if (index >= 0) {
+				m_previewInterval.SetItemData(index, intervals[i]);
+				if (intervals[i] == s.iPreviewIntervalMs) m_previewInterval.SetCurSel(index);
+			}
+		}
+		m_previewInterval.EnableWindow(m_fSmartSeek);
+		m_previewIntervalLabel.EnableWindow(m_fSmartSeek);
+	
+		m_fChapterMarker	= s.fChapterMarker;
+		RevertPending();
+		return TRUE;
+	}
 	if (m_pageId != IDD_PPAGEINTERFACE) { RevertPending(); return TRUE; }
 
 	SetCursor(m_hWnd, IDC_COMBO1, IDC_HAND);
@@ -112,44 +160,11 @@ BOOL CPPageInterface::OnInitDialog()
 	m_clrOutlineABGR		= m_clrOutlineABGR_Old		= s.clrOutlineABGR;
 	m_fUseWin7TaskBar		= s.fUseWin7TaskBar;
 
-	m_fUseTimeTooltip = s.fUseTimeTooltip;
-	m_TimeTooltipPosition.AddString(ResStr(IDS_TIME_TOOLTIP_ABOVE));
-	m_TimeTooltipPosition.AddString(ResStr(IDS_TIME_TOOLTIP_BELOW));
-	m_TimeTooltipPosition.SetCurSel(s.nTimeTooltipPosition);
-
-	m_fSmartSeek		= s.fSmartSeek;
-	m_bSmartSeekOnline	= s.bSmartSeekOnline;
-	m_edSmartSeekSize.SetRange(5, 30);
-	m_edSmartSeekSize	= s.iSmartSeekSize;
-	m_SmartSeekVR.AddString(L"EVR");
-	m_SmartSeekVR.AddString(L"EVR-CP");
-	m_SmartSeekVR.SetCurSel(s.iSmartSeekVR);
-	// Use unused space below the existing controls, including localized templates.
-	CRect labelRect(13, 226, 120, 238), comboRect(127, 224, 249, 300);
-	MapDialogRect(&labelRect);
-	MapDialogRect(&comboRect);
-	m_previewIntervalLabel.Create(L"Preview interval:", WS_CHILD | WS_VISIBLE | SS_LEFT, labelRect, this);
-	m_previewIntervalLabel.SetFont(GetFont());
-	m_previewInterval.Create(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, comboRect, this, IDC_PREVIEW_INTERVAL);
-	m_previewInterval.SetFont(GetFont());
-	const int intervals[] = {0, 250, 500, 1000, 2000, 3000, 5000, 10000};
-	const LPCWSTR labels[] = {L"Frame (keyframe limited)", L"0.25 sec", L"0.5 sec", L"1 sec", L"2 sec", L"3 sec", L"5 sec", L"10 sec"};
-	for (int i = 0; i < _countof(intervals); ++i) {
-		const int index = m_previewInterval.AddString(labels[i]);
-		if (index >= 0) {
-			m_previewInterval.SetItemData(index, intervals[i]);
-			if (intervals[i] == s.iPreviewIntervalMs) m_previewInterval.SetCurSel(index);
-		}
-	}
-	m_previewInterval.EnableWindow(m_fSmartSeek);
-	m_previewIntervalLabel.EnableWindow(m_fSmartSeek);
-
-	m_fChapterMarker	= s.fChapterMarker;
 	// Toolbar and playlist appearance now have their own pages.
-	for (UINT id : {IDC_CHECK_FLYBAR, IDC_EDIT2, IDC_CONTROLS_SIZE_COMBO, IDC_STATIC8}) {
+	for (UINT id : {IDC_CHECK_FLYBAR, IDC_EDIT2, IDC_CONTROLS_SIZE_COMBO, IDC_STATIC8, IDC_CHECK8, IDC_COMBO3, IDC_CHECK_PRV, IDC_CHECK6, IDC_EDIT1, IDC_COMBO4, IDC_STATIC6, IDC_STATIC7, IDC_CHECK_CHM}) {
 		if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
 	}
-	CRect band(0, 184, 296, 201); MapDialogRect(&band);
+	CRect band(0, 112, 296, 204); MapDialogRect(&band);
 	for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
 		if (child->GetDlgCtrlID() != IDC_STATIC) continue;
 		CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
@@ -158,14 +173,6 @@ BOOL CPPageInterface::OnInitDialog()
 
 	EnableToolTips(TRUE);
 
-	GetDlgItem(IDC_CHECK8)->EnableWindow(!m_fSmartSeek);
-	GetDlgItem(IDC_COMBO3)->EnableWindow(!m_fSmartSeek && m_fUseTimeTooltip);
-
-	GetDlgItem(IDC_STATIC6)->EnableWindow(m_fSmartSeek);
-	GetDlgItem(IDC_EDIT1)->EnableWindow(m_fSmartSeek);
-	GetDlgItem(IDC_STATIC7)->EnableWindow(m_fSmartSeek);
-	m_SmartSeekVR.EnableWindow(m_fSmartSeek);
-	GetDlgItem(IDC_CHECK6)->EnableWindow(m_fSmartSeek);
 
 	if (!SysVersion::IsWin10v1809orLater()) {
 		m_chkDarkTitle.EnableWindow(FALSE);
@@ -191,6 +198,21 @@ void CPPageInterface::RevertPending()
 			m_cbToolbarSize.SetItemData(row, i);
 			if (i == s.iToolbarSize) m_cbToolbarSize.SetCurSel(row);
 		}
+	} else if (m_pageId == IDD_PREF_TIMELINE) {
+		m_seekBarText.SetCurSel(s.iSeekBarTextStyle);
+		if (m_seekBarText.GetCurSel() == CB_ERR) m_seekBarText.SetCurSel(TEXTBAR_TITLE);
+		m_fUseTimeTooltip = s.fUseTimeTooltip;
+		m_TimeTooltipPosition.SetCurSel(s.nTimeTooltipPosition);
+		m_fSmartSeek = s.fSmartSeek;
+		m_bSmartSeekOnline = s.bSmartSeekOnline;
+		m_edSmartSeekSize = s.iSmartSeekSize;
+		m_SmartSeekVR.SetCurSel(s.iSmartSeekVR);
+		for (int i = 0; i < m_previewInterval.GetCount(); ++i) {
+			if (m_previewInterval.GetItemData(i) == static_cast<DWORD_PTR>(s.iPreviewIntervalMs)) m_previewInterval.SetCurSel(i);
+		}
+		m_fChapterMarker = s.fChapterMarker;
+		UpdateData(FALSE);
+		OnUsePreview();
 	} else if (m_pageId == IDD_PREF_PLAYLIST_APPEARANCE) {
 		m_edPlsFontPercent.SetRange(100, 200);
 		m_edPlsFontPercent = s.iPlsFontPercent;
@@ -219,6 +241,20 @@ BOOL CPPageInterface::OnApply()
 			}
 			if (s.fFlybar && !pFrame->m_wndFlyBar) pFrame->CreateFlyBar();
 			else if (!s.fFlybar && pFrame->m_wndFlyBar) pFrame->DestroyFlyBar();
+		} else if (m_pageId == IDD_PREF_TIMELINE) {
+			s.iSeekBarTextStyle = m_seekBarText.GetCurSel();
+			s.fUseTimeTooltip		= !!m_fUseTimeTooltip;
+			s.nTimeTooltipPosition	= m_TimeTooltipPosition.GetCurSel();
+		
+			s.fSmartSeek			= !!m_fSmartSeek;
+			s.bSmartSeekOnline		= !!m_bSmartSeekOnline;
+			s.iSmartSeekSize		= m_edSmartSeekSize;
+			s.iSmartSeekVR	= m_SmartSeekVR.GetCurSel();
+			if (m_previewInterval.GetCurSel() != CB_ERR) s.iPreviewIntervalMs = static_cast<int>(m_previewInterval.GetItemData(m_previewInterval.GetCurSel()));
+			if (!s.fSmartSeek) pFrame->PreviewWindowHide();
+		
+			s.fChapterMarker		= !!m_fChapterMarker;
+			pFrame->m_wndPreView.SetRelativeSize(s.iSmartSeekSize);
 		} else if (m_pageId == IDD_PREF_PLAYLIST_APPEARANCE) {
 			if (s.iPlsFontPercent != m_edPlsFontPercent) {
 				s.iPlsFontPercent = m_edPlsFontPercent;
@@ -262,24 +298,12 @@ BOOL CPPageInterface::OnApply()
 	}
 
 	s.fUseWin7TaskBar		= !!m_fUseWin7TaskBar;
-	s.fUseTimeTooltip		= !!m_fUseTimeTooltip;
-	s.nTimeTooltipPosition	= m_TimeTooltipPosition.GetCurSel();
-
-	s.fSmartSeek			= !!m_fSmartSeek;
-	s.bSmartSeekOnline		= !!m_bSmartSeekOnline;
-	s.iSmartSeekSize		= m_edSmartSeekSize;
-	s.iSmartSeekVR	= m_SmartSeekVR.GetCurSel();
-	if (m_previewInterval.GetCurSel() != CB_ERR) s.iPreviewIntervalMs = static_cast<int>(m_previewInterval.GetItemData(m_previewInterval.GetCurSel()));
-	if (!s.fSmartSeek) pFrame->PreviewWindowHide();
-
-	s.fChapterMarker		= !!m_fChapterMarker;
 
 	pFrame->CreateThumbnailToolbar();
 	pFrame->UpdateThumbarButton();
 	pFrame->UpdateThumbnailClip();
 	pFrame->SetAudioPicture();
 
-	pFrame->m_wndPreView.SetRelativeSize(s.iSmartSeekSize);
 
 	// Update every docking bar's dark-frame flag (not just the playlist bar) so the Shader Editor,
 	// Capture, Navigation and Subresync bar frames follow the theme toggle too, then repaint them.

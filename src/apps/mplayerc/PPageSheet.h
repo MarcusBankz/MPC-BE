@@ -117,13 +117,13 @@ private:
 	CPPagePlayer m_historyPrefs{IDD_PREF_HISTORY};
 	CPPagePlayer m_storagePrefs{IDD_PREF_STORAGE};
 	CPPagePlayer m_menuPrefs{IDD_PREF_MENUS};
-	CPPagePlayer m_timelinePrefs{IDD_PREF_TIMELINE};
 	CPPageFormats         m_formats;
 	CPPageAccelTbl        m_acceltbl;
 	CPPageMouse           m_mouse;
 	CPPageLogo            m_logo;
 	CPPageInterface       m_interface;
 	CPPageInterface m_toolbarPrefs{IDD_PREF_TOOLBAR};
+	CPPageInterface m_timelinePrefs{IDD_PREF_TIMELINE};
 	CPPageInterface m_playlistAppearancePrefs{IDD_PREF_PLAYLIST_APPEARANCE};
 	CPPageOSD             m_osd;
 	CPPageWindowSize      m_windowsize;
