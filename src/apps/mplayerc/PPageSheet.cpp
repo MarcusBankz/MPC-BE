@@ -225,14 +225,14 @@ BOOL CCompactSettingPrefs::OnApply()
 		s.bSpeedNotReset = IsDlgButtonChecked(IDC_CHECK9) == BST_CHECKED;
 	} else if (m_id == IDD_PREF_SEEKING) {
 		BOOL validS = FALSE, validM = FALSE, validL = FALSE;
-		const UINT small = GetDlgItemInt(IDC_EDIT1, &validS, FALSE);
+		const UINT smallJump = GetDlgItemInt(IDC_EDIT1, &validS, FALSE);
 		const UINT medium = GetDlgItemInt(IDC_EDIT2, &validM, FALSE);
 		const UINT large = GetDlgItemInt(IDC_EDIT3, &validL, FALSE);
-		if (!validS || !validM || !validL || small > 2147483647u || medium > 2147483647u || large > 2147483647u) {
+		if (!validS || !validM || !validL || smallJump > 2147483647u || medium > 2147483647u || large > 2147483647u) {
 			AfxMessageBox(L"Enter valid non-negative jump distances in milliseconds.");
 			return FALSE;
 		}
-		s.nJumpDistS = static_cast<int>(small);
+		s.nJumpDistS = static_cast<int>(smallJump);
 		s.nJumpDistM = static_cast<int>(medium);
 		s.nJumpDistL = static_cast<int>(large);
 		s.fFastSeek = IsDlgButtonChecked(IDC_CHECK3) == BST_CHECKED;
