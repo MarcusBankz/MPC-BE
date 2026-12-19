@@ -144,6 +144,8 @@ void CPPageOSD::RevertPending()
 	m_bOSDFileName = s.ShowOSD.FileName;
 	m_bOSDSeekTime = s.ShowOSD.SeekTime;
 	m_FontName = s.strOSDFont;
+	const int font = m_cbFontName.FindStringExact(0, m_FontName);
+	m_cbFontName.SetCurSel(font == CB_ERR ? 0 : font);
 	m_edFontSize = s.nOSDSize;
 	m_nTransparent = s.nOSDTransparent;
 	m_nBorder = s.nOSDBorder;
@@ -427,6 +429,8 @@ void CPPageOSD::OnBnClickedDefault()
 	m_bOSDSeekTime = FALSE;
 
 	m_FontName     = L"Segoe UI";
+	const int font = m_cbFontName.FindStringExact(0, m_FontName);
+	m_cbFontName.SetCurSel(font == CB_ERR ? 0 : font);
 	m_edFontSize   = 18;
 	m_bFontShadow  = FALSE;
 	m_bFontAA      = TRUE;
@@ -441,12 +445,5 @@ void CPPageOSD::OnBnClickedDefault()
 	GetDlgItem(IDC_BUTTON_CLRFONT)->Invalidate();
 	GetDlgItem(IDC_BUTTON_CLRGRAD1)->Invalidate();
 	GetDlgItem(IDC_BUTTON_CLRGRAD2)->Invalidate();
-
-	m_bFontShadow_Old  = s.bOSDFontShadow;
-	m_bFontAA_Old      = s.bOSDFontAA;
-	m_nTransparent_Old = s.nOSDTransparent;
-	m_nBorder_Old      = s.nOSDBorder;
-	m_colorFont_Old    = s.clrFontABGR;
-	m_colorGrad1_Old   = s.clrGrad1ABGR;
-	m_colorGrad2_Old   = s.clrGrad2ABGR;
+	SetModified();
 }

@@ -313,8 +313,6 @@ void CPPageYoutube::OnCheckYDLEnable()
 
 void CPPageYoutube::OnBnClickedDefault()
 {
-	SetDlgItemInt(IDC_EDIT4, APP_NETTIMEOUT_DEF, FALSE);
-	SetDlgItemInt(IDC_EDIT5, APP_NETRECEIVETIMEOUT_DEF, FALSE);
 	m_chkYDLEnable.SetCheck(BST_UNCHECKED);
 
 	m_cbVideoCodec.SetCurSel(YT_DLP::vcodec_vp9);

@@ -380,10 +380,12 @@ void CCompactSettingPrefs::RevertPending()
 		SetDlgItemInt(IDC_EDIT4, s.iNetworkReceiveTimeout, FALSE);
 	} else if (m_id == IDD_PREF_SHADERS) {
 		auto* frame = AfxGetMainFrame();
-		CheckDlgButton(IDC_CHECK1, frame->m_bToggleShader ? BST_CHECKED : BST_UNCHECKED);
-		CheckDlgButton(IDC_CHECK2, frame->m_bToggleShaderScreenSpace ? BST_CHECKED : BST_UNCHECKED);
-		GetDlgItem(IDC_CHECK1)->EnableWindow(!s.ShaderList.empty());
-		GetDlgItem(IDC_CHECK2)->EnableWindow(!s.ShaderListScreenSpace.empty() || !s.Shaders11PostScale.empty());
+		const bool preAvailable = !s.ShaderList.empty();
+		const bool postAvailable = !s.ShaderListScreenSpace.empty() || !s.Shaders11PostScale.empty();
+		CheckDlgButton(IDC_CHECK1, preAvailable && frame->m_bToggleShader ? BST_CHECKED : BST_UNCHECKED);
+		CheckDlgButton(IDC_CHECK2, postAvailable && frame->m_bToggleShaderScreenSpace ? BST_CHECKED : BST_UNCHECKED);
+		GetDlgItem(IDC_CHECK1)->EnableWindow(preAvailable);
+		GetDlgItem(IDC_CHECK2)->EnableWindow(postAvailable);
 	} else if (m_id == IDD_PREF_REMOTE) {
 		CheckDlgButton(IDC_CHECK1, s.bWinLirc ? BST_CHECKED : BST_UNCHECKED);
 		SetDlgItemText(IDC_EDIT1, s.strWinLircAddr);
