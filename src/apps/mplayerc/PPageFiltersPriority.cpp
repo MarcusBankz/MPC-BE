@@ -284,7 +284,6 @@ void CPPageFiltersPriority::OnShowWindow(BOOL bShow, UINT nStatus)
 {
 	__super::OnShowWindow(bShow, nStatus);
 
-	if (bShow) {
-		Init();
-	}
+	// Do not discard pending selections when navigating between pages.
+	if (bShow && m_HTTP.GetCount() == 0) Init();
 }

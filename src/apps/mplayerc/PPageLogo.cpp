@@ -75,6 +75,21 @@ BOOL CPPageLogo::OnInitDialog()
 	return TRUE;
 }
 
+void CPPageLogo::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	m_intext = s.bLogoExternal ? 1 : 0;
+	m_logofn = s.strLogoFileName;
+	m_logoidpos = 0;
+	for (unsigned i = 0; i < m_logoids.size(); ++i) {
+		if (m_logoids[i] == s.nLogoId) { m_logoidpos = i; break; }
+	}
+	UpdateData(FALSE);
+	if (m_intext) OnBnClickedRadio2(); else OnBnClickedRadio1();
+	SetModified(FALSE);
+}
+
 BOOL CPPageLogo::OnApply()
 {
 	UpdateData();

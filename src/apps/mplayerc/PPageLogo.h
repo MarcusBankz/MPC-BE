@@ -37,6 +37,7 @@ private:
 
 public:
 	CPPageLogo();
+	void RevertPending();
 	virtual ~CPPageLogo();
 
 	enum { IDD = IDD_PPAGELOGO };
