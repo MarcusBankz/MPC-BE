@@ -464,6 +464,21 @@ BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 		if (m_id == IDD_PREF_REMOTE && LOWORD(w) == IDC_CHECK1) {
 			GetDlgItem(IDC_EDIT1)->EnableWindow(IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED);
 		}
+		if (m_id == IDD_PREF_SUB_POSITION && LOWORD(w) == IDC_RESET) {
+			STSStyle defaults;
+			defaults.SetDefault();
+			SetDlgItemInt(IDC_EDIT4, static_cast<int>(defaults.fontAngleZ), TRUE);
+			SetDlgItemInt(IDC_EDIT5, static_cast<int>(defaults.fontScaleX), TRUE);
+			SetDlgItemInt(IDC_EDIT6, static_cast<int>(defaults.fontScaleY), TRUE);
+			SetDlgItemInt(IDC_EDIT7, defaults.marginRect.left, TRUE);
+			SetDlgItemInt(IDC_EDIT8, defaults.marginRect.right, TRUE);
+			SetDlgItemInt(IDC_EDIT9, defaults.marginRect.top, TRUE);
+			SetDlgItemInt(IDC_EDIT10, defaults.marginRect.bottom, TRUE);
+			CheckRadioButton(IDC_RADIO3, IDC_RADIO11, IDC_RADIO3 + defaults.scrAlignment - 1);
+			CheckDlgButton(IDC_CHECK_RELATIVETO, defaults.relativeTo);
+			SetModified();
+			return TRUE;
+		}
 		if (m_id == IDD_PREF_SUB_POSITION && LOWORD(w) == IDC_CHECK3) {
 			const bool enabled = IsDlgButtonChecked(IDC_CHECK3) == BST_CHECKED;
 			GetDlgItem(IDC_EDIT2)->EnableWindow(enabled);
@@ -911,7 +926,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_PERF_RAM, L"Coming in V3 | RAM Preloading | Memory limit | Delay | Duration" },
 		{ IDD_PREF_PERF_GPU, L"Coming in V3 | GPU Preloading" },
 		{ IDD_PREF_PERF_MEMORY, L"Coming in V3 | Memory & Resource Management" },
-		{ IDD_PREF_SUB_POSITION, L"Override placement | Horizontal | Vertical | Position & Sizing | Angle | Scale | Alignment | Margins | Relative to video frame" },
+		{ IDD_PREF_SUB_POSITION, L"Override placement | Horizontal | Vertical | Position & Sizing | Angle | Scale | Alignment | Margins | Relative to video frame | Reset geometry" },
 		{ IDD_PREF_SUB_SYNC, L"Subtitle delay interval | Synchronization | milliseconds | Current delay | Set now | Use Subresync" },
 		{ IDD_PREF_OSD_INFO, L"Remaining time | Local time | Media filename | Displayed Information & Notifications" },
 		{ IDD_PREF_AUDIO_TRACKS, L"Default track preference | Audio language | Subtitle language | Auto-load audio files | Search paths | Prefer external audio files over embedded audio track | Audio time shift (ms)" },

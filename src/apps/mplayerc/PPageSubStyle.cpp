@@ -315,6 +315,15 @@ void CPPageSubStyle::OnBnClickedButton1()
 void CPPageSubStyle::OnBnClickedButton2()
 {
 	m_stss->SetDefault();
+	if (m_bUseDefaultStyle) {
+		const auto& applied = AfxGetAppSettings().subdefstyle;
+		m_draft.fontAngleZ = applied.fontAngleZ;
+		m_draft.fontScaleX = applied.fontScaleX;
+		m_draft.fontScaleY = applied.fontScaleY;
+		m_draft.scrAlignment = applied.scrAlignment;
+		m_draft.marginRect = applied.marginRect;
+		m_draft.relativeTo = applied.relativeTo;
+	}
 
 	Init();
 	Invalidate();
