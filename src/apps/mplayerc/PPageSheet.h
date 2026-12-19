@@ -154,6 +154,8 @@ private:
 	CPPageSubRend         m_subMisc;
 	CPPageSubStyle        m_substyle;
 	CPPageInternalFilters m_internalfilters;
+	CPPageInternalFilters m_videoDecodingPrefs{IDD_PREF_VIDEO_DECODING};
+	CPPageInternalFilters m_audioDecodingPrefs{IDD_PREF_AUDIO_DECODING};
 	CPPageExternalFilters m_externalfilters;
 	CPPageFiltersPriority m_filterspriority;
 	CPPageMisc            m_misc;

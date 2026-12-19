@@ -337,6 +337,8 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_acceltbl);
 	AddPage(&m_mouse);
 	AddPage(&m_video);
+	AddPage(&m_videoDecodingPrefs);
+	AddPage(&m_audioDecodingPrefs);
 	AddPage(&m_subMisc);
 	AddPage(&m_internalfilters);
 	AddPage(&m_externalfilters);
@@ -428,6 +430,8 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Controls::Keyboard & Hotkeys",
 			L"Controls::Mouse Controls",
 			L"Filters & Renderers::Video Rendering",
+			L"Filters & Renderers::Video Decoding",
+			L"Filters & Renderers::Audio Decoding",
 			L"Filters & Renderers::Subtitle Rendering",
 			L"Filters & Renderers::Internal Filters",
 			L"Filters & Renderers::External Filters",
@@ -568,7 +572,9 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEACCELTBL, L"Filter: | WinLIRC: | uICE: | Global Media Keys | Select All | Reset Selected" },
 		{ IDD_PPAGESUBSTYLE, L"Font | Spacing | Angle (z,°) | Scale (x,%) | Scale (y,%) | Border Style | Outline | Opaque box | Border width | Shadow depth | Screen Alignment && Margins | Left | Right | Top | Bottom | Position subtitles relative to the video frame | Colors && Transparency | Primary | PRI | Secondary | SEC | OUTL | Shadow | SHAD | Link alpha channels | Reset" },
 		{ IDD_PPAGEMOUSE, L"Left button | Click | If nothing is loaded, open recent file | Double click | Move window by the video area | Enable long press speed-up | Long press speed | Long press delay | Right click | Default" },
-		{ IDD_PPAGEINTERNALFILTERS, L"If you would like to use the stand-alone version from these filters or a some other replacement, disable them here. | AVI Splitter\\nconfiguration | MPEG Splitter\\nconfiguration | Matroska Splitter\\nconfiguration | CDDA Reader\\nconfiguration | VTS(IFO) Reader\\nconfiguration | Video decoder\\nconfiguration | DVD-Video\\ndecoder\\nconfiguration | Audio decoder\\nconfiguration | Buffer length: | sec." },
+		{ IDD_PPAGEINTERNALFILTERS, L"Source filters | Buffer length | Splitter configuration | AC3 | AIFF | AMR | AVI | APE | Bink Video | CDDA (Audio CD) | CDXA (VCD/SVCD/XCD) | DirectShow Media | DSD (DSF/DFF) | DTS/DTS-HD | DVD Video Title Set | FLAC | FLIC animation | FLV | Matroska/WebM | MP4/MOV | MPEG Audio | MPEG PS/TS/PVA | MusePack | Ogg/Opus/Speex | RAW Video | RealMedia | RoQ | SHOUTcast | Std input | TAK | TTA | WAV/Wave64/RF64 | WavPack | UDP/HTTP | DVR Video" },
+		{ IDD_PREF_VIDEO_DECODING, L"Video decoder configuration | DVD-Video decoder configuration | Hardware acceleration | AMV Video | Apple ProRes | AOMedia Video 1 (AV1) | AVS3 | Avid DNxHD | Bink Video | Canopus Lossless/HQ/HQX | CineForm | Cinepak | Dirac | DivX | DV Video | FLV1/4 | H.263 | H.264/AVC | H.264 (MVC 3D) | H.265/HEVC | H.266/VVC | Indeo 3/4/5 | Lossless video (HuffYUV, FFV1, Lagarith, MagicYUV) | MJPEG | MPEG-1 Video | MPEG-2 Video | DVD-Video | MS MPEG-4 | PNG | QuickTime video (8BPS, QTRle, rpza) | Screen Recorder (CSCD, MS, TSCC, VMnc, G2M) | SpeedHQ | SVQ1/3 | Theora | Ut Video | VC-1 | Vidvox Hap | VP3/5/6 | VP7/8/9 | WMV1/2/3 | Xvid/MPEG-4 | RealVideo | Uncompressed video (v210, Y8, I420, \x2026)" },
+		{ IDD_PREF_AUDIO_DECODING, L"Audio decoder configuration | AAC | AC3/E-AC3/TrueHD/MLP | AC-4 (Experimental) | ALAC | ALS | AMR | APE | Bink Audio | DSP Group TrueSpeech | DTS | DSD/DST | FLAC | Indeo Audio | LPCM | MPEG Audio | MusePack SV7/SV8 | Nellymoser | Opus | PS2 Audio (PCM/ADPCM) | QDesign Music Codec | RealAudio | Shorten | Speex | TAK | TTA | Vorbis | Voxware MetaSound | WavPack lossless audio | WMA v.1/v.2 | WMA v.9 Professional | WMA Lossless | WMA Voice | Other PCM/ADPCM" },
 		{ IDD_PPAGEFILTERSPRIORITY, L"Source Filters | HTTP: | UDP: | AVI: | MKV: | MPEG-TS: | MPEG-PS: | MP4: | FLV: | WMV: | To use this functionality, add the desired source filters to 'External Filters' and click 'Apply'. After that, you can specify the desired source filter for a specific file format." },
 		{ IDD_PPAGELOGO, L"Internal: | External: | Browse..." },
 		{ IDD_PREF_VIDEO_SIZING, L"Framing | Default mode | Do not scale at small frame size increases | Do not scale at small frame size decreases | Default" },
@@ -708,7 +714,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -723,7 +729,10 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F02 && reinterpret_cast<HWND>(lParam) == m_revertPage.GetSafeHwnd()) {
 			if (GetActivePage() == &m_abPrefs && m_abPrefs.HasPending()) m_abPrefs.RevertPending();
 			else if (m_revertPage.IsWindowEnabled()) {
-				if (GetActivePage() == &m_repeatPrefs) m_repeatPrefs.RevertPending();
+				if (GetActivePage() == &m_internalfilters) m_internalfilters.RevertPending();
+				else if (GetActivePage() == &m_videoDecodingPrefs) m_videoDecodingPrefs.RevertPending();
+				else if (GetActivePage() == &m_audioDecodingPrefs) m_audioDecodingPrefs.RevertPending();
+				else if (GetActivePage() == &m_repeatPrefs) m_repeatPrefs.RevertPending();
 				else if (GetActivePage() == &m_videoSizingPrefs) m_videoSizingPrefs.RevertPending();
 				else if (GetActivePage() == &m_transformPrefs) m_transformPrefs.RevertPending();
 				else if (GetActivePage() == &m_playlistNavPrefs) m_playlistNavPrefs.RevertPending();

@@ -310,11 +310,12 @@ void CPPageInternalFiltersListBox::OnRButtonDown(UINT nFlags, CPoint point)
 // CPPageInternalFilters dialog
 
 IMPLEMENT_DYNAMIC(CPPageInternalFilters, CPPageBase)
-CPPageInternalFilters::CPPageInternalFilters()
-	: CPPageBase(CPPageInternalFilters::IDD, CPPageInternalFilters::IDD)
+CPPageInternalFilters::CPPageInternalFilters(UINT id)
+	: CPPageBase(id)
 	, m_listSrc(SOURCE)
 	, m_listVideo(VIDEO)
 	, m_listAudio(AUDIO)
+	, m_pageId(id)
 {
 }
 
@@ -326,20 +327,23 @@ void CPPageInternalFilters::DoDataExchange(CDataExchange* pDX)
 {
 	__super::DoDataExchange(pDX);
 
-	DDX_Control(pDX, IDC_TAB1, m_Tab);
-	DDX_Control(pDX, IDC_LIST1, m_listSrc);
-	DDX_Control(pDX, IDC_LIST2, m_listVideo);
-	DDX_Control(pDX, IDC_LIST3, m_listAudio);
-	DDX_Control(pDX, IDC_BUTTON5, m_btnAviCfg);
-	DDX_Control(pDX, IDC_BUTTON1, m_btnMpegCfg);
-	DDX_Control(pDX, IDC_BUTTON6, m_btnMatroskaCfg);
-	DDX_Control(pDX, IDC_BUTTON8, m_btnCDDACfg);
-	DDX_Control(pDX, IDC_BUTTON7, m_btnVTSCfg);
-	DDX_Control(pDX, IDC_BUTTON2, m_btnVideoCfg);
-	DDX_Control(pDX, IDC_BUTTON3, m_btnMPEG2Cfg);
-	DDX_Control(pDX, IDC_BUTTON4, m_btnAudioCfg);
-	DDX_Control(pDX, IDC_EDIT1, m_edtBufferDuration);
-	DDX_Control(pDX, IDC_SPIN1, m_spnBufferDuration);
+	if (m_pageId == IDD_PREF_VIDEO_DECODING) {
+		DDX_Control(pDX, IDC_LIST2, m_listVideo);
+		DDX_Control(pDX, IDC_BUTTON2, m_btnVideoCfg);
+		DDX_Control(pDX, IDC_BUTTON3, m_btnMPEG2Cfg);
+	} else if (m_pageId == IDD_PREF_AUDIO_DECODING) {
+		DDX_Control(pDX, IDC_LIST3, m_listAudio);
+		DDX_Control(pDX, IDC_BUTTON4, m_btnAudioCfg);
+	} else {
+		DDX_Control(pDX, IDC_LIST1, m_listSrc);
+		DDX_Control(pDX, IDC_BUTTON5, m_btnAviCfg);
+		DDX_Control(pDX, IDC_BUTTON1, m_btnMpegCfg);
+		DDX_Control(pDX, IDC_BUTTON6, m_btnMatroskaCfg);
+		DDX_Control(pDX, IDC_BUTTON8, m_btnCDDACfg);
+		DDX_Control(pDX, IDC_BUTTON7, m_btnVTSCfg);
+		DDX_Control(pDX, IDC_EDIT1, m_edtBufferDuration);
+		DDX_Control(pDX, IDC_SPIN1, m_spnBufferDuration);
+	}
 }
 
 BEGIN_MESSAGE_MAP(CPPageInternalFilters, CPPageBase)
@@ -349,7 +353,6 @@ BEGIN_MESSAGE_MAP(CPPageInternalFilters, CPPageBase)
 	ON_CLBN_CHKCHANGE(IDC_LIST1, OnCheckBoxChange)
 	ON_CLBN_CHKCHANGE(IDC_LIST2, OnCheckBoxChange)
 	ON_CLBN_CHKCHANGE(IDC_LIST3, OnCheckBoxChange)
-	ON_NOTIFY(TCN_SELCHANGE, IDC_TAB1, &CPPageInternalFilters::OnTcnSelchangeTab1)
 	ON_BN_CLICKED(IDC_BUTTON5, OnAviSplitterConfig)
 	ON_BN_CLICKED(IDC_BUTTON1, OnMpegSplitterConfig)
 	ON_BN_CLICKED(IDC_BUTTON6, OnMatroskaSplitterConfig)
@@ -362,109 +365,74 @@ END_MESSAGE_MAP()
 
 // CPPageInternalFilters message handlers
 
+CPPageInternalFiltersListBox& CPPageInternalFilters::ActiveList()
+{
+	if (m_pageId == IDD_PREF_VIDEO_DECODING) return m_listVideo;
+	if (m_pageId == IDD_PREF_AUDIO_DECODING) return m_listAudio;
+	return m_listSrc;
+}
+
 BOOL CPPageInternalFilters::OnInitDialog()
 {
-	__super::OnInitDialog();
-
-	CAppSettings& s = AfxGetAppSettings();
-
-	m_listSrc.SetItemHeight(0, ScaleY(13)+3);   // 16 without scale
-	m_listVideo.SetItemHeight(0, ScaleY(13)+3); // 16 without scale
-	m_listAudio.SetItemHeight(0, ScaleY(13)+3); // 16 without scale
-
-	for (auto& item : s_source_filters) {
-		bool checked = s.SrcFilters[item.flag];
-		m_listSrc.AddFilter(&item, checked);
+	CPPageBase::OnInitDialog();
+	auto& list = ActiveList();
+	list.SetItemHeight(0, ScaleY(13) + 3);
+	const auto& settings = AfxGetAppSettings();
+	if (m_pageId == IDD_PREF_VIDEO_DECODING) {
+		for (auto& item : s_video_decoders) list.AddFilter(&item, settings.VideoFilters[item.flag]);
+	} else if (m_pageId == IDD_PREF_AUDIO_DECODING) {
+		for (auto& item : s_audio_decoders) list.AddFilter(&item, settings.AudioFilters[item.flag]);
+	} else {
+		for (auto& item : s_source_filters) list.AddFilter(&item, settings.SrcFilters[item.flag]);
+		// Legacy translated resource templates still contain the old tab and decoder lists.
+		for (UINT id : {IDC_TAB1, IDC_LIST2, IDC_LIST3, IDC_BUTTON2, IDC_BUTTON3, IDC_BUTTON4, IDC_BUTTON7}) {
+			if (auto* control = GetDlgItem(id)) control->ShowWindow(SW_HIDE);
+		}
+		m_edtBufferDuration.SetRange(APP_BUFDURATION_MIN / 1000, APP_BUFDURATION_MAX / 1000);
+		m_spnBufferDuration.SetRange(APP_BUFDURATION_MIN / 1000, APP_BUFDURATION_MAX / 1000);
+		m_edtBufferDuration = std::clamp(settings.iBufferDuration, APP_BUFDURATION_MIN, APP_BUFDURATION_MAX) / 1000;
 	}
-
-	for (auto& item : s_video_decoders) {
-		bool checked = s.VideoFilters[item.flag];
-		m_listVideo.AddFilter(&item, checked);
-	}
-
-	for (auto& item : s_audio_decoders) {
-		bool checked = s.AudioFilters[item.flag];
-		m_listAudio.AddFilter(&item, checked);
-	}
-
-	m_listSrc.UpdateCheckState();
-	m_listVideo.UpdateCheckState();
-	m_listAudio.UpdateCheckState();
-
-	m_edtBufferDuration = std::clamp(s.iBufferDuration, APP_BUFDURATION_MIN, APP_BUFDURATION_MAX) / 1000;
-	m_edtBufferDuration.SetRange(APP_BUFDURATION_MIN / 1000, APP_BUFDURATION_MAX / 1000);
-	m_spnBufferDuration.SetRange(APP_BUFDURATION_MIN / 1000, APP_BUFDURATION_MAX / 1000);
-
-	TC_ITEM tci;
-	memset(&tci, 0, sizeof(tci));
-	tci.mask = TCIF_TEXT;
-
-	CString TabName	= ResStr(IDS_FILTERS_SOURCE);
-	tci.pszText		= TabName.GetBuffer();
-	tci.cchTextMax	= TabName.GetLength();
-	m_Tab.InsertItem(0, &tci);
-
-	TabName			= ResStr(IDS_FILTERS_VIDEO);
-	tci.pszText		= TabName.GetBuffer();
-	tci.cchTextMax	= TabName.GetLength();
-	m_Tab.InsertItem(1, &tci);
-
-	TabName			= ResStr(IDS_FILTERS_AUDIO);
-	tci.pszText		= TabName.GetBuffer();
-	tci.cchTextMax	= TabName.GetLength();
-	m_Tab.InsertItem(2, &tci);
-
-	NMHDR hdr;
-	hdr.code		= TCN_SELCHANGE;
-	hdr.hwndFrom	= m_Tab.m_hWnd;
-
-	SendMessageW(WM_NOTIFY, m_Tab.GetDlgCtrlID(), (LPARAM)&hdr);
-
-	SetCursor(m_hWnd, IDC_BUTTON1, IDC_HAND);
-	SetCursor(m_hWnd, IDC_BUTTON2, IDC_HAND);
-	SetCursor(m_hWnd, IDC_BUTTON3, IDC_HAND);
-	SetCursor(m_hWnd, IDC_BUTTON4, IDC_HAND);
-	SetCursor(m_hWnd, IDC_BUTTON5, IDC_HAND);
-	SetCursor(m_hWnd, IDC_BUTTON6, IDC_HAND);
-	SetCursor(m_hWnd, IDC_BUTTON7, IDC_HAND);
-
-	m_btnVTSCfg.ShowWindow(SW_HIDE);
-
+	list.UpdateCheckState();
 	UpdateData(FALSE);
-
+	SetModified(FALSE);
 	return TRUE;
+}
+
+void CPPageInternalFilters::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	auto& list = ActiveList();
+	const auto& settings = AfxGetAppSettings();
+	for (int i = 0; i < list.GetCount(); ++i) {
+		const auto* item = static_cast<const filter_t*>(list.GetItemDataPtr(i));
+		switch (item->type) {
+		case SOURCE_FILTER: list.SetCheck(i, settings.SrcFilters[item->flag]); break;
+		case VIDEO_DECODER: list.SetCheck(i, settings.VideoFilters[item->flag]); break;
+		case AUDIO_DECODER: list.SetCheck(i, settings.AudioFilters[item->flag]); break;
+		}
+	}
+	if (m_pageId == IDD_PPAGEINTERNALFILTERS) {
+		m_edtBufferDuration = std::clamp(settings.iBufferDuration, APP_BUFDURATION_MIN, APP_BUFDURATION_MAX) / 1000;
+	}
+	list.UpdateCheckState();
+	SetModified(FALSE);
 }
 
 BOOL CPPageInternalFilters::OnApply()
 {
-	UpdateData();
-
-	CAppSettings& s = AfxGetAppSettings();
-
-	CPPageInternalFiltersListBox* list = &m_listSrc;
-	for (int l=0; l<3; l++) {
-		for (int i = 0; i < list->GetCount(); i++) {
-			filter_t* f = (filter_t*) list->GetItemDataPtr(i);
-
-			switch (f->type) {
-				case SOURCE_FILTER:
-					s.SrcFilters[f->flag] = !!list->GetCheck(i);
-					break;
-				case VIDEO_DECODER:
-					s.VideoFilters[f->flag] = !!list->GetCheck(i);
-					break;
-				case AUDIO_DECODER:
-					s.AudioFilters[f->flag] = !!list->GetCheck(i);
-					break;
-			}
+	if (!UpdateData()) return FALSE;
+	auto& settings = AfxGetAppSettings();
+	auto& list = ActiveList();
+	for (int i = 0; i < list.GetCount(); ++i) {
+		const auto* item = static_cast<const filter_t*>(list.GetItemDataPtr(i));
+		switch (item->type) {
+		case SOURCE_FILTER: settings.SrcFilters[item->flag] = !!list.GetCheck(i); break;
+		case VIDEO_DECODER: settings.VideoFilters[item->flag] = !!list.GetCheck(i); break;
+		case AUDIO_DECODER: settings.AudioFilters[item->flag] = !!list.GetCheck(i); break;
 		}
-
-		list = (l == 1) ? &m_listVideo : &m_listAudio;
 	}
-
-	s.iBufferDuration = m_edtBufferDuration * 1000;
-
-	return __super::OnApply();
+	if (m_pageId == IDD_PPAGEINTERNALFILTERS) settings.iBufferDuration = m_edtBufferDuration * 1000;
+	return CPPageBase::OnApply();
 }
 
 void CPPageInternalFilters::ShowPPage(CUnknown* (WINAPI * CreateInstance)(LPUNKNOWN lpunk, HRESULT* phr))
@@ -497,80 +465,11 @@ void CPPageInternalFilters::OnSelChange()
 
 void CPPageInternalFilters::OnCheckBoxChange()
 {
-	m_listSrc.UpdateCheckState();
-	m_listVideo.UpdateCheckState();
-	m_listAudio.UpdateCheckState();
+	ActiveList().UpdateCheckState();
 
 	SetModified();
 }
 
-
-void CPPageInternalFilters::OnTcnSelchangeTab1(NMHDR *pNMHDR, LRESULT *pResult)
-{
-	switch (m_Tab.GetCurSel()) {
-		case SOURCE :
-			m_listSrc.ShowWindow(SW_SHOW);
-			m_listVideo.ShowWindow(SW_HIDE);
-			m_listAudio.ShowWindow(SW_HIDE);
-
-			m_btnAviCfg.ShowWindow(SW_SHOW);
-			m_btnMpegCfg.ShowWindow(SW_SHOW);
-			m_btnMatroskaCfg.ShowWindow(SW_SHOW);
-			m_btnCDDACfg.ShowWindow(SW_SHOW);
-			//m_btnVTSCfg.ShowWindow(SW_SHOW);
-			m_btnVideoCfg.ShowWindow(SW_HIDE);
-			m_btnMPEG2Cfg.ShowWindow(SW_HIDE);
-			m_btnAudioCfg.ShowWindow(SW_HIDE);
-
-			GetDlgItem(IDC_STATIC1)->ShowWindow(SW_SHOW);
-			GetDlgItem(IDC_EDIT1)->ShowWindow(SW_SHOW);
-			GetDlgItem(IDC_SPIN1)->ShowWindow(SW_SHOW);
-			GetDlgItem(IDC_STATIC2)->ShowWindow(SW_SHOW);
-			break;
-		case VIDEO :
-			m_listSrc.ShowWindow(SW_HIDE);
-			m_listVideo.ShowWindow(SW_SHOW);
-			m_listAudio.ShowWindow(SW_HIDE);
-
-			m_btnAviCfg.ShowWindow(SW_HIDE);
-			m_btnMpegCfg.ShowWindow(SW_HIDE);
-			m_btnMatroskaCfg.ShowWindow(SW_HIDE);
-			m_btnCDDACfg.ShowWindow(SW_HIDE);
-			//m_btnVTSCfg.ShowWindow(SW_HIDE);
-			m_btnVideoCfg.ShowWindow(SW_SHOW);
-			m_btnMPEG2Cfg.ShowWindow(SW_SHOW);
-			m_btnAudioCfg.ShowWindow(SW_HIDE);
-
-			GetDlgItem(IDC_STATIC1)->ShowWindow(SW_HIDE);
-			GetDlgItem(IDC_EDIT1)->ShowWindow(SW_HIDE);
-			GetDlgItem(IDC_SPIN1)->ShowWindow(SW_HIDE);
-			GetDlgItem(IDC_STATIC2)->ShowWindow(SW_HIDE);
-			break;
-		case AUDIO :
-			m_listSrc.ShowWindow(SW_HIDE);
-			m_listVideo.ShowWindow(SW_HIDE);
-			m_listAudio.ShowWindow(SW_SHOW);
-
-			m_btnAviCfg.ShowWindow(SW_HIDE);
-			m_btnMpegCfg.ShowWindow(SW_HIDE);
-			m_btnMatroskaCfg.ShowWindow(SW_HIDE);
-			m_btnCDDACfg.ShowWindow(SW_HIDE);
-			//m_btnVTSCfg.ShowWindow(SW_HIDE);
-			m_btnVideoCfg.ShowWindow(SW_HIDE);
-			m_btnMPEG2Cfg.ShowWindow(SW_HIDE);
-			m_btnAudioCfg.ShowWindow(SW_SHOW);
-
-			GetDlgItem(IDC_STATIC1)->ShowWindow(SW_HIDE);
-			GetDlgItem(IDC_EDIT1)->ShowWindow(SW_HIDE);
-			GetDlgItem(IDC_SPIN1)->ShowWindow(SW_HIDE);
-			GetDlgItem(IDC_STATIC2)->ShowWindow(SW_HIDE);
-			break;
-		default:
-			break;
-	}
-
-	*pResult = 0;
-}
 
 void CPPageInternalFilters::OnAviSplitterConfig()
 {

@@ -73,7 +73,8 @@ class CPPageInternalFilters : public CPPageBase
 	DECLARE_DYNAMIC(CPPageInternalFilters)
 
 public:
-	CPPageInternalFilters();
+	explicit CPPageInternalFilters(UINT id = IDD_PPAGEINTERNALFILTERS);
+	void RevertPending();
 	virtual ~CPPageInternalFilters();
 
 	enum { IDD = IDD_PPAGEINTERNALFILTERS };
@@ -94,6 +95,10 @@ public:
 	CSpinButtonCtrl m_spnBufferDuration;
 
 	CDarkTabCtrl m_Tab;
+private:
+	UINT m_pageId;
+	CPPageInternalFiltersListBox& ActiveList();
+public:
 
 	void ShowPPage(CUnknown* (WINAPI * CreateInstance)(LPUNKNOWN lpunk, HRESULT* phr));
 
@@ -107,7 +112,6 @@ protected:
 public:
 	afx_msg void OnSelChange();
 	afx_msg void OnCheckBoxChange();
-	afx_msg void OnTcnSelchangeTab1(NMHDR *pNMHDR, LRESULT *pResult);
 	afx_msg void OnAviSplitterConfig();
 	afx_msg void OnMpegSplitterConfig();
 	afx_msg void OnMatroskaSplitterConfig();
