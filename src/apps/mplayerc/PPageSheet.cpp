@@ -35,6 +35,7 @@ void CCompactABPrefs::SyncModes()
 	CheckDlgButton(IDC_AB_ONLY,s.abOnly?BST_CHECKED:BST_UNCHECKED);
 	CheckDlgButton(IDC_AB_SWITCH,s.abSwitch?BST_CHECKED:BST_UNCHECKED);
 	CheckDlgButton(IDC_AB_SEEK_ACROSS,s.abSeekAcross?BST_CHECKED:BST_UNCHECKED);
+	CheckDlgButton(IDC_AB_PAUSE,s.abPauseList?BST_CHECKED:BST_UNCHECKED);
 	if (!m_loading) RefreshPending();
 }
 BOOL CCompactABPrefs::OnInitDialog()
@@ -68,13 +69,14 @@ void CCompactABPrefs::RefreshPending()
 		|| (IsDlgButtonChecked(IDC_AB_AUTO) == BST_CHECKED) != s.abAutomatic
 		|| (IsDlgButtonChecked(IDC_AB_ONLY) == BST_CHECKED) != s.abOnly
 		|| (IsDlgButtonChecked(IDC_AB_SWITCH) == BST_CHECKED) != s.abSwitch
-		|| (IsDlgButtonChecked(IDC_AB_SEEK_ACROSS) == BST_CHECKED) != s.abSeekAcross;
+		|| (IsDlgButtonChecked(IDC_AB_SEEK_ACROSS) == BST_CHECKED) != s.abSeekAcross
+		|| (IsDlgButtonChecked(IDC_AB_PAUSE) == BST_CHECKED) != s.abPauseList;
 	SetModified(m_pending);
 }
 
 BOOL CCompactABPrefs::OnCommand(WPARAM w, LPARAM l)
 {
-	if (l && ((LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE) || LOWORD(w)==IDC_AB_SWITCH || LOWORD(w)==IDC_AB_SEEK_ACROSS) &&
+	if (l && ((LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE) || LOWORD(w)==IDC_AB_SWITCH || LOWORD(w)==IDC_AB_SEEK_ACROSS || LOWORD(w)==IDC_AB_PAUSE) &&
 		(HIWORD(w) == BN_CLICKED || HIWORD(w) == EN_CHANGE)) RefreshPending();
 	return CPPageBase::OnCommand(w,l);
 }
@@ -94,6 +96,7 @@ BOOL CCompactABPrefs::OnApply()
 	s.abAutomatic = IsDlgButtonChecked(IDC_AB_AUTO) == BST_CHECKED;
 	s.abSwitch = IsDlgButtonChecked(IDC_AB_SWITCH) == BST_CHECKED;
 	s.abSeekAcross = IsDlgButtonChecked(IDC_AB_SEEK_ACROSS) == BST_CHECKED;
+	s.abPauseList = IsDlgButtonChecked(IDC_AB_PAUSE) == BST_CHECKED;
 	s.abRepeats = repeats; if(value!=Rate2String(s.abRate)) s.abRate=std::round(rate*1000.0)/1000.0;
 	AfxGetMainFrame()->UpdateCompactABPreferences();
 	RevertPending();

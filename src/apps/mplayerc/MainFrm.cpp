@@ -843,6 +843,9 @@ public:
 		CheckDlgButton(IDC_AB_ONLY,s.abOnly?BST_CHECKED:BST_UNCHECKED);
 		CheckDlgButton(IDC_AB_SWITCH,s.abSwitch?BST_CHECKED:BST_UNCHECKED);
 		CheckDlgButton(IDC_AB_SEEK_ACROSS,s.abSeekAcross?BST_CHECKED:BST_UNCHECKED);
+		const bool pauseChanged = (IsDlgButtonChecked(IDC_AB_PAUSE) == BST_CHECKED) != s.abPauseList;
+		CheckDlgButton(IDC_AB_PAUSE,s.abPauseList?BST_CHECKED:BST_UNCHECKED);
+		if (ready && IsWindowVisible() && pauseChanged) Pause(s.abPauseList);
 	}
 	int selected=-1;
 	CompactABManager(CMainFrame* f)
@@ -1287,7 +1290,7 @@ protected:
 			s.abSwitch=IsDlgButtonChecked(IDC_AB_SWITCH)==BST_CHECKED;
 			frame->UpdateCompactABPreferences(); return TRUE;
 		}
-		if(id==IDC_AB_PAUSE) { s.abPauseList=IsDlgButtonChecked(IDC_AB_PAUSE)==BST_CHECKED; AfxGetProfile().WriteBool(L"A-B Playback",L"PauseList",s.abPauseList); Pause(s.abPauseList); return TRUE; }
+		if(id==IDC_AB_PAUSE) { s.abPauseList=IsDlgButtonChecked(IDC_AB_PAUSE)==BST_CHECKED; Pause(s.abPauseList); frame->UpdateCompactABPreferences(); return TRUE; }
 		return CDialog::OnCommand(w,l);
 	}
 };
@@ -22631,6 +22634,7 @@ void CMainFrame::UpdateCompactABPreferences()
 	AfxGetProfile().WriteBool(L"A-B Playback", L"SegmentsOnly", s.abOnly);
 	AfxGetProfile().WriteBool(L"A-B Playback", L"SwitchVideos", s.abSwitch);
 	AfxGetProfile().WriteBool(L"A-B Playback", L"SeekAcross", s.abSeekAcross);
+	AfxGetProfile().WriteBool(L"A-B Playback", L"PauseList", s.abPauseList);
 	if(m_abManager && m_abManager->GetSafeHwnd()) m_abManager->SyncModes();
 	if(m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncABModes();
 }

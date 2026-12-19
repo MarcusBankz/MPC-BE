@@ -340,8 +340,9 @@ BEGIN
     EDITTEXT IDC_AB_REPEATS,210,81,66,14,ES_AUTOHSCROLL | WS_TABSTOP
     LTEXT "Default segment speed (x):",IDC_STATIC,12,105,190,10
     EDITTEXT IDC_AB_RATE,210,102,66,14,ES_AUTOHSCROLL | WS_TABSTOP
-    GROUPBOX "Storage",IDC_STATIC,5,132,286,54
-    LTEXT "Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments.",IDC_STATIC,12,146,270,34
+    CONTROL "Pause video while A/B Segments List is open",IDC_AB_PAUSE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,132,270,12
+    GROUPBOX "Storage",IDC_STATIC,5,150,286,54
+    LTEXT "Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments.",IDC_STATIC,12,164,270,34
 END
 
 IDD_COMPACT_AB_MANAGER DIALOGEX 0, 0, 330, 373
