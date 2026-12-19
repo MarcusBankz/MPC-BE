@@ -27,6 +27,10 @@
 #include <ExtLib/ui/TreePropSheet/PropPageFrameDefault.h>
 #include <HighDPI.h>
 
+namespace {
+constexpr UINT WM_PREF_REFRESH_FOOTER = WM_APP + 0x5A1;
+}
+
 BOOL CCompactAudioTrackPrefs::OnInitDialog()
 {
 	CPPageBase::OnInitDialog();
@@ -954,7 +958,7 @@ BOOL CPPageSheet::OnInitDialog()
 		}
 	}
 
-	UpdateSectionSwitch();
+	QueueFooterRefresh();
 	return bResult;
 }
 
@@ -1105,11 +1109,9 @@ void CPPageSheet::FindPreferencesPage()
 		path += PreferencesResourceLabels(reinterpret_cast<UINT_PTR>(GetPage(index)->m_pPSP->pszTemplate));
 		path.MakeLower();
 		if (path.Find(query) >= 0) {
-			if (m_sectionSwitch.GetSafeHwnd() && SectionIndex(GetPage(index)) >= 0) {
-				SetActivePage(index);
-			} else {
-				SelectPageTreeItem(index);
-			}
+			// Select the native page first, including hidden secondary sections.
+			if (!SetActivePage(index)) return;
+			SelectPageTreeItem(index);
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(index)) tree->EnsureVisible(node);
 			}
@@ -1123,6 +1125,14 @@ void CPPageSheet::FindPreferencesPage()
 
 BOOL CPPageSheet::PreTranslateMessage(MSG* msg)
 {
+	if (modelessOptions && msg->message == WM_KEYDOWN && (msg->wParam == VK_RETURN || msg->wParam == VK_SPACE)) {
+		if (auto* tree = GetPageTreeControl(); tree && msg->hwnd == tree->GetSafeHwnd()) {
+			if (auto item = tree->GetSelectedItem(); item && tree->ItemHasChildren(item) && static_cast<int>(tree->GetItemData(item)) < 0) {
+				if (!(msg->lParam & (1L << 30))) tree->Expand(item, TVE_TOGGLE);
+				return TRUE;
+			}
+		}
+	}
 	if (modelessOptions && m_preferencesSearch.GetSafeHwnd() && msg->hwnd == m_preferencesSearch.GetSafeHwnd() && msg->message == WM_KEYDOWN && msg->wParam == VK_RETURN) {
 		FindPreferencesPage();
 		return TRUE;
@@ -1157,8 +1167,9 @@ int CPPageSheet::NavigationPageIndex(int nPage)
 {
 	if (m_sectionSwitch.GetSafeHwnd() && nPage >= 0 && nPage < GetPageCount()) {
 		const int section = SectionIndex(GetPage(nPage));
-		if (section == 1) return GetPageIndex(&m_video);
-		if (section == 3) return GetPageIndex(&m_externalfilters);
+		const int primary = section == 1 ? GetPageIndex(&m_video) :
+			section == 3 ? GetPageIndex(&m_externalfilters) : nPage;
+		if (primary >= 0 && primary < GetPageCount()) return primary;
 	}
 	return nPage;
 }
@@ -1166,7 +1177,8 @@ int CPPageSheet::NavigationPageIndex(int nPage)
 void CPPageSheet::UpdateSectionSwitch()
 {
 	if (!m_sectionSwitch.GetSafeHwnd()) return;
-	const int section = SectionIndex(GetActivePage());
+	const int active = GetActiveIndex();
+	const int section = active >= 0 && active < GetPageCount() ? SectionIndex(GetPage(active)) : -1;
 	if (section < 0) {
 		m_sectionSwitch.ShowWindow(SW_HIDE);
 		return;
@@ -1220,13 +1232,19 @@ void CPPageSheet::RefreshSubtitleDependencies()
 void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
-		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_volumePrefs || GetActivePage() == &m_audio || GetActivePage() == &m_soundprocessing || GetActivePage() == &m_substyle || GetActivePage() == &m_subtitles || GetActivePage() == &m_subMisc || GetActivePage() == &m_mouse || GetActivePage() == &m_misc || GetActivePage() == &m_sync || GetActivePage() == &m_videoNavPrefs || GetActivePage() == &m_webserver || GetActivePage() == &m_formats || GetActivePage() == &m_interface || GetActivePage() == &m_acceltbl || GetActivePage() == &m_video || GetActivePage() == &m_windowsize || GetActivePage() == &m_tuner || GetActivePage() == &m_fullscreen || GetActivePage() == &m_color || GetActivePage() == &m_externalfilters || GetActivePage() == &m_filterspriority || GetActivePage() == &m_osd || GetActivePage() == &m_youtube || GetActivePage() == &m_remotePrefs || GetActivePage() == &m_subPositionPrefs || GetActivePage() == &m_subSyncPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
+		const int index = GetActiveIndex();
+		if (index < 0 || index >= GetPageCount() || !GetPage(index)->GetSafeHwnd()) {
+			m_revertPage.EnableWindow(FALSE);
+			return;
+		}
+		auto* activePage = GetPage(index);
+		bool enabled = activePage == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
+		if (activePage == &m_internalfilters || activePage == &m_videoDecodingPrefs || activePage == &m_audioDecodingPrefs || activePage == &m_repeatPrefs || activePage == &m_videoSizingPrefs || activePage == &m_volumePrefs || activePage == &m_audio || activePage == &m_soundprocessing || activePage == &m_substyle || activePage == &m_subtitles || activePage == &m_subMisc || activePage == &m_mouse || activePage == &m_misc || activePage == &m_sync || activePage == &m_videoNavPrefs || activePage == &m_webserver || activePage == &m_formats || activePage == &m_interface || activePage == &m_acceltbl || activePage == &m_video || activePage == &m_windowsize || activePage == &m_tuner || activePage == &m_fullscreen || activePage == &m_color || activePage == &m_externalfilters || activePage == &m_filterspriority || activePage == &m_osd || activePage == &m_youtube || activePage == &m_remotePrefs || activePage == &m_subPositionPrefs || activePage == &m_subSyncPrefs || activePage == &m_audioTrackPrefs || activePage == &m_playlistNavPrefs || activePage == &m_toolbarPrefs || activePage == &m_playlistAppearancePrefs || activePage == &m_player || activePage == &m_historyPrefs || activePage == &m_storagePrefs || activePage == &m_menuPrefs || activePage == &m_timelinePrefs || activePage == &m_playback || activePage == &m_speedPrefs || activePage == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
 		}
-		if (GetActivePage() == &m_osdInfoPrefs) {
+		if (activePage == &m_osdInfoPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -1238,14 +1256,19 @@ void CPPageSheet::UpdateRevertPage()
 LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 {
 	if(modelessOptions && GetSafeHwnd()) {
+		if (message == WM_PREF_REFRESH_FOOTER) {
+			m_footerRefreshPending = false;
+			UpdateRevertPage();
+			UpdateSectionSwitch();
+			return 0;
+		}
 		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F04 && m_sectionSwitch.GetSafeHwnd() && reinterpret_cast<HWND>(lParam) == m_sectionSwitch.GetSafeHwnd()) {
 			const int section = SectionIndex(GetActivePage());
 			CPropertyPage* pages[] = { &m_video, &m_sync, &m_externalfilters, &m_filterspriority };
 			if (section >= 0) {
 				ClearPreferenceHighlight();
 				SetActivePage(pages[section ^ 1]);
-				UpdateSectionSwitch();
-				UpdateRevertPage();
+				QueueFooterRefresh();
 			}
 			return 0;
 		}
@@ -1331,17 +1354,31 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 	if (modelessOptions && GetSafeHwnd()) {
 		if (message == WM_NOTIFY && lParam) {
 			const auto* notification = reinterpret_cast<const NMHDR*>(lParam);
-			if (notification->code == TVN_SELCHANGING && GetPageTreeControl() && notification->hwndFrom == GetPageTreeControl()->GetSafeHwnd()) ClearPreferenceHighlight();
+			auto* tree = GetPageTreeControl();
+			if (tree && notification->hwndFrom == tree->GetSafeHwnd() &&
+				(notification->code == TVN_SELCHANGEDA || notification->code == TVN_SELCHANGEDW)) {
+				const auto* selection = reinterpret_cast<const NMTREEVIEW*>(notification);
+				if (selection->itemNew.hItem && static_cast<int>(tree->GetItemData(selection->itemNew.hItem)) >= 0)
+					ClearPreferenceHighlight();
+				QueueFooterRefresh();
+			}
 		}
 		if (message == PSM_CHANGED || message == PSM_UNCHANGED) {
 			UpdateModifiedPage(reinterpret_cast<HWND>(wParam), message == PSM_CHANGED);
+			QueueFooterRefresh();
 		}
-		if (message == PSM_CHANGED || message == PSM_UNCHANGED || message == PSM_SETCURSEL || message == PSM_SETCURSELID || message == WM_NOTIFY) {
-			UpdateRevertPage();
-			UpdateSectionSwitch();
-		}
+		if (message == PSM_SETCURSEL || message == PSM_SETCURSELID) QueueFooterRefresh();
 	}
 	return result;
+}
+
+void CPPageSheet::QueueFooterRefresh()
+{
+	// Do not query or repaint active-page controls from nested notifications
+	// while the property sheet is still creating/activating a native page.
+	if (!m_footerRefreshPending && GetSafeHwnd()) {
+		m_footerRefreshPending = PostMessage(WM_PREF_REFRESH_FOOTER) != FALSE;
+	}
 }
 
 void CPPageSheet::OnContextMenu(CWnd* /*pWnd*/, CPoint /*point*/)
@@ -1360,6 +1397,9 @@ CTreePropSheetTreeCtrl::~CTreePropSheetTreeCtrl()
 }
 
 BEGIN_MESSAGE_MAP(CTreePropSheetTreeCtrl, CTreeCtrl)
+	ON_WM_LBUTTONDOWN()
+	ON_WM_LBUTTONDBLCLK()
+	ON_WM_KEYDOWN()
 END_MESSAGE_MAP()
 
 // CTreePropSheetTreeCtrl message handlers
@@ -1370,4 +1410,38 @@ BOOL CTreePropSheetTreeCtrl::PreCreateWindow(CREATESTRUCT& cs)
 	//cs.style &= ~TVS_LINESATROOT;
 
 	return __super::PreCreateWindow(cs);
+}
+
+void CTreePropSheetTreeCtrl::OnLButtonDown(UINT flags, CPoint point)
+{
+	UINT hit = 0;
+	const auto item = HitTest(point, &hit);
+	if (item && (hit & (TVHT_ONITEMLABEL | TVHT_ONITEMICON)) &&
+		ItemHasChildren(item) && static_cast<int>(GetItemData(item)) < 0) {
+		SetFocus();
+		Expand(item, TVE_TOGGLE);
+		return;
+	}
+	CTreeCtrl::OnLButtonDown(flags, point);
+}
+
+void CTreePropSheetTreeCtrl::OnLButtonDblClk(UINT flags, CPoint point)
+{
+	UINT hit = 0;
+	const auto item = HitTest(point, &hit);
+	// The first click already toggled the group; don't toggle it twice.
+	if (item && (hit & (TVHT_ONITEMLABEL | TVHT_ONITEMICON)) &&
+		ItemHasChildren(item) && static_cast<int>(GetItemData(item)) < 0) return;
+	CTreeCtrl::OnLButtonDblClk(flags, point);
+}
+
+void CTreePropSheetTreeCtrl::OnKeyDown(UINT key, UINT repeat, UINT flags)
+{
+	const auto item = GetSelectedItem();
+	if ((key == VK_RETURN || key == VK_SPACE) && item && ItemHasChildren(item) &&
+		static_cast<int>(GetItemData(item)) < 0) {
+		Expand(item, TVE_TOGGLE);
+		return;
+	}
+	CTreeCtrl::OnKeyDown(key, repeat, flags);
 }

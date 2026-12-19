@@ -137,6 +137,9 @@ public:
 protected:
 	DECLARE_MESSAGE_MAP()
 	virtual BOOL PreCreateWindow(CREATESTRUCT& cs);
+	afx_msg void OnLButtonDown(UINT flags, CPoint point);
+	afx_msg void OnLButtonDblClk(UINT flags, CPoint point);
+	afx_msg void OnKeyDown(UINT key, UINT repeat, UINT flags);
 };
 
 // CPPageSheet
@@ -231,6 +234,8 @@ private:
 	bool m_sectionDirty[4] = {};
 	int SectionIndex(const CPropertyPage* page) const;
 	void UpdateSectionSwitch();
+	bool m_footerRefreshPending = false;
+	void QueueFooterRefresh();
 	int NavigationPageIndex(int nPage) override;
 	void UpdateRevertPage();
 	void UpdateModifiedPage(HWND page, bool modified);

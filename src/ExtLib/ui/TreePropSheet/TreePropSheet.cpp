@@ -23,6 +23,7 @@
 #include "PropPageFrameDefault.h"
 
 #include <memory>
+#include <vector>
 #include "../../../../include/HighDPI.h"
 
 
@@ -279,10 +280,14 @@ void CTreePropSheet::MoveChildWindows(int nDx, int nDy)
 
 void CTreePropSheet::RefillPageTree(const int* pageOrder, int pageOrderCount)
 {
-	if (!IsWindow(m_hWnd))
+	if (!IsWindow(m_hWnd) || !m_pwndPageTree || !m_pwndPageTree->GetSafeHwnd())
 		return;
 
+	// Deleting items may send selection notifications with no new item.
+	const BOOL wasSelecting = m_bPageTreeSelChangedActive;
+	m_bPageTreeSelChangedActive = TRUE;
 	m_pwndPageTree->DeleteAllItems();
+	m_bPageTreeSelChangedActive = wasSelecting;
 
 	CTabCtrl	*pTabCtrl = GetTabControl();
 	if (!IsWindow(pTabCtrl->GetSafeHwnd()))
@@ -359,11 +364,12 @@ void CTreePropSheet::RefillPageTree(const int* pageOrder, int pageOrderCount)
 		if (!ti.pszText)
 			return;
 
-		pTabCtrl->GetItem(nPage, &ti);
+		const BOOL gotItem = pTabCtrl->GetItem(nPage, &ti);
 		strPagePath.ReleaseBuffer();
+		if (!gotItem || strPagePath.IsEmpty()) continue;
 
-		// Create an item in the tree for the page
-		HTREEITEM	hItem = CreatePageTreeItem(ti.pszText);
+		// Use the CString after releasing its writable buffer.
+		HTREEITEM	hItem = CreatePageTreeItem(strPagePath);
 		ASSERT(hItem);
 		if (hItem)
 		{
@@ -406,6 +412,7 @@ HTREEITEM CTreePropSheet::CreatePageTreeItem(LPCTSTR lpszPath, HTREEITEM hParent
 	if (!hItem)
 	{
 		hItem = m_pwndPageTree->InsertItem(strTopMostItem, hParent, TVI_LAST);
+		if (!hItem) return NULL;
 		m_pwndPageTree->SetItemData(hItem, (DWORD_PTR)-1);
 		if (!strPath.IsEmpty() && m_bTreeImages && m_DefaultImages.GetSafeHandle())
 			// set folder image
@@ -490,6 +497,8 @@ BOOL CTreePropSheet::KillActiveCurrentPage()
 
 HTREEITEM CTreePropSheet::GetPageTreeItem(int nPage, HTREEITEM hRoot /* = TVI_ROOT */)
 {
+	if (!m_pwndPageTree || !m_pwndPageTree->GetSafeHwnd() || nPage < 0 || nPage >= GetPageCount())
+		return NULL;
 	// Special handling for root case, including secondary sections.
 	if (hRoot == TVI_ROOT) {
 		nPage = NavigationPageIndex(nPage);
@@ -504,10 +513,7 @@ HTREEITEM CTreePropSheet::GetPageTreeItem(int nPage, HTREEITEM hRoot /* = TVI_RO
 	}
 
 	if (hRoot == NULL)
-	{
-		ASSERT(FALSE);
 		return NULL;
-	}
 
 	// we are performing a simple linear search here, because we are
 	// expecting only little data
@@ -537,21 +543,23 @@ BOOL CTreePropSheet::SelectPageTreeItem(int nPage)
 	if (!hItem)
 		return FALSE;
 
-	// A programmatically selected secondary page shares its primary tree node.
-	// Do not let the tree selection notification reactivate the primary page.
-	const BOOL selectingSection = GetActiveIndex() == nPage && NavigationPageIndex(nPage) != nPage;
-	const BOOL wasSelecting = m_bPageTreeSelChangedActive;
-	if (selectingSection) m_bPageTreeSelChangedActive = TRUE;
+	// A native activation can occur inside TVN_SELCHANGING. Never start a
+	// second tree selection while the original notification is on the stack.
+	if (m_bPageTreeSelChangedActive) return TRUE;
+	const BOOL alreadyActive = GetActiveIndex() == nPage;
+	if (alreadyActive) m_bPageTreeSelChangedActive = TRUE;
+	m_pwndPageTree->EnsureVisible(hItem);
 	const BOOL selected = m_pwndPageTree->SelectItem(hItem);
-	m_bPageTreeSelChangedActive = wasSelecting;
+	if (alreadyActive) m_bPageTreeSelChangedActive = FALSE;
 	return selected;
 }
 
 
 BOOL CTreePropSheet::SelectCurrentPageTreeItem()
 {
+	if (m_bPageTreeSelChangedActive || !m_pwndPageTree || !m_pwndPageTree->GetSafeHwnd()) return FALSE;
 	CTabCtrl	*pTab = GetTabControl();
-	if (!IsWindow(pTab->GetSafeHwnd()))
+	if (!pTab || !IsWindow(pTab->GetSafeHwnd()))
 		return FALSE;
 
 	return SelectPageTreeItem(pTab->GetCurSel());
@@ -562,9 +570,10 @@ void CTreePropSheet::UpdateCaption()
 {
 	HWND			hPage = PropSheet_GetCurrentPageHwnd(GetSafeHwnd());
 	BOOL			bRealPage = IsWindow(hPage) && ::IsWindowVisible(hPage);
-	HTREEITEM	hItem = m_pwndPageTree->GetSelectedItem();
-	if (!hItem)
-		return;
+	if (!m_pFrame || !m_pwndPageTree || !m_pwndPageTree->GetSafeHwnd()) return;
+	// A collapsed group can have the tree focus while its child page stays active.
+	HTREEITEM hItem = GetPageTreeItem(GetActiveIndex());
+	if (!hItem) return;
 	CString	 strCaption = m_pwndPageTree->GetItemText(hItem);
 
 	// if empty page, then update empty page message
@@ -622,116 +631,49 @@ void CTreePropSheet::UpdateCaption()
 
 void CTreePropSheet::ActivatePreviousPage()
 {
-	if (!IsWindow(m_hWnd))
-		return;
-
-	if (!IsWindow(m_pwndPageTree->GetSafeHwnd()))
-	{
-		// normal tab property sheet. Simply use page index
-		int nPageIndex = GetActiveIndex();
-		if (nPageIndex<0 || nPageIndex>=GetPageCount())
-			return;
-
-		int nPrevIndex = (nPageIndex==0)? GetPageCount()-1 : nPageIndex-1;
-		SetActivePage(nPrevIndex);
-	}
-	else
-	{
-		// property sheet with page tree.
-		// we need a more sophisticated handling here, than simply using
-		// the page index, because we won't skip empty pages.
-		// so we have to walk the page tree
-		HTREEITEM	hItem = m_pwndPageTree->GetSelectedItem();
-		ASSERT(hItem);
-		if (!hItem)
-			return;
-
-		HTREEITEM	hPrevItem = m_pwndPageTree->GetPrevSiblingItem(hItem);
-		if (hPrevItem)
-		{
-			while (m_pwndPageTree->ItemHasChildren(hPrevItem))
-			{
-				hPrevItem = m_pwndPageTree->GetChildItem(hPrevItem);
-				while (m_pwndPageTree->GetNextSiblingItem(hPrevItem))
-					hPrevItem = m_pwndPageTree->GetNextSiblingItem(hPrevItem);
-			}
-		}
-		else
-			hPrevItem = m_pwndPageTree->GetParentItem(hItem);
-
-		if (!hPrevItem)
-		{
-			// no prev item, so cycle to the last item
-			hPrevItem = m_pwndPageTree->GetRootItem();
-
-			for (;;)
-			{
-				while (m_pwndPageTree->GetNextSiblingItem(hPrevItem))
-					hPrevItem = m_pwndPageTree->GetNextSiblingItem(hPrevItem);
-
-				if (m_pwndPageTree->ItemHasChildren(hPrevItem))
-					hPrevItem = m_pwndPageTree->GetChildItem(hPrevItem);
-				else
-					break;
-			}
-		}
-
-		if (hPrevItem)
-			m_pwndPageTree->SelectItem(hPrevItem);
-	}
+	ActivateAdjacentPage(-1);
 }
-
 
 void CTreePropSheet::ActivateNextPage()
 {
-	if (!IsWindow(m_hWnd))
+	ActivateAdjacentPage(1);
+}
+
+void CTreePropSheet::ActivateAdjacentPage(int direction)
+{
+	if (!IsWindow(m_hWnd)) return;
+	const int active = GetActiveIndex();
+	const int count = GetPageCount();
+	if (active < 0 || active >= count) return;
+	if (!m_pwndPageTree || !m_pwndPageTree->GetSafeHwnd()) {
+		SetActivePage((active + direction + count) % count);
 		return;
-
-	if (!IsWindow(m_pwndPageTree->GetSafeHwnd()))
-	{
-		// normal tab property sheet. Simply use page index
-		int nPageIndex = GetActiveIndex();
-		if (nPageIndex<0 || nPageIndex>=GetPageCount())
-			return;
-
-		int nNextIndex = (nPageIndex==GetPageCount()-1)? 0 : nPageIndex+1;
-		SetActivePage(nNextIndex);
 	}
-	else
-	{
-		// property sheet with page tree.
-		// we need a more sophisticated handling here, than simply using
-		// the page index, because we won't skip empty pages.
-		// so we have to walk the page tree
-		HTREEITEM	hItem = m_pwndPageTree->GetSelectedItem();
-		ASSERT(hItem);
-		if (!hItem)
-			return;
 
-		HTREEITEM	hNextItem = m_pwndPageTree->GetChildItem(hItem);
-		if (!hNextItem)
-		{
-			hNextItem = m_pwndPageTree->GetNextSiblingItem(hItem);
-			if (!hNextItem && m_pwndPageTree->GetParentItem(hItem))
-			{
-				while (!hNextItem)
-				{
-					hItem = m_pwndPageTree->GetParentItem(hItem);
-					if (!hItem)
-						break;
-
-					hNextItem	= m_pwndPageTree->GetNextSiblingItem(hItem);
-				}
-			}
+	// Traverse all registered navigation leaves, including collapsed groups.
+	// Category headings are never property pages or keyboard page stops.
+	std::vector<HTREEITEM> leaves;
+	for (HTREEITEM item = m_pwndPageTree->GetRootItem(); item;) {
+		const int index = static_cast<int>(m_pwndPageTree->GetItemData(item));
+		if (index >= 0 && index < count) leaves.push_back(item);
+		if (auto child = m_pwndPageTree->GetChildItem(item)) {
+			item = child;
+		} else {
+			while (item && !m_pwndPageTree->GetNextSiblingItem(item))
+				item = m_pwndPageTree->GetParentItem(item);
+			if (item) item = m_pwndPageTree->GetNextSiblingItem(item);
 		}
-
-		if (!hNextItem)
-			// no next item -- so cycle to the first item
-			hNextItem = m_pwndPageTree->GetRootItem();
-
-		if (hNextItem)
-			m_pwndPageTree->SelectItem(hNextItem);
 	}
+	if (leaves.empty()) return;
+	const auto current = GetPageTreeItem(active);
+	const int size = static_cast<int>(leaves.size());
+	int position = direction > 0 ? size - 1 : 0;
+	for (int i = 0; i < size; ++i) {
+		if (leaves[i] == current) { position = i; break; }
+	}
+	const auto next = leaves[(position + direction + size) % size];
+	m_pwndPageTree->EnsureVisible(next);
+	m_pwndPageTree->SelectItem(next);
 }
 
 
@@ -943,65 +885,47 @@ LRESULT CTreePropSheet::OnRemovePage(WPARAM wParam, LPARAM lParam)
 
 LRESULT CTreePropSheet::OnSetCurSel(WPARAM wParam, LPARAM lParam)
 {
-	LRESULT lResult = DefWindowProc(PSM_SETCURSEL, wParam, lParam);
-	if (!m_bTreeViewMode)
-		return lResult;
-
-	SelectCurrentPageTreeItem();
-	UpdateCaption();
-	return lResult;
+	const LRESULT result = DefWindowProc(PSM_SETCURSEL, wParam, lParam);
+	if (result && m_bTreeViewMode && !m_bPageTreeSelChangedActive) {
+		SelectCurrentPageTreeItem();
+		UpdateCaption();
+	}
+	return result;
 }
 
 LRESULT CTreePropSheet::OnSetCurSelId(WPARAM wParam, LPARAM lParam)
 {
-	return OnSetCurSel(wParam, lParam);
+	const LRESULT result = DefWindowProc(PSM_SETCURSELID, wParam, lParam);
+	if (result && m_bTreeViewMode && !m_bPageTreeSelChangedActive) {
+		SelectCurrentPageTreeItem();
+		UpdateCaption();
+	}
+	return result;
 }
-
 
 void CTreePropSheet::OnPageTreeSelChanging(NMHDR *pNotifyStruct, LRESULT *plResult)
 {
 	*plResult = 0;
-	if (m_bPageTreeSelChangedActive)
-		return;
-	else
-		m_bPageTreeSelChangedActive = TRUE;
+	if (m_bPageTreeSelChangedActive || !m_pwndPageTree || !pNotifyStruct) return;
+	const auto* notification = reinterpret_cast<const NMTREEVIEW*>(pNotifyStruct);
+	if (!notification->itemNew.hItem) return;
+	const int page = static_cast<int>(m_pwndPageTree->GetItemData(notification->itemNew.hItem));
+	// Group headings carry -1. Native collapse/keyboard focus may select a
+	// heading, but it must not activate its first child or hide the real page.
+	if (page < 0) return;
+	if (page >= GetPageCount()) { *plResult = TRUE; return; }
+	if (NavigationPageIndex(GetActiveIndex()) == page) return;
 
-	NMTREEVIEW	*pTvn = reinterpret_cast<NMTREEVIEW*>(pNotifyStruct);
-	int				 nPage = (int)m_pwndPageTree->GetItemData(pTvn->itemNew.hItem);
-	if (nPage < 0)
-	{
-		HTREEITEM nextItem = m_pwndPageTree->GetChildItem(pTvn->itemNew.hItem);
-		nPage = (int)m_pwndPageTree->GetItemData(nextItem);
-	}
-	BOOL				bResult;
-	if (nPage < 0 || nPage >= GetPageCount())
-		bResult = KillActiveCurrentPage();
-	else if (GetActiveIndex() >= 0 && NavigationPageIndex(GetActiveIndex()) == nPage &&
-		GetActivePage() && GetActivePage()->IsWindowVisible())
-		bResult = TRUE; // Programmatic section activation already selected the native page.
-	else
-		bResult = SetActivePage(nPage);
-
-	if (!bResult)
-		// prevent selection to change
-		*plResult = TRUE;
-
-	// Set focus to tree ctrl (I guess that's what the user expects)
-	m_pwndPageTree->SetFocus();
-
+	m_bPageTreeSelChangedActive = TRUE;
+	const BOOL activated = SetActivePage(page);
 	m_bPageTreeSelChangedActive = FALSE;
-
-	return;
+	if (!activated) *plResult = TRUE;
 }
-
 
 void CTreePropSheet::OnPageTreeSelChanged(NMHDR * /*pNotifyStruct*/, LRESULT *plResult)
 {
 	*plResult = 0;
-
-	UpdateCaption();
-
-	return;
+	if (!m_bPageTreeSelChangedActive) UpdateCaption();
 }
 
 

@@ -406,6 +406,7 @@ protected:
 	This method does never fail.
 	*/
 	void ActivateNextPage();
+	void ActivateAdjacentPage(int direction);
 
 // Overridings
 protected:
