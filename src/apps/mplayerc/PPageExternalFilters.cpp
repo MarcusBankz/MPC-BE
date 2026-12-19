@@ -324,6 +324,49 @@ BOOL CPPageExternalFilters::OnInitDialog()
 	// EXCEPTION: OCX Property Pages should return FALSE
 }
 
+void CPPageExternalFilters::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	m_pLastSelFilter = nullptr;
+	m_tree.DeleteAllItems();
+	m_filters.ResetContent();
+	CAppSettings& s = AfxGetAppSettings();
+
+	m_ExtFilters.clear();
+	for (const auto& f : s.m_ExternalFilters) {
+		m_ExtFilters.emplace_back(DNew FilterOverride(f.get())); // make an independent copy
+	}
+
+
+	for (const auto& f : m_ExtFilters) {
+		CString name(L"<unknown>");
+
+		if (f->type == FilterOverride::REGISTERED) {
+			name = CFGFilterRegistry(f->dispname).GetName();
+			if (name.IsEmpty()) {
+				name = f->name + L" <not registered>";
+			}
+		} else if (f->type == FilterOverride::EXTERNAL) {
+			name = f->name;
+			if (f->fTemporary) {
+				name += L" <temporary>";
+			}
+			if (!::PathFileExistsW(MakeFullPath(f->path))) {
+				name += L" <not found!>";
+			}
+		}
+
+		int i = m_filters.AddString(name);
+		m_filters.SetItemDataPtr(i, f.get());
+		m_filters.SetCheck(i, f->fDisabled ? BST_UNCHECKED : BST_CHECKED);
+	}
+
+
+	m_filters.SetCurSel(m_filters.GetCount() ? 0 : -1);
+	OnLbnSelchangeList1();
+	SetModified(FALSE);
+}
+
 BOOL CPPageExternalFilters::OnApply()
 {
 	UpdateData();

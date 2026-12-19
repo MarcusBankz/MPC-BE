@@ -43,6 +43,7 @@ private:
 
 public:
 	CPPageExternalFilters();
+	void RevertPending();
 	virtual ~CPPageExternalFilters();
 
 	enum { IDD = IDD_PPAGEEXTERNALFILTERS };

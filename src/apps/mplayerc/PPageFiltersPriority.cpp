@@ -73,6 +73,7 @@ BOOL CPPageFiltersPriority::OnInitDialog()
 BOOL CPPageFiltersPriority::OnApply()
 {
 	UpdateData();
+	RefreshAvailableFilters();
 
 	CAppSettings& s = AfxGetAppSettings();
 
@@ -280,10 +281,38 @@ void CPPageFiltersPriority::Init()
 	UpdateData(FALSE);
 }
 
+void CPPageFiltersPriority::RefreshAvailableFilters()
+{
+	if (!GetSafeHwnd()) return;
+	CComboBox* boxes[] = {&m_HTTP, &m_UDP, &m_AVI, &m_MKV, &m_MPEGTS, &m_MPEG, &m_MP4, &m_FLV, &m_WMV};
+	CLSID selected[9] = {};
+	for (int i = 0; i < 9; ++i) {
+		const int index = boxes[i]->GetCurSel();
+		if (index > 0) {
+			auto* clsid = static_cast<CLSID*>(boxes[i]->GetItemDataPtr(index));
+			if (clsid && clsid != reinterpret_cast<CLSID*>(CB_ERR)) selected[i] = *clsid;
+		}
+	}
+	Init();
+	for (int i = 0; i < 9; ++i) {
+		boxes[i]->SetCurSel(0);
+		for (int j = 1; j < boxes[i]->GetCount(); ++j) {
+			auto* clsid = static_cast<CLSID*>(boxes[i]->GetItemDataPtr(j));
+			if (clsid && clsid != reinterpret_cast<CLSID*>(CB_ERR) && *clsid == selected[i]) {
+				boxes[i]->SetCurSel(j);
+				break;
+			}
+		}
+	}
+}
+
 void CPPageFiltersPriority::OnShowWindow(BOOL bShow, UINT nStatus)
 {
 	__super::OnShowWindow(bShow, nStatus);
 
 	// Do not discard pending selections when navigating between pages.
-	if (bShow && m_HTTP.GetCount() == 0) Init();
+	if (bShow && m_HTTP.GetSafeHwnd()) {
+		if (m_HTTP.GetCount() == 0) Init();
+		else RefreshAvailableFilters();
+	}
 }

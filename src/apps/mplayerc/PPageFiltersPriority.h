@@ -35,6 +35,7 @@ private:
 public:
 	CPPageFiltersPriority();
 	void RevertPending() { if (GetSafeHwnd()) { Init(); SetModified(FALSE); } }
+	void RefreshAvailableFilters();
 	virtual ~CPPageFiltersPriority();
 
 	enum { IDD = IDD_PPAGEFILTERSPRIORITY };
