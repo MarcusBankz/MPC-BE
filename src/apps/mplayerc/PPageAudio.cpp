@@ -235,7 +235,7 @@ BOOL CPPageAudio::OnInitDialog()
 	m_balancectrl.SetTicFreq(20);
 	m_nVolume = m_oldVolume = s.nVolume;
 	m_nBalance = s.nBalance;
-	CheckDlgButton(IDC_CHECK5, AfxGetMainFrame()->m_wndToolBar.IsMuted() ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_CHECK5, AfxGetAppSettings().fMute ? BST_CHECKED : BST_UNCHECKED);
 
 	UpdateData(FALSE);
 
@@ -252,7 +252,7 @@ void CPPageAudio::SyncLiveVolume()
 	m_volumectrl.SetPos(std::min(m_nVolume, m_ampctrl.GetPos()));
 	m_nBalance = s.nBalance;
 	m_balancectrl.SetPos(m_nBalance);
-	CheckDlgButton(IDC_CHECK5, AfxGetMainFrame()->m_wndToolBar.IsMuted() ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_CHECK5, AfxGetAppSettings().fMute ? BST_CHECKED : BST_UNCHECKED);
 }
 
 void CPPageAudio::RevertPending()
@@ -352,7 +352,7 @@ void CPPageAudio::OnMuteChanged()
 {
 	if (m_pageId != IDD_PREF_VOLUME_STEPS) return;
 	auto* frame = AfxGetMainFrame();
-	if (frame->m_wndToolBar.IsMuted() != (IsDlgButtonChecked(IDC_CHECK5) == BST_CHECKED)) {
+	if (AfxGetAppSettings().fMute != (IsDlgButtonChecked(IDC_CHECK5) == BST_CHECKED)) {
 		frame->SendMessageW(WM_COMMAND, ID_VOLUME_MUTE);
 	}
 	SyncLiveVolume();
