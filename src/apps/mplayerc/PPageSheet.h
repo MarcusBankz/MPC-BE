@@ -134,6 +134,8 @@ private:
 	CCompactSettingPrefs m_speedPrefs{IDD_PREF_SPEED};
 	CPPageAudio m_volumePrefs{IDD_PREF_VOLUME_STEPS};
 	CCompactSettingPrefs m_seekingPrefs{IDD_PREF_SEEKING};
+	CCompactSettingPrefs m_transformPrefs{IDD_PREF_TRANSFORM};
+	CCompactSettingPrefs m_playlistNavPrefs{IDD_PREF_PLAYLIST_NAV};
 	CPPageDVD             m_dvd;
 	CPPageCapture         m_tuner;
 	CPPageYoutube         m_youtube;

@@ -188,7 +188,17 @@ void CCompactSettingPrefs::RevertPending()
 	if (!GetSafeHwnd()) return;
 	m_loading = true;
 	const auto& s = AfxGetAppSettings();
-	if (m_id == IDD_PREF_SPEED) {
+	if (m_id == IDD_PREF_TRANSFORM) {
+		CheckDlgButton(IDC_REMEMBER_ROTATION, s.bRememberRotation ? BST_CHECKED : BST_UNCHECKED);
+	} else if (m_id == IDD_PREF_PLAYLIST_NAV) {
+		auto* combo = static_cast<CComboBox*>(GetDlgItem(IDC_COMBO5));
+		combo->ResetContent();
+		combo->AddString(ResStr(IDS_ADDTOPLS_FROMDIR_NONE));
+		combo->AddString(ResStr(IDS_ADDTOPLS_FROMDIR_SIMILAR));
+		combo->AddString(ResStr(IDS_ADDTOPLS_FROMDIR_ALL));
+		combo->SetCurSel(s.nAddSimilarFiles);
+		CheckDlgButton(IDC_CHECK7, s.fDontUseSearchInFolder ? BST_CHECKED : BST_UNCHECKED);
+	} else if (m_id == IDD_PREF_SPEED) {
 		FillCombo(IDC_COMBOSPEEDSTEP, s.nSpeedStep, true);
 		CheckDlgButton(IDC_CHECK9, s.bSpeedNotReset ? BST_CHECKED : BST_UNCHECKED);
 
@@ -220,7 +230,13 @@ BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 BOOL CCompactSettingPrefs::OnApply()
 {
 	auto& s = AfxGetAppSettings();
-	if (m_id == IDD_PREF_SPEED) {
+	if (m_id == IDD_PREF_TRANSFORM) {
+		s.bRememberRotation = IsDlgButtonChecked(IDC_REMEMBER_ROTATION) == BST_CHECKED;
+	} else if (m_id == IDD_PREF_PLAYLIST_NAV) {
+		auto* combo = static_cast<CComboBox*>(GetDlgItem(IDC_COMBO5));
+		if (combo->GetCurSel() != CB_ERR) s.nAddSimilarFiles = combo->GetCurSel();
+		s.fDontUseSearchInFolder = IsDlgButtonChecked(IDC_CHECK7) == BST_CHECKED;
+	} else if (m_id == IDD_PREF_SPEED) {
 		s.nSpeedStep = ReadCombo(IDC_COMBOSPEEDSTEP, s.nSpeedStep);
 		s.bSpeedNotReset = IsDlgButtonChecked(IDC_CHECK9) == BST_CHECKED;
 	} else if (m_id == IDD_PREF_SEEKING) {
@@ -278,6 +294,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_abPrefs);
 	AddPage(&m_dvd);
 	AddPage(&m_video);
+	AddPage(&m_transformPrefs);
 	AddPage(&m_color);
 	AddPage(&m_sync);
 	AddPage(&m_volumePrefs);
@@ -286,6 +303,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_subtitles);
 	AddPage(&m_substyle);
 	AddPage(&m_playlistAppearancePrefs);
+	AddPage(&m_playlistNavPrefs);
 	AddPage(&m_osd);
 	AddPage(&m_acceltbl);
 	AddPage(&m_mouse);
@@ -366,6 +384,7 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Playback::A/B Segments",
 			L"Playback::DVD & Blu-ray",
 			L"Video::Video Rendering & Sizing",
+			L"Video::Video Transformations",
 			L"Video::Color Adjustments",
 			L"Video::Synchronization",
 			L"Audio::Volume & Amplification",
@@ -374,6 +393,7 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Subtitles::General Behavior & Selection",
 			L"Subtitles::Appearance",
 			L"Playlist::Appearance & Thumbnails",
+			L"Playlist::Navigation & File Handling",
 			L"OSD::General Behavior & Layout",
 			L"Controls::Keyboard & Hotkeys",
 			L"Controls::Mouse Controls",
@@ -493,6 +513,8 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEAUDIO, L"Audio renderer | Properties | Dual output" },
 		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Output sample format: | Int16 | Int24 | Int32 | Float | Audio time shift (ms): | Small stereo speakers | Default" },
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Tray icon | Process priority above normal | Network timeouts | Connection | Receiving data" },
+		{ IDD_PREF_TRANSFORM, L"Remember video rotation between videos" },
+		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Search in folder | Previous | Next | Similar files" },
 		{ IDD_PREF_TOOLBAR, L"Controls size | Toolbar size" },
 		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size" },
 		{ IDD_PREF_HISTORY, L"History | Keep history | Maximum number of entries | Number of recent files | Remember DVD position | Remember file position | Remember last Pan-n-Scan Zoom | Remember main playlist | Remember selected tracks in playlist | Display title for URL in recent files" },
@@ -505,7 +527,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_SEEKING, L"Fast seek on keyframe | Jump distances | Small jump | Medium jump | Large jump | milliseconds | Default" },
 		{ IDD_COMPACT_REPEAT_PREFS, L"Repeat mode | Off | All | One | Shuffle playlist items" },
 		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Seek Across Saved A/B Segments | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
-		{ IDD_PPAGEPLAYBACK, L"Playback | Play | Repeat forever | time(s) | Rewind when done playing | Default track preference | Subtitles: | Audio: | (Example: eng jap swe) | Open settings | When opening an audio file, | Additionally add to playlist: | Use worker thread to construct the filter graph | Report pins which fail to render | Pause the video playback when minimized | Remember video rotation between videos" },
+		{ IDD_PPAGEPLAYBACK, L"Playback | Play | Repeat forever | time(s) | Rewind when done playing | Default track preference | Subtitles: | Audio: | (Example: eng jap swe) | Open settings | When opening an audio file, | Use worker thread to construct the filter graph | Report pins which fail to render | Pause the video playback when minimized" },
 		{ IDD_PPAGESUBRENDERING, L"Override placement | Horizontal: | Vertical: | Delay interval | Texture settings (open the video again to see the changes) | Sub pictures to buffer: | Maximum texture resolution: | Allow animation when buffering | Allow dropping some subpictures if the queue is running late | Warning | If you override and enable full-screen antialiasing somewhere at your videocard's settings, subtitles aren't going to look any better but it will surely eat your cpu." },
 		{ IDD_PPAGEFORMATS, L"File extensions | Default | Set | Association | &Video | A&udio | &Modify | A&ll | &None | With icons | Autoplay | Video | Music | DVD | Audio CD | Explorer Context Menu | Directory | Files" },
 		{ IDD_PPAGEINTERFACE, L"Use \"\"dark\"\" theme (default) | Brightness: | Volume indicator colors: | Fill: | Background: | Default | Enable dark menu | Enable dark title (Windows 10 or later) | Enable dark dialogs (Windows 10 or later) | Use flybar | Use Windows 7 (or later) Taskbar features" },
@@ -522,7 +544,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEYOUTUBE, L"Preferred video format: | 50/60 fps | HDR | Preferred audio format: | Preferred audio track language: | Load playlist | Use the built-in YouTube playlist parser | yt-dlp | Executable file: | Select max bitrate | AceStream address: | MatriX (TorrServer) address: | User agent: | Default" },
 		{ IDD_PPAGEWEBSERVER, L"Listen on port: | Image quality %: | Enable compression | Allow access from localhost only | Enable preview | Print debug information | Launch in web browser... | Serve pages from: | Browse... | Deploy... | Default page: | CGI handlers: (.ext1=path1;.ext2=path2;...)" },
 		{ IDD_PPAGECOLOR, L"Color controls (for EVR, madVR and MPC VR) | Brightness | Contrast | Hue | Saturation | Reset | Color Management | (for EVR-CP, surface 10/16-bit) | Input type: | Ambient Light: | Rendering Intent:" },
-		{ IDD_PPAGEMISC, L"Disable 'search in folder' on 'Previous/Next' when playlist has only one item | Prevent from MINIMIZE when Fullscreen on non default monitor | Auto-hide the pointer during playback in windowed mode | Show zero hours in status bar and OSD | Do not show 000xx.mpls shorter than | min | Enable Logitech LCD support | Use Window Media Controls | Enable MiniDump | FFmpeg executable file: | Update check | Enable automatic update check | Delay between each check: | day(s) | Settings management | Reset | Export" },
+		{ IDD_PPAGEMISC, L"Prevent from MINIMIZE when Fullscreen on non default monitor | Auto-hide the pointer during playback in windowed mode | Show zero hours in status bar and OSD | Do not show 000xx.mpls shorter than | min | Enable Logitech LCD support | Use Window Media Controls | Enable MiniDump | FFmpeg executable file: | Update check | Enable automatic update check | Delay between each check: | day(s) | Settings management | Reset | Export" },
 		{ IDD_PPAGECAPTURE, L"Default Device | Analog | Digital | Analog settings | Video | Audio | Country | Digital settings (BDA) | Network Provider | Tuner | Receiver" },
 		{ IDD_PPAGESYNC, L"EVR (custom presenter) settings | VSync | Internal VSync | Enable frame time correction | Flush GPU before VSync | Flush GPU after Present | Wait for flushes | EVR Sync settings | Sync video to display | Present at nearest VSync | Frequency adjustment: | Target sync offset: | Control limits: | +/- | Changes take effect after the playback has been closed and restarted." },
 		{ IDD_PPAGEFULLSCREEN, L"Launch files in fullscreen | Show controls in fullscreen for | sec. | 0: auto-hide; -1: don't hide | Exit fullscreen at the end of playback | Exit fullscreen when focus lost | Fullscreen monitor | Use autochange fullscreen monitor mode | Add | Del | Down | Delay: | Change display mode before starting playback | Apply default monitor mode on fullscreen exit | Restore resolution on program exit" },
@@ -658,7 +680,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_transformPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -673,7 +695,9 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F02 && reinterpret_cast<HWND>(lParam) == m_revertPage.GetSafeHwnd()) {
 			if (GetActivePage() == &m_abPrefs && m_abPrefs.HasPending()) m_abPrefs.RevertPending();
 			else if (m_revertPage.IsWindowEnabled()) {
-				if (GetActivePage() == &m_toolbarPrefs) m_toolbarPrefs.RevertPending();
+				if (GetActivePage() == &m_transformPrefs) m_transformPrefs.RevertPending();
+				else if (GetActivePage() == &m_playlistNavPrefs) m_playlistNavPrefs.RevertPending();
+				else if (GetActivePage() == &m_toolbarPrefs) m_toolbarPrefs.RevertPending();
 				else if (GetActivePage() == &m_playlistAppearancePrefs) m_playlistAppearancePrefs.RevertPending();
 				else if (GetActivePage() == &m_player) m_player.RevertPending();
 				else if (GetActivePage() == &m_historyPrefs) m_historyPrefs.RevertPending();

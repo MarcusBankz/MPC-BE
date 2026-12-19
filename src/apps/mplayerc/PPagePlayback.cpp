@@ -44,14 +44,12 @@ void CPPagePlayback::DoDataExchange(CDataExchange* pDX)
 	DDX_Text(pDX, IDC_EDIT1, m_nLoops);
 	DDX_Check(pDX, IDC_CHECK1, m_fRewind);
 
-	DDX_Check(pDX, IDC_REMEMBER_ROTATION, m_bRememberRotation);
 
 	DDX_Check(pDX, IDC_CHECK4, m_fUseInternalSelectTrackLogic);
 	DDX_Text(pDX, IDC_EDIT2, m_subtitlesLanguageOrder);
 	DDX_Text(pDX, IDC_EDIT3, m_audiosLanguageOrder);
 
 	DDX_Control(pDX, IDC_COMBO4, m_cbAudioWindowMode);
-	DDX_Control(pDX, IDC_COMBO5, m_cbAddSimilarFiles);
 	DDX_Check(pDX, IDC_CHECK7, m_fEnableWorkerThreadForOpening);
 	DDX_Check(pDX, IDC_CHECK6, m_fReportFailedPins);
 
@@ -82,16 +80,16 @@ BOOL CPPagePlayback::OnInitDialog()
 
 	if (auto* wnd = GetDlgItem(IDC_CHECK8)) wnd->ShowWindow(SW_HIDE);
 	// Dedicated pages own these settings. Keep localized legacy templates compatible.
-	for (UINT id : {IDC_COMBOVOLUME, IDC_COMBOSPEEDSTEP, IDC_STATIC2, IDC_STATIC3, IDC_CHECK9, IDC_CHECK3}) {
+	for (UINT id : {IDC_COMBOVOLUME, IDC_COMBOSPEEDSTEP, IDC_STATIC2, IDC_STATIC3, IDC_CHECK9, IDC_CHECK3, IDC_REMEMBER_ROTATION, IDC_COMBO5}) {
 		if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
 	}
 	CRect band(4, 66, 292, 122); MapDialogRect(&band);
 	for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
 		if (child->GetDlgCtrlID() != IDC_STATIC) continue;
 		CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
-		if (band.PtInRect(rect.TopLeft()) && rect.bottom <= band.bottom) child->ShowWindow(SW_HIDE);
+		CRect playlistLabel(5, 150, 149, 166); MapDialogRect(&playlistLabel);
+		if ((band.PtInRect(rect.TopLeft()) && rect.bottom <= band.bottom) || playlistLabel.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
 	}
-	m_bRememberRotation = s.bRememberRotation;
 
 	m_fUseInternalSelectTrackLogic	= s.fUseInternalSelectTrackLogic;
 	m_subtitlesLanguageOrder		= s.strSubtitlesLanguageOrder;
@@ -102,10 +100,6 @@ BOOL CPPagePlayback::OnInitDialog()
 	m_cbAudioWindowMode.AddString(ResStr(IDS_AUDIOWINDOW_HIDE));
 	m_cbAudioWindowMode.SetCurSel(s.nAudioWindowMode);
 
-	m_cbAddSimilarFiles.AddString(ResStr(IDS_ADDTOPLS_FROMDIR_NONE));
-	m_cbAddSimilarFiles.AddString(ResStr(IDS_ADDTOPLS_FROMDIR_SIMILAR));
-	m_cbAddSimilarFiles.AddString(ResStr(IDS_ADDTOPLS_FROMDIR_ALL));
-	m_cbAddSimilarFiles.SetCurSel(s.nAddSimilarFiles);
 
 	m_fEnableWorkerThreadForOpening = s.fEnableWorkerThreadForOpening;
 	m_fReportFailedPins = s.fReportFailedPins;
@@ -126,12 +120,10 @@ void CPPagePlayback::RevertPending()
 	m_iLoopForever = s.fLoopForever ? 1 : 0;
 	m_nLoops = s.nLoops;
 	m_fRewind = s.fRewind;
-	m_bRememberRotation = s.bRememberRotation;
 	m_fUseInternalSelectTrackLogic = s.fUseInternalSelectTrackLogic;
 	m_subtitlesLanguageOrder = s.strSubtitlesLanguageOrder;
 	m_audiosLanguageOrder = s.strAudiosLanguageOrder;
 	m_cbAudioWindowMode.SetCurSel(s.nAudioWindowMode);
-	m_cbAddSimilarFiles.SetCurSel(s.nAddSimilarFiles);
 	m_fEnableWorkerThreadForOpening = s.fEnableWorkerThreadForOpening;
 	m_fReportFailedPins = s.fReportFailedPins;
 	m_bPauseMinimizedVideo = s.bPauseMinimizedVideo;
@@ -149,13 +141,11 @@ BOOL CPPagePlayback::OnApply()
 	s.nLoops = m_nLoops;
 	s.fRewind = !!m_fRewind;
 	s.nAudioWindowMode = m_cbAudioWindowMode.GetCurSel();
-	s.nAddSimilarFiles = m_cbAddSimilarFiles.GetCurSel();
 	s.fEnableWorkerThreadForOpening = !!m_fEnableWorkerThreadForOpening;
 	s.fReportFailedPins = !!m_fReportFailedPins;
 	s.strSubtitlesLanguageOrder = m_subtitlesLanguageOrder;
 	s.strAudiosLanguageOrder = m_audiosLanguageOrder;
 
-	s.bRememberRotation = !!m_bRememberRotation;
 
 	s.fUseInternalSelectTrackLogic = !!m_fUseInternalSelectTrackLogic;
 
