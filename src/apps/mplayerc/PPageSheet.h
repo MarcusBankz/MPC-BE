@@ -213,6 +213,7 @@ public:
 	void SyncPlaylistDock();
 	void SyncOSDInfo() { m_osdInfoPrefs.RevertPending(); }
 	void SyncAudioShift() { m_audioTrackPrefs.SyncAudioShift(); }
+	void SyncLiveVolume() { m_volumePrefs.SyncLiveVolume(); }
 	void SyncShaderPrefs() { m_shaderPrefs.RevertPending(); }
 	void SyncSubtitleDelay() { m_subSyncPrefs.SyncSubtitleDelay(); }
 	BOOL PreTranslateMessage(MSG* msg) override;

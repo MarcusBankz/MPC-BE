@@ -46,6 +46,9 @@ private:
 public:
 	explicit CPPageAudio(UINT id = IDD_PPAGEAUDIO);
 	void OnVolumeStepChanged() { SetModified(); }
+	void RevertPending();
+	void SyncLiveVolume();
+	afx_msg void OnMuteChanged();
 	virtual ~CPPageAudio();
 
 	enum { IDD = IDD_PPAGEAUDIO };

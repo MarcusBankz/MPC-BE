@@ -10311,6 +10311,7 @@ void CMainFrame::OnPlayVolume(UINT nID)
 
 	m_OSD.DisplayMessage(OSD_TOPLEFT, strVolume, 3000);
 	m_Lcd.SetVolume((m_wndToolBar.Volume > -10000 ? m_wndToolBar.m_volctrl.GetPos() : 1));
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncLiveVolume();
 }
 
 void CMainFrame::OnPlayVolumeGain(UINT nID)

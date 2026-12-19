@@ -83,6 +83,7 @@ BEGIN_MESSAGE_MAP(CPPageAudio, CPPageBase)
 	ON_CBN_SELCHANGE(IDC_VOLUME_LARGE, OnVolumeStepChanged)
 	ON_WM_HSCROLL()
 	ON_BN_CLICKED(IDC_CHECK4, OnDangerousVolume)
+	ON_BN_CLICKED(IDC_CHECK5, OnMuteChanged)
 	ON_CBN_SELCHANGE(IDC_AUDRND_COMBO, OnAudioRendererChange)
 	ON_BN_CLICKED(IDC_BUTTON1, OnAudioRenderPropClick)
 	ON_BN_CLICKED(IDC_CHECK1, OnDualAudioOutputCheck)
@@ -234,14 +235,53 @@ BOOL CPPageAudio::OnInitDialog()
 	m_balancectrl.SetTicFreq(20);
 	m_nVolume = m_oldVolume = s.nVolume;
 	m_nBalance = s.nBalance;
-
-
+	CheckDlgButton(IDC_CHECK5, AfxGetMainFrame()->m_wndToolBar.IsMuted() ? BST_CHECKED : BST_UNCHECKED);
 
 	UpdateData(FALSE);
 
 	CreateToolTip();
 
 	return TRUE;
+}
+
+void CPPageAudio::SyncLiveVolume()
+{
+	if (!GetSafeHwnd() || m_pageId != IDD_PREF_VOLUME_STEPS) return;
+	const auto& s = AfxGetAppSettings();
+	m_nVolume = m_oldVolume = s.nVolume;
+	m_volumectrl.SetPos(std::min(m_nVolume, m_ampctrl.GetPos()));
+	m_nBalance = s.nBalance;
+	m_balancectrl.SetPos(m_nBalance);
+	CheckDlgButton(IDC_CHECK5, AfxGetMainFrame()->m_wndToolBar.IsMuted() ? BST_CHECKED : BST_UNCHECKED);
+}
+
+void CPPageAudio::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	if (m_pageId == IDD_PPAGEAUDIO) {
+		int primary = 0;
+		for (size_t i = 0; i < m_audioDevices.size(); ++i) {
+			if (m_audioDevices[i].displayName == s.strAudioRendererDisplayName) { primary = static_cast<int>(i); break; }
+		}
+		m_iAudioRendererCtrl.SetCurSel(primary);
+		OnAudioRendererChange();
+		for (size_t i = 0; i < m_audioDevices.size(); ++i) {
+			if (m_audioDevices[i].displayName == s.strAudioRendererDisplayName2 && static_cast<int>(i) != primary) {
+				SelectByItemData(m_iSecAudioRendererCtrl, i); break;
+			}
+		}
+		m_DualAudioOutput.SetCheck(s.fDualAudioOutput);
+		OnDualAudioOutputCheck();
+	} else {
+		LoadVolumeSteps();
+		m_dangerctrl.SetCheck(s.bCompactDangerousVolume);
+		m_ampctrl.SetRange(100, s.bCompactDangerousVolume ? 500 : 200);
+		m_ampctrl.SetPos(s.CompactVolumeLimit());
+		RefreshAmplification();
+		SyncLiveVolume();
+	}
+	SetModified(FALSE);
 }
 
 BOOL CPPageAudio::OnApply()
@@ -266,14 +306,12 @@ BOOL CPPageAudio::OnApply()
 
 	s.bCompactDangerousVolume = !!m_dangerctrl.GetCheck();
 	s.nCompactVolumeMax = m_ampctrl.GetPos();
-	s.nVolume = m_oldVolume = std::clamp(m_nVolume, 0, s.CompactVolumeLimit());
+	s.nVolume = m_oldVolume = std::clamp(s.nVolume, 0, s.CompactVolumeLimit());
 	auto& toolbar = AfxGetMainFrame()->m_wndToolBar;
 	toolbar.m_volctrl.SetRange(0, s.CompactVolumeLimit());
 	toolbar.Volume = s.nVolume;
 	toolbar.m_volctrl.Invalidate(FALSE);
-	s.nBalance = m_nBalance;
-
-
+	SyncLiveVolume();
 
 	return __super::OnApply();
 }
@@ -310,6 +348,16 @@ void CPPageAudio::RefreshAmplification()
 	m_volumectrl.SetPos(std::min(volume, value));
 }
 
+void CPPageAudio::OnMuteChanged()
+{
+	if (m_pageId != IDD_PREF_VOLUME_STEPS) return;
+	auto* frame = AfxGetMainFrame();
+	if (frame->m_wndToolBar.IsMuted() != (IsDlgButtonChecked(IDC_CHECK5) == BST_CHECKED)) {
+		frame->SendMessageW(WM_COMMAND, ID_VOLUME_MUTE);
+	}
+	SyncLiveVolume();
+}
+
 void CPPageAudio::OnDangerousVolume()
 {
 	RefreshAmplification();
@@ -324,10 +372,14 @@ void CPPageAudio::OnHScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
 	else if (pScrollBar && *pScrollBar == m_volumectrl) {
 		UpdateData();
 		AfxGetMainFrame()->m_wndToolBar.Volume = m_nVolume;
+		SyncLiveVolume();
+		return;
 	}
 	else if (pScrollBar && *pScrollBar == m_balancectrl) {
 		UpdateData();
+		AfxGetAppSettings().nBalance = m_nBalance;
 		AfxGetMainFrame()->SetBalance(m_nBalance);
+		return;
 	}
 
 	SetModified();
@@ -460,9 +512,8 @@ void CPPageAudio::OnBalanceTextDblClk()
 	m_nBalance = 0;
 	m_balancectrl.SetPos(m_nBalance);
 
+	AfxGetAppSettings().nBalance = m_nBalance;
 	AfxGetMainFrame()->SetBalance(m_nBalance);
-
-	SetModified();
 }
 
 void CPPageAudio::OnBnClickedResetAudioPaths()
@@ -479,17 +530,6 @@ void CPPageAudio::OnBnClickedResetAudioPaths()
 
 void CPPageAudio::OnCancel()
 {
-	if (m_pageId == IDD_PPAGEAUDIO) { __super::OnCancel(); return; }
-	CAppSettings& s = AfxGetAppSettings();
-
-	if (m_nVolume != m_oldVolume) {
-		AfxGetMainFrame()->m_wndToolBar.Volume = m_oldVolume;    //not very nice solution
-	}
-
-	if (m_nBalance != s.nBalance) {
-		AfxGetMainFrame()->SetBalance(s.nBalance);
-	}
-
 	__super::OnCancel();
 }
 
