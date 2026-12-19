@@ -30,6 +30,16 @@ IMPLEMENT_DYNAMIC(CPPageBase, CCmdUIPropertyPage)
 CPPageBase::CPPageBase(UINT nIDTemplate, UINT nIDCaption)
 	: CCmdUIPropertyPage(nIDTemplate, nIDCaption)
 {
+	// Revised Preferences templates live in the executable. Older language DLLs
+	// lack the new pages and the new controls in these two legacy dialogs.
+	// Keep the numeric template ID intact for navigation and saved page selection.
+	if ((nIDTemplate >= IDD_PREF_SPEED && nIDTemplate <= IDD_PREF_SHADERS)
+			|| nIDTemplate == IDD_PPAGESUBRENDERING
+			|| nIDTemplate == IDD_PPAGEYOUTUBE) {
+		if (::FindResourceW(AfxGetInstanceHandle(), MAKEINTRESOURCEW(nIDTemplate), RT_DIALOG)) {
+			m_psp.hInstance = AfxGetInstanceHandle();
+		}
+	}
 }
 
 CPPageBase::~CPPageBase()
