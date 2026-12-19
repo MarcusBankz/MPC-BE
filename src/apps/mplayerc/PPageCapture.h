@@ -44,6 +44,7 @@ private:
 
 public:
 	CPPageCapture();
+	void RevertPending();
 	virtual ~CPPageCapture();
 
 	enum { IDD = IDD_PPAGECAPTURE };

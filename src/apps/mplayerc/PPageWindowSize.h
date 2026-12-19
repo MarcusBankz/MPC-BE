@@ -47,6 +47,7 @@ class CPPageWindowSize : public CPPageBase
 
 public:
 	CPPageWindowSize();
+	void RevertPending();
 	virtual ~CPPageWindowSize();
 
 	enum { IDD = IDD_PPAGEWINDOWSIZE };

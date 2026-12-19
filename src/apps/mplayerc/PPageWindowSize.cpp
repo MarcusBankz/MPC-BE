@@ -97,6 +97,28 @@ BOOL CPPageWindowSize::OnInitDialog()
 	return TRUE;
 }
 
+void CPPageWindowSize::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	m_nRadioStartup = s.nStartupWindowMode;
+	m_iWindowWidth = s.szSpecifiedWndSize.cx;
+	m_iWindowHeigth = s.szSpecifiedWndSize.cy;
+	const bool larger = s.nPlaybackWindowMode == PLAYBACKWND_FITSCREENLARGER;
+	m_nRadioPlayback = larger ? PLAYBACKWND_FITSCREEN : s.nPlaybackWindowMode;
+	m_chkFitLargerOnly.SetCheck(larger);
+	SelectByItemData(m_cmbScaleLevel, s.nAutoScaleFactor);
+	m_nFitFactor = s.nAutoFitFactor;
+	m_chkResetWindowAfterClosingFile.SetCheck(s.bResetWindowAfterClosingFile);
+	m_chkRememberWindowPos.SetCheck(s.bRememberWindowPos);
+	m_chkLimitWindowProportions.SetCheck(s.bLimitWindowProportions);
+	m_chkSnapToDesktopEdges.SetCheck(s.bSnapToDesktopEdges);
+	UpdateData(FALSE);
+	OnRadioStartupClicked(m_nRadioStartup + IDC_RADIO1);
+	OnRadioPlaybackClicked(m_nRadioPlayback + IDC_RADIO5);
+	SetModified(FALSE);
+}
+
 BOOL CPPageWindowSize::OnApply()
 {
 	UpdateData();

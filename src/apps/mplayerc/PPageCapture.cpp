@@ -562,6 +562,26 @@ void CPPageCapture::FindDigitalDevices()
 	}
 }
 
+void CPPageCapture::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	for (auto* box : {&m_cbAnalogVideo, &m_cbAnalogAudio, &m_cbAnalogCountry, &m_cbDigitalNetworkProvider, &m_cbDigitalTuner, &m_cbDigitalReceiver}) box->ResetContent();
+	m_vidnames.clear();
+	m_audnames.clear();
+	m_providernames.clear();
+	m_tunernames.clear();
+	m_receivernames.clear();
+	FindAnalogDevices();
+	FindDigitalDevices();
+	const bool analog = m_cbAnalogVideo.GetCount() > 0;
+	const bool digital = m_cbDigitalTuner.GetCount() > 0;
+	m_iDefaultDevice = analog != digital ? (digital ? 1 : 0) : AfxGetAppSettings().iDefaultCaptureDevice;
+	GetDlgItem(IDC_RADIO1)->EnableWindow(analog);
+	GetDlgItem(IDC_RADIO2)->EnableWindow(digital);
+	UpdateData(FALSE);
+	SetModified(FALSE);
+}
+
 BOOL CPPageCapture::OnApply()
 {
 	UpdateData();
