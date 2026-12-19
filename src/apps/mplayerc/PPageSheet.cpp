@@ -34,6 +34,24 @@ BOOL CCompactAudioTrackPrefs::OnInitDialog()
 	return TRUE;
 }
 
+void CCompactAudioTrackPrefs::SyncAudioShift()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	const bool loading = m_loading;
+	m_loading = true;
+	if ((IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED) == m_initialShiftEnabled) {
+		CheckDlgButton(IDC_CHECK1, s.bAudioTimeShift ? BST_CHECKED : BST_UNCHECKED);
+	}
+	BOOL valid = FALSE;
+	const int value = static_cast<int>(GetDlgItemInt(IDC_EDIT1, &valid, TRUE));
+	if (valid && value == m_initialShift) SetDlgItemInt(IDC_EDIT1, s.iAudioTimeShift, TRUE);
+	m_initialShiftEnabled = s.bAudioTimeShift;
+	m_initialShift = s.iAudioTimeShift;
+	UpdateDependencies();
+	m_loading = loading;
+}
+
 void CCompactAudioTrackPrefs::UpdateDependencies()
 {
 	const bool select = IsDlgButtonChecked(IDC_CHECK4) == BST_CHECKED;
@@ -1026,7 +1044,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_youtube || GetActivePage() == &m_remotePrefs || GetActivePage() == &m_subPositionPrefs || GetActivePage() == &m_subSyncPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_osd || GetActivePage() == &m_youtube || GetActivePage() == &m_remotePrefs || GetActivePage() == &m_subPositionPrefs || GetActivePage() == &m_subSyncPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -1047,6 +1065,7 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				else if (GetActivePage() == &m_repeatPrefs) m_repeatPrefs.RevertPending();
 				else if (GetActivePage() == &m_videoSizingPrefs) m_videoSizingPrefs.RevertPending();
 				else if (GetActivePage() == &m_transformPrefs) m_transformPrefs.RevertPending();
+				else if (GetActivePage() == &m_osd) m_osd.RevertPending();
 				else if (GetActivePage() == &m_youtube) m_youtube.RevertPending();
 				else if (GetActivePage() == &m_remotePrefs) m_remotePrefs.RevertPending();
 				else if (GetActivePage() == &m_subPositionPrefs) m_subPositionPrefs.RevertPending();

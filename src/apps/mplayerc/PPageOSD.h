@@ -31,6 +31,7 @@ class CPPageOSD : public CPPageBase
 
 public:
 	CPPageOSD();
+	void RevertPending();
 	virtual ~CPPageOSD() = default;
 
 	enum { IDD = IDD_PPAGEOSD };

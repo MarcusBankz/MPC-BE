@@ -70,6 +70,7 @@ class CCompactAudioTrackPrefs : public CPPageBase {
 public:
 	CCompactAudioTrackPrefs() : CPPageBase(IDD_PREF_AUDIO_TRACKS) {}
 	void RevertPending();
+	void SyncAudioShift();
 protected:
 	BOOL OnInitDialog() override;
 	BOOL OnApply() override;
@@ -211,6 +212,7 @@ public:
 	void SyncRepeatMode();
 	void SyncPlaylistDock();
 	void SyncOSDInfo() { m_osdInfoPrefs.RevertPending(); }
+	void SyncAudioShift() { m_audioTrackPrefs.SyncAudioShift(); }
 	void SyncShaderPrefs() { m_shaderPrefs.RevertPending(); }
 	void SyncSubtitleDelay() { m_subSyncPrefs.SyncSubtitleDelay(); }
 	BOOL PreTranslateMessage(MSG* msg) override;

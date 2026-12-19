@@ -9906,6 +9906,7 @@ void CMainFrame::OnAudDelayOnOff()
 	s.bAudioTimeShift = !s.bAudioTimeShift;
 
 	SetAudioDelay(s.bAudioTimeShift ? 10000i64 * s.iAudioTimeShift : 0);
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncAudioShift();
 }
 
 void CMainFrame::OnPlayFiltersCopyToClipboard()

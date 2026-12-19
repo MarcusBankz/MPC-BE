@@ -135,6 +135,28 @@ BOOL CPPageOSD::OnInitDialog()
 	return TRUE;
 }
 
+void CPPageOSD::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	OnCancel();
+	const auto& s = AfxGetAppSettings();
+	m_bShowOSD = s.ShowOSD.Enable;
+	m_bOSDFileName = s.ShowOSD.FileName;
+	m_bOSDSeekTime = s.ShowOSD.SeekTime;
+	m_FontName = s.strOSDFont;
+	m_edFontSize = s.nOSDSize;
+	m_nTransparent = s.nOSDTransparent;
+	m_nBorder = s.nOSDBorder;
+	m_bFontShadow = s.bOSDFontShadow;
+	m_bFontAA = s.bOSDFontAA;
+	m_colorFont = s.clrFontABGR;
+	m_colorGrad1 = s.clrGrad1ABGR;
+	m_colorGrad2 = s.clrGrad2ABGR;
+	UpdateData(FALSE);
+	Invalidate();
+	SetModified(FALSE);
+}
+
 BOOL CPPageOSD::OnApply()
 {
 	UpdateData();
