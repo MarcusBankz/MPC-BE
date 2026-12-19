@@ -183,7 +183,6 @@ private:
 	CCompactSettingPrefs m_subSyncPrefs{IDD_PREF_SUB_SYNC};
 	CCompactSettingPrefs m_osdInfoPrefs{IDD_PREF_OSD_INFO};
 	CCompactSettingPrefs m_remotePrefs{IDD_PREF_REMOTE};
-	CCompactSettingPrefs m_networkPrefs{IDD_PREF_NETWORK};
 	CCompactSettingPrefs m_shaderPrefs{IDD_PREF_SHADERS};
 	CPPageBase m_perfPlayback{IDD_PREF_PERF_PLAYBACK};
 	CPPageBase m_perfRAM{IDD_PREF_PERF_RAM};

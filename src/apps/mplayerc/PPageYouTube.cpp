@@ -88,7 +88,30 @@ BOOL CPPageYoutube::OnInitDialog()
 	SetCursor(m_hWnd, IDC_COMBO1, IDC_HAND);
 	CorrectCWndWidth(&m_chkYDLEnable);
 
+	// Translated templates may not yet have the new timeout fields.
+	if (!GetDlgItem(IDC_EDIT4)) {
+		auto create = [this](DWORD style, LPCWSTR cls, LPCWSTR title, int id, CRect r) {
+			MapDialogRect(&r);
+			HWND h = ::CreateWindowExW(0, cls, title, WS_CHILD | WS_VISIBLE | style,
+				r.left, r.top, r.Width(), r.Height(), GetSafeHwnd(),
+				reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), AfxGetInstanceHandle(), nullptr);
+			if (h && GetFont()) ::SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(GetFont()->GetSafeHandle()), TRUE);
+		};
+		create(SS_LEFT, L"STATIC", L"Connection / receive timeout (s):", IDC_STATIC, CRect(10, 230, 170, 242));
+		create(WS_TABSTOP | WS_BORDER | ES_NUMBER | ES_RIGHT, L"EDIT", L"", IDC_EDIT4, CRect(175, 228, 222, 241));
+		create(WS_TABSTOP | WS_BORDER | ES_NUMBER | ES_RIGHT, L"EDIT", L"", IDC_EDIT5, CRect(230, 228, 286, 241));
+	}
+	RevertPending();
+	return TRUE;
+}
+
+void CPPageYoutube::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
 	const CAppSettings& s = AfxGetAppSettings();
+	for (auto* combo : {&m_cbVideoCodec, &m_cbMaxHeight, &m_cbAudioCodec, &m_cbAudioLang, &m_cbYDLExePath}) combo->ResetContent();
+	SetDlgItemInt(IDC_EDIT4, s.iNetworkTimeout, FALSE);
+	SetDlgItemInt(IDC_EDIT5, s.iNetworkReceiveTimeout, FALSE);
 
 	m_cbVideoCodec.AddString(L"H.264");
 	m_cbVideoCodec.AddString(L"VP9");
@@ -184,8 +207,7 @@ BOOL CPPageYoutube::OnInitDialog()
 #endif
 
 	UpdateData(FALSE);
-
-	return TRUE;
+	SetModified(FALSE);
 }
 
 BOOL CPPageYoutube::OnApply()
@@ -194,6 +216,16 @@ BOOL CPPageYoutube::OnApply()
 
 	CAppSettings& s = AfxGetAppSettings();
 
+	BOOL validConnection = FALSE, validReceive = FALSE;
+	const UINT connection = GetDlgItemInt(IDC_EDIT4, &validConnection, FALSE);
+	const UINT receive = GetDlgItemInt(IDC_EDIT5, &validReceive, FALSE);
+	if (!validConnection || !validReceive || connection < APP_NETTIMEOUT_MIN || connection > APP_NETTIMEOUT_MAX
+		|| receive < APP_NETRECEIVETIMEOUT_MIN || receive > APP_NETRECEIVETIMEOUT_MAX) {
+		AfxMessageBox(L"Connection timeout must be 2-60 seconds; receiving timeout must be 2-10 seconds.");
+		return FALSE;
+	}
+	s.iNetworkTimeout = static_cast<int>(connection);
+	s.iNetworkReceiveTimeout = static_cast<int>(receive);
 	s.bYdlEnable = !!m_chkYDLEnable.GetCheck();
 	m_cbYDLExePath.GetWindowTextW(s.strYdlExePath);
 
@@ -281,6 +313,8 @@ void CPPageYoutube::OnCheckYDLEnable()
 
 void CPPageYoutube::OnBnClickedDefault()
 {
+	SetDlgItemInt(IDC_EDIT4, APP_NETTIMEOUT_DEF, FALSE);
+	SetDlgItemInt(IDC_EDIT5, APP_NETRECEIVETIMEOUT_DEF, FALSE);
 	m_chkYDLEnable.SetCheck(BST_UNCHECKED);
 
 	m_cbVideoCodec.SetCurSel(YT_DLP::vcodec_vp9);

@@ -378,6 +378,8 @@ void CCompactSettingPrefs::RevertPending()
 		GetDlgItem(IDC_EDIT3)->EnableWindow(s.fOverridePlacement);
 	} else if (m_id == IDD_PREF_SUB_SYNC) {
 		SetDlgItemInt(IDC_EDIT4, s.nSubDelayInterval, TRUE);
+		CheckDlgButton(IDC_CHECK_SUBRESYNC, s.fUseSybresync ? BST_CHECKED : BST_UNCHECKED);
+		GetDlgItem(IDC_CHECK_SUBRESYNC)->EnableWindow(s.iSubtitleRenderer == SUBRNDT_ISR);
 		SyncSubtitleDelay();
 	} else if (m_id == IDD_PREF_OSD_INFO) {
 		CheckDlgButton(IDC_CHECK1, s.bOSDRemainingTime ? BST_CHECKED : BST_UNCHECKED);
@@ -488,7 +490,10 @@ BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 BOOL CCompactSettingPrefs::OnSetActive()
 {
 	if (m_id == IDD_PREF_OSD_INFO || m_id == IDD_PREF_SHADERS) RevertPending();
-	if (m_id == IDD_PREF_SUB_SYNC) SyncSubtitleDelay();
+	if (m_id == IDD_PREF_SUB_SYNC) {
+		SyncSubtitleDelay();
+		GetDlgItem(IDC_CHECK_SUBRESYNC)->EnableWindow(AfxGetAppSettings().iSubtitleRenderer == SUBRNDT_ISR);
+	}
 	return CPPageBase::OnSetActive();
 }
 
@@ -532,6 +537,7 @@ BOOL CCompactSettingPrefs::OnApply()
 			return FALSE;
 		}
 		s.nSubDelayInterval = interval;
+		if (s.iSubtitleRenderer == SUBRNDT_ISR) s.fUseSybresync = IsDlgButtonChecked(IDC_CHECK_SUBRESYNC) == BST_CHECKED;
 	} else if (m_id == IDD_PREF_TRANSFORM) {
 		s.bRememberRotation = IsDlgButtonChecked(IDC_REMEMBER_ROTATION) == BST_CHECKED;
 	} else if (m_id == IDD_PREF_PLAYLIST_NAV) {
@@ -627,7 +633,6 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_perfRAM);
 	AddPage(&m_perfGPU);
 	AddPage(&m_perfMemory);
-	AddPage(&m_networkPrefs);
 	AddPage(&m_youtube);
 	AddPage(&m_webserver);
 	AddPage(&m_tuner);
@@ -733,7 +738,6 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Performance::GPU Preloading",
 			L"Performance::Memory & Resource Management",
 			L"Advanced::Network & Streaming",
-			L"Advanced::Online Video",
 			L"Advanced::Web Server",
 			L"Advanced::Capture & Tuner",
 			L"Advanced::Compatibility & Diagnostics",
@@ -857,7 +861,6 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEDVD, L"Location of the DVD drive or the \"\"VIDEO_TS\"\" folder | Default | User defined path: | Preferred language for DVD Navigator | Menu | Audio | Subtitles | Additional settings | Allow closed captions in 'Line 21 Decoder' | Start playback from Main Title" },
 		{ IDD_PREF_SPEED, L"Playback speed increments | Do not reset speed for session" },
 		{ IDD_PREF_VOLUME_STEPS, L"Volume | Balance | Amplification | Maximum volume | Allow dangerous levels | Small | Medium | Large | Volume increments" },
-		{ IDD_PREF_NETWORK, L"Network timeouts | Connection | Receiving data | Streaming | seconds" },
 		{ IDD_PREF_SHADERS, L"Video Processing | Shaders | Pre-resize | Post-resize | Shader Combiner | Shader Editor" },
 		{ IDD_PREF_REMOTE, L"WinLIRC | Remote control | Server address | Remote command assignments" },
 		{ IDD_PREF_PERF_PLAYBACK, L"Coming in V3 | Playback & Video Switching | Performance" },
@@ -865,7 +868,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_PERF_GPU, L"Coming in V3 | GPU Preloading" },
 		{ IDD_PREF_PERF_MEMORY, L"Coming in V3 | Memory & Resource Management" },
 		{ IDD_PREF_SUB_POSITION, L"Override placement | Horizontal | Vertical | Position & Sizing" },
-		{ IDD_PREF_SUB_SYNC, L"Subtitle delay interval | Synchronization | milliseconds | Current delay | Set now" },
+		{ IDD_PREF_SUB_SYNC, L"Subtitle delay interval | Synchronization | milliseconds | Current delay | Set now | Use Subresync" },
 		{ IDD_PREF_OSD_INFO, L"Remaining time | Local time | Media filename | Displayed Information & Notifications" },
 		{ IDD_PREF_AUDIO_TRACKS, L"Default track preference | Audio language | Subtitle language | Auto-load audio files | Search paths | Prefer external audio files over embedded audio track | Audio time shift (ms)" },
 		{ IDD_PREF_SEEKING, L"Fast seek on keyframe | Jump distances | Small jump | Medium jump | Large jump | milliseconds | Default" },
@@ -888,14 +891,14 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGELOGO, L"Internal: | External: | Browse..." },
 		{ IDD_PREF_VIDEO_SIZING, L"Framing | Default mode | Do not scale at small frame size increases | Do not scale at small frame size decreases | Default" },
 		{ IDD_PPAGEVIDEO, L"Video renderer | Properties | EVR-CP and EVR Sync settings | Select D3D9 Render Device | Exclusive full screen on an additional window | 10-bit RGB output | Reset when changing display | EVR Buffers: | Surface format: | Resizer: | Downscaling <50%: | Output range: | MPC Video Renderer settings | Exclusive full screen on an additional window (experimental) | Default | Presentation mode:" },
-		{ IDD_PPAGEYOUTUBE, L"Preferred video format: | 50/60 fps | HDR | Preferred audio format: | Preferred audio track language: | Load playlist | Use the built-in YouTube playlist parser | yt-dlp | Executable file: | Select max bitrate | AceStream address: | MatriX (TorrServer) address: | User agent: | Default" },
+		{ IDD_PPAGEYOUTUBE, L"Network timeouts | Connection | Receiving data | Preferred video format: | 50/60 fps | HDR | Preferred audio format: | Preferred audio track language: | Load playlist | Use the built-in YouTube playlist parser | yt-dlp | Executable file: | Select max bitrate | AceStream address: | MatriX (TorrServer) address: | User agent: | Default" },
 		{ IDD_PPAGEWEBSERVER, L"Listen on port: | Image quality %: | Enable compression | Allow access from localhost only | Enable preview | Print debug information | Launch in web browser... | Serve pages from: | Browse... | Deploy... | Default page: | CGI handlers: (.ext1=path1;.ext2=path2;...)" },
 		{ IDD_PPAGECOLOR, L"Color controls (for EVR, madVR and MPC VR) | Brightness | Contrast | Hue | Saturation | Reset | Color Management | (for EVR-CP, surface 10/16-bit) | Input type: | Ambient Light: | Rendering Intent:" },
 		{ IDD_PPAGEMISC, L"Prevent from MINIMIZE when Fullscreen on non default monitor | Auto-hide the pointer during playback in windowed mode | Show zero hours in status bar and OSD | Do not show 000xx.mpls shorter than | min | Enable Logitech LCD support | Use Window Media Controls | Enable MiniDump | FFmpeg executable file: | Update check | Enable automatic update check | Delay between each check: | day(s) | Settings management | Reset | Export" },
 		{ IDD_PPAGECAPTURE, L"Default Device | Analog | Digital | Analog settings | Video | Audio | Country | Digital settings (BDA) | Network Provider | Tuner | Receiver" },
 		{ IDD_PPAGESYNC, L"EVR (custom presenter) settings | VSync | Internal VSync | Enable frame time correction | Flush GPU before VSync | Flush GPU after Present | Wait for flushes | EVR Sync settings | Sync video to display | Present at nearest VSync | Frequency adjustment: | Target sync offset: | Control limits: | +/- | Changes take effect after the playback has been closed and restarted." },
 		{ IDD_PPAGEFULLSCREEN, L"Launch files in fullscreen | Show controls in fullscreen for | sec. | 0: auto-hide; -1: don't hide | Exit fullscreen at the end of playback | Exit fullscreen when focus lost | Fullscreen monitor | Use autochange fullscreen monitor mode | Add | Del | Down | Delay: | Change display mode before starting playback | Apply default monitor mode on fullscreen exit | Restore resolution on program exit" },
-		{ IDD_PPAGESUBTITLES, L"Subtitle renderer: | Properties | Autoload paths | Reset | Prefer external subtitles over embedded subtitles | Ignore embedded subtitles | Auto-reload subtitle files after detecting modification | Use Subresync | Default code page: | Automatically detect code page" },
+		{ IDD_PPAGESUBTITLES, L"Subtitle renderer: | Properties | Autoload paths | Reset | Prefer external subtitles over embedded subtitles | Ignore embedded subtitles | Auto-reload subtitle files after detecting modification | Default code page: | Automatically detect code page" },
 	};
 	for (const auto& entry : index) {
 		if (entry.id == id) return CString(entry.labels);
@@ -1023,7 +1026,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_networkPrefs || GetActivePage() == &m_remotePrefs || GetActivePage() == &m_subPositionPrefs || GetActivePage() == &m_subSyncPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_youtube || GetActivePage() == &m_remotePrefs || GetActivePage() == &m_subPositionPrefs || GetActivePage() == &m_subSyncPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -1044,7 +1047,7 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				else if (GetActivePage() == &m_repeatPrefs) m_repeatPrefs.RevertPending();
 				else if (GetActivePage() == &m_videoSizingPrefs) m_videoSizingPrefs.RevertPending();
 				else if (GetActivePage() == &m_transformPrefs) m_transformPrefs.RevertPending();
-				else if (GetActivePage() == &m_networkPrefs) m_networkPrefs.RevertPending();
+				else if (GetActivePage() == &m_youtube) m_youtube.RevertPending();
 				else if (GetActivePage() == &m_remotePrefs) m_remotePrefs.RevertPending();
 				else if (GetActivePage() == &m_subPositionPrefs) m_subPositionPrefs.RevertPending();
 				else if (GetActivePage() == &m_subSyncPrefs) m_subSyncPrefs.RevertPending();

@@ -83,6 +83,7 @@ public:
 
 	enum { IDD = IDD_PPAGEYOUTUBE };
 	static CStringW GetDefaultLanguageCode();
+	void RevertPending();
 
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);

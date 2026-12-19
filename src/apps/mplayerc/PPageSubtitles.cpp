@@ -103,6 +103,7 @@ BOOL CPPageSubtitles::OnInitDialog()
 	UpdateData(FALSE);
 
 	OnSubtitleRendererChange();
+	GetDlgItem(IDC_CHECK_SUBRESYNC)->ShowWindow(SW_HIDE);
 
 	CreateToolTip();
 
@@ -121,7 +122,6 @@ BOOL CPPageSubtitles::OnApply()
 	s.fPrioritizeExternalSubtitles = !!m_fPrioritizeExternalSubtitles;
 	s.fDisableInternalSubtitles    = !!m_fDisableInternalSubtitles;
 	s.fAutoReloadExtSubtitles      = !!m_fAutoReloadExtSubtitles;
-	s.fUseSybresync                = !!m_fUseSybresync;
 	s.strSubtitlePaths             = m_szAutoloadPaths;
 	s.iSubtitleDefaultCodePage     = GetCurItemData(m_cbDefaultEncoding);
 	s.bSubtitleAutoDetectCodePage  = !!m_bAutoDetectCodePage;
