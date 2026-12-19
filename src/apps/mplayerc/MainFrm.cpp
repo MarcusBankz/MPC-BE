@@ -9851,6 +9851,20 @@ bool CMainFrame::ApplyCurrentSubtitleDelay(int delay)
 	return true;
 }
 
+void CMainFrame::SyncPreferencesVolume()
+{
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncLiveVolume();
+}
+
+bool CMainFrame::GetCurrentAudioDelay(int& delay)
+{
+	if (CComQIPtr<IAudioSwitcherFilter> pASF = m_pSwitcherFilter.p) {
+		delay = static_cast<int>(pASF->GetAudioTimeShift() / 10000);
+		return true;
+	}
+	return false;
+}
+
 void CMainFrame::SetAudioDelay(REFERENCE_TIME rtShift)
 {
 	if (CComQIPtr<IAudioSwitcherFilter> pASF = m_pSwitcherFilter.p) {
@@ -9892,6 +9906,7 @@ void CMainFrame::OnPlayChangeAudDelay(UINT nID)
 			0;
 
 		SetAudioDelay (rtShift);
+		if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncAudioShift();
 	}
 }
 
@@ -19452,6 +19467,7 @@ void CMainFrame::ProcessAPICommand(COPYDATASTRUCT* pCDS)
 		case CMD_SETAUDIODELAY :
 			rtPos = _wtol((LPCWSTR)pCDS->lpData) * 10000i64;
 			SetAudioDelay(rtPos);
+			if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncAudioShift();
 			break;
 		case CMD_SETSUBTITLEDELAY :
 			SetSubtitleDelay(_wtoi((LPCWSTR)pCDS->lpData));

@@ -448,6 +448,7 @@ void CPlayerToolBar::SetMute(bool fMute)
 	GetToolBarCtrl().SetButtonInfo(ID_VOLUME_MUTE, &bi);
 
 	AfxGetAppSettings().fMute = fMute;
+	if (m_pMainFrame && m_pMainFrame->GetSafeHwnd()) m_pMainFrame->SyncPreferencesVolume();
 }
 
 bool CPlayerToolBar::IsMuted()

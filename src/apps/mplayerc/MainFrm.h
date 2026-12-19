@@ -1219,6 +1219,8 @@ public:
 	void SetPlaylistShuffle(bool enabled);
 	void SyncPlaylistDockPreferences();
 	void ApplyAudioTimeShiftPreference();
+	void SyncPreferencesVolume();
+	bool GetCurrentAudioDelay(int& delay);
 	bool GetCurrentSubtitleDelay(int& delay);
 	bool ApplyCurrentSubtitleDelay(int delay);
 	CFlyBar				m_wndFlyBar;

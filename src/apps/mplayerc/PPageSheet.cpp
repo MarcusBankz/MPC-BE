@@ -48,6 +48,11 @@ void CCompactAudioTrackPrefs::SyncAudioShift()
 	if (valid && value == m_initialShift) SetDlgItemInt(IDC_EDIT1, s.iAudioTimeShift, TRUE);
 	m_initialShiftEnabled = s.bAudioTimeShift;
 	m_initialShift = s.iAudioTimeShift;
+	int current = 0;
+	CString label;
+	if (AfxGetMainFrame()->GetCurrentAudioDelay(current)) label.Format(L"Current playback delay: %d ms", current);
+	else label = L"Current playback delay: unavailable";
+	SetDlgItemText(IDC_STATIC1, label);
 	UpdateDependencies();
 	m_loading = loading;
 }
