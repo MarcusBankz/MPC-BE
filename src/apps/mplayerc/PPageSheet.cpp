@@ -96,30 +96,30 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 
 	AddPage(&m_player);
 	AddPage(&m_formats);
-	AddPage(&m_acceltbl);
-	AddPage(&m_mouse);
-	AddPage(&m_logo);
 	AddPage(&m_interface);
-	AddPage(&m_osd);
+	AddPage(&m_logo);
 	AddPage(&m_windowsize);
-	AddPage(&m_webserver);
+	AddPage(&m_fullscreen);
 	AddPage(&m_playback);
 	AddPage(&m_abPrefs);
 	AddPage(&m_dvd);
-	AddPage(&m_tuner);
-	AddPage(&m_youtube);
 	AddPage(&m_video);
 	AddPage(&m_color);
 	AddPage(&m_sync);
-	AddPage(&m_fullscreen);
 	AddPage(&m_audio);
 	AddPage(&m_soundprocessing);
 	AddPage(&m_subtitles);
-	AddPage(&m_subMisc);
 	AddPage(&m_substyle);
+	AddPage(&m_osd);
+	AddPage(&m_acceltbl);
+	AddPage(&m_mouse);
+	AddPage(&m_subMisc);
 	AddPage(&m_internalfilters);
 	AddPage(&m_externalfilters);
 	AddPage(&m_filterspriority);
+	AddPage(&m_youtube);
+	AddPage(&m_webserver);
+	AddPage(&m_tuner);
 	AddPage(&m_misc);
 
 	EnableStackedTabs(FALSE);
@@ -169,6 +169,50 @@ BOOL CPPageSheet::OnInitDialog()
 	BOOL bResult = __super::OnInitDialog();
 
 	if(modelessOptions) {
+		// Transitional navigation: retain every native page and its existing bindings.
+		// Full control migration and global search are separate implementation steps.
+		const wchar_t* paths[] = {
+			L"General::Startup, History & Memory",
+			L"General::File Associations",
+			L"Interface::Theme & Appearance",
+			L"Interface::Logo",
+			L"Interface::Window Sizing & Behavior",
+			L"Interface::Fullscreen",
+			L"Playback::General Playback & Increments",
+			L"Playback::A/B Segments",
+			L"Playback::DVD & Blu-ray",
+			L"Video::Video Rendering & Sizing",
+			L"Video::Color Adjustments",
+			L"Video::Synchronization",
+			L"Audio::Audio Output",
+			L"Audio::Audio Processing",
+			L"Subtitles::General Behavior & Selection",
+			L"Subtitles::Appearance",
+			L"OSD::General Behavior & Layout",
+			L"Controls::Keyboard & Hotkeys",
+			L"Controls::Mouse Controls",
+			L"Filters & Renderers::Subtitle Rendering",
+			L"Filters & Renderers::Internal Filters",
+			L"Filters & Renderers::External Filters",
+			L"Filters & Renderers::Source Filter Priority",
+			L"Advanced::Online Video",
+			L"Advanced::Web Server",
+			L"Advanced::Capture & Tuner",
+			L"Advanced::Miscellaneous & Settings Management",
+		};
+		if (auto* tabs = GetTabControl(); tabs && tabs->GetItemCount() == static_cast<int>(sizeof(paths) / sizeof(paths[0]))) {
+			const int active = tabs->GetCurSel();
+			for (int i = 0; i < tabs->GetItemCount(); ++i) {
+				CString title(paths[i]);
+				TCITEM item = {};
+				item.mask = TCIF_TEXT;
+				item.pszText = title.GetBuffer();
+				tabs->SetItem(i, &item);
+				title.ReleaseBuffer();
+			}
+			RefillPageTree();
+			if (active >= 0) SelectPageTreeItem(active);
+		}
 		// Native modeless property sheets hide their standard buttons.
 		CRect client, window; GetClientRect(&client); GetWindowRect(&window);
 		CRect units(0,0,50,14); ::MapDialogRect(GetSafeHwnd(),&units);
