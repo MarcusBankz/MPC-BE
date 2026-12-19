@@ -151,6 +151,25 @@ BOOL CPPagePlayer::OnInitDialog()
 			CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
 			if (left.PtInRect(rect.TopLeft()) || history.PtInRect(rect.TopLeft()) || network.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
 		}
+		// Reflow the two surviving groups after hiding migrated controls.
+		// Identify group boxes by template positions, independent of localized text.
+		if (m_id == IDD_PPAGEPLAYER) {
+			auto move = [this](CWnd* wnd, CRect rect) {
+				if (wnd) { MapDialogRect(&rect); wnd->MoveWindow(rect); }
+			};
+			CRect open(5, 5, 120, 76), other(124, 135, 291, 190);
+			MapDialogRect(&open); MapDialogRect(&other);
+			for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
+				if (child->GetDlgCtrlID() != IDC_STATIC) continue;
+				CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
+				if (rect.TopLeft() == open.TopLeft()) move(child, CRect(5, 5, 291, 76));
+				else if (rect.TopLeft() == other.TopLeft()) move(child, CRect(5, 83, 291, 119));
+			}
+			move(GetDlgItem(IDC_RADIO2), CRect(12, 17, 282, 33));
+			move(GetDlgItem(IDC_RADIO3), CRect(12, 35, 282, 51));
+			move(GetDlgItem(IDC_RADIO1), CRect(12, 53, 282, 69));
+			move(GetDlgItem(IDC_CHECK10), CRect(12, 97, 282, 112));
+		}
 	}
 	RevertPending();
 	return TRUE;

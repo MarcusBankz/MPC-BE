@@ -1012,6 +1012,7 @@ public:
 	afx_msg void OnUpdateFileClose(CCmdUI* pCmdUI);
 	afx_msg void OnRepeatForever();
 	afx_msg void OnRepeatSelect(UINT id);
+	afx_msg void OnPlaylistShuffleToggle();
 	afx_msg void OnUpdateRepeatSelect(CCmdUI* ui);
 	afx_msg void OnUpdateRepeatForever(CCmdUI* pCmdUI);
 	afx_msg void OnABRepeat(UINT nID);

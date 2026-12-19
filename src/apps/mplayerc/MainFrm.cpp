@@ -290,6 +290,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_UPDATE_COMMAND_UI(ID_FILE_CLOSEMEDIA, OnUpdateFileClose)
 	ON_COMMAND(ID_REPEAT_FOREVER, OnRepeatForever)
 	ON_COMMAND_RANGE(ID_REPEAT_OFF, ID_REPEAT_ONE, OnRepeatSelect)
+	ON_COMMAND(ID_PLAYLIST_SHUFFLE_TOGGLE, OnPlaylistShuffleToggle)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_REPEAT_OFF, ID_REPEAT_ONE, OnUpdateRepeatSelect)
 	ON_UPDATE_COMMAND_UI(ID_REPEAT_FOREVER, OnUpdateRepeatForever)
 	ON_COMMAND_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnABRepeat)
@@ -7964,6 +7965,11 @@ void CMainFrame::SyncPlaylistDockPreferences()
 {
 	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncPlaylistDock();
 	PostMessage(WM_SAVESETTINGS);
+}
+
+void CMainFrame::OnPlaylistShuffleToggle()
+{
+	SetPlaylistShuffle(!AfxGetAppSettings().bShufflePlaylistItems);
 }
 
 void CMainFrame::SetPlaylistShuffle(bool enabled)
