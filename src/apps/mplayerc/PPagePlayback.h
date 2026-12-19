@@ -60,6 +60,7 @@ public:
 	BOOL		m_bPauseMinimizedVideo = FALSE;
 
 	enum { IDD = IDD_PPAGEPLAYBACK };
+	void RevertPending();
 
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);

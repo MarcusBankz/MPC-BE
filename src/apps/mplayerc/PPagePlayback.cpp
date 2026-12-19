@@ -155,9 +155,36 @@ BOOL CPPagePlayback::OnInitDialog()
 	return TRUE;
 }
 
+void CPPagePlayback::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	m_iLoopForever = s.fLoopForever ? 1 : 0;
+	m_nLoops = s.nLoops;
+	m_fRewind = s.fRewind;
+	SelectByItemData(m_volumeSmallCtrl, s.nVolumeStepSmall);
+	SelectByItemData(m_nVolumeStepCtrl, s.nVolumeStep);
+	SelectByItemData(m_volumeLargeCtrl, s.nVolumeStepLarge);
+	SelectByItemData(m_nSpeedStepCtrl, s.nSpeedStep);
+	m_bSpeedNotReset = s.bSpeedNotReset;
+	m_bRememberRotation = s.bRememberRotation;
+	m_fUseInternalSelectTrackLogic = s.fUseInternalSelectTrackLogic;
+	m_subtitlesLanguageOrder = s.strSubtitlesLanguageOrder;
+	m_audiosLanguageOrder = s.strAudiosLanguageOrder;
+	m_cbAudioWindowMode.SetCurSel(s.nAudioWindowMode);
+	m_cbAddSimilarFiles.SetCurSel(s.nAddSimilarFiles);
+	m_fEnableWorkerThreadForOpening = s.fEnableWorkerThreadForOpening;
+	m_fReportFailedPins = s.fReportFailedPins;
+	m_bRememberSelectedTracks = s.bRememberSelectedTracks;
+	m_bFastSeek = s.fFastSeek;
+	m_bPauseMinimizedVideo = s.bPauseMinimizedVideo;
+	UpdateData(FALSE);
+	SetModified(FALSE);
+}
+
 BOOL CPPagePlayback::OnApply()
 {
-	UpdateData();
+	if (!UpdateData()) return FALSE;
 
 	CAppSettings& s = AfxGetAppSettings();
 

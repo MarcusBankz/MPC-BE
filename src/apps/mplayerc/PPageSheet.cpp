@@ -271,7 +271,7 @@ BOOL CPPageSheet::OnInitDialog()
 			buttons[i]->Create(names[i],WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_PUSHBUTTON,rect,this,ids[i]);
 			buttons[i]->SetFont(GetFont());
 		}
-		// Initially supported only on the A/B page; never offer a destructive generic reset.
+		// Enable only pages with explicit, non-destructive restoration handlers.
 		const int revertWidth = bw + bw / 2;
 		CRect revertRect(gap, y, gap + revertWidth, y + bh);
 		if (revertRect.right + gap < client.right - 3 * bw - 3 * gap &&
@@ -481,7 +481,13 @@ void CPPageSheet::ClearModifiedPages()
 void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
-		m_revertPage.EnableWindow(GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending());
+		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
+		if (GetActivePage() == &m_playback && m_playback.IsWindowVisible()) {
+			if (auto* tree = GetPageTreeControl()) {
+				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
+			}
+		}
+		m_revertPage.EnableWindow(enabled);
 	}
 }
 
@@ -490,6 +496,7 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 	if(modelessOptions && GetSafeHwnd()) {
 		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F02 && reinterpret_cast<HWND>(lParam) == m_revertPage.GetSafeHwnd()) {
 			if (GetActivePage() == &m_abPrefs && m_abPrefs.HasPending()) m_abPrefs.RevertPending();
+			else if (GetActivePage() == &m_playback && m_revertPage.IsWindowEnabled()) m_playback.RevertPending();
 			UpdateRevertPage();
 			return 0;
 		}
