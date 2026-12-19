@@ -27,8 +27,8 @@
 // CPPageLogo dialog
 
 IMPLEMENT_DYNAMIC(CPPageLogo, CPPageBase)
-CPPageLogo::CPPageLogo()
-	: CPPageBase(CPPageLogo::IDD, CPPageLogo::IDD)
+CPPageLogo::CPPageLogo(UINT templateId)
+	: CPPageBase(templateId), m_logoPageId(templateId)
 {
 	m_logoids.emplace_back(IDF_LOGO0);
 	m_logoids.emplace_back(IDF_LOGO1);
@@ -41,8 +41,9 @@ CPPageLogo::~CPPageLogo()
 void CPPageLogo::DoDataExchange(CDataExchange* pDX)
 {
 	__super::DoDataExchange(pDX);
+	if (m_logoPageId != IDD_PPAGEINTERFACE) return;
 
-	DDX_Radio(pDX, IDC_RADIO1, m_intext);
+	DDX_Radio(pDX, IDC_PREF_LOGO_INTERNAL, m_intext);
 	DDX_Text(pDX, IDC_LOGOFILENAME, m_logofn);
 	DDX_Control(pDX, IDC_LOGOPREVIEW, m_logopreview);
 	DDX_Text(pDX, IDC_AUTHOR, m_author);
@@ -51,6 +52,7 @@ void CPPageLogo::DoDataExchange(CDataExchange* pDX)
 BOOL CPPageLogo::OnInitDialog()
 {
 	__super::OnInitDialog();
+	if (m_logoPageId != IDD_PPAGEINTERFACE) return TRUE;
 
 	CAppSettings& s = AfxGetAppSettings();
 
@@ -77,7 +79,7 @@ BOOL CPPageLogo::OnInitDialog()
 
 void CPPageLogo::RevertPending()
 {
-	if (!GetSafeHwnd()) return;
+	if (!GetSafeHwnd() || m_logoPageId != IDD_PPAGEINTERFACE) return;
 	const auto& s = AfxGetAppSettings();
 	m_intext = s.bLogoExternal ? 1 : 0;
 	m_logofn = s.strLogoFileName;
@@ -92,7 +94,8 @@ void CPPageLogo::RevertPending()
 
 BOOL CPPageLogo::OnApply()
 {
-	UpdateData();
+	if (m_logoPageId != IDD_PPAGEINTERFACE) return CPPageBase::OnApply();
+	if (!UpdateData()) return FALSE;
 
 	CAppSettings& s = AfxGetAppSettings();
 
@@ -120,6 +123,15 @@ void CPPageLogo::GetDataFromRes()
 			CComPtr<IWICBitmap> pBitmap;
 			hr = WicLoadImage(&pBitmap, true, data, size);
 			if (SUCCEEDED(hr)) {
+				UINT bw = 0, bh = 0;
+				CRect rect; m_logopreview.GetClientRect(&rect);
+				if (SUCCEEDED(pBitmap->GetSize(&bw, &bh)) && bw && bh && rect.Width() > 0 && rect.Height() > 0) {
+					const double scale = std::min(1.0, std::min(double(rect.Width()) / bw, double(rect.Height()) / bh));
+					if (scale < 1.0) {
+						CComPtr<IWICBitmap> scaled;
+						if (SUCCEEDED(WicCreateBitmapScaled(&scaled, std::max(1u, UINT(bw * scale)), std::max(1u, UINT(bh * scale)), pBitmap))) pBitmap = scaled;
+					}
+				}
 				hr = WicCreateHBitmap(hBitmap, pBitmap);
 			}
 		}
@@ -133,10 +145,10 @@ void CPPageLogo::GetDataFromRes()
 }
 
 BEGIN_MESSAGE_MAP(CPPageLogo, CPPageBase)
-	ON_BN_CLICKED(IDC_RADIO1, OnBnClickedRadio1)
-	ON_BN_CLICKED(IDC_RADIO2, OnBnClickedRadio2)
-	ON_NOTIFY(UDN_DELTAPOS, IDC_SPIN1, OnDeltaposSpin1)
-	ON_BN_CLICKED(IDC_BUTTON2, OnBnClickedButton2)
+	ON_BN_CLICKED(IDC_PREF_LOGO_INTERNAL, OnBnClickedRadio1)
+	ON_BN_CLICKED(IDC_PREF_LOGO_EXTERNAL, OnBnClickedRadio2)
+	ON_NOTIFY(UDN_DELTAPOS, IDC_PREF_LOGO_SPIN, OnDeltaposSpin1)
+	ON_BN_CLICKED(IDC_PREF_LOGO_BROWSE, OnBnClickedButton2)
 END_MESSAGE_MAP()
 
 // CPPageLogo message handlers
@@ -173,7 +185,7 @@ void CPPageLogo::OnBnClickedRadio2()
 		UINT w = rect.Width();
 		UINT h = rect.Height();
 
-		if (bm_w > w || bm_h > w) {
+		if (bm_w > w || bm_h > h) {
 			UINT wy = w * bm_h;
 			UINT hx = h * bm_w;
 			if (wy > hx) {

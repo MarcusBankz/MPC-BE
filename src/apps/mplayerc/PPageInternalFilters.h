@@ -98,6 +98,10 @@ public:
 private:
 	UINT m_pageId;
 	CPPageInternalFiltersListBox& ActiveList();
+	int GetSampleFormats() const;
+	void LoadSampleFormats(int formats);
+	afx_msg void OnSampleFormatCheck(UINT id);
+	afx_msg void OnSampleFormatDefault();
 public:
 
 	void ShowPPage(CUnknown* (WINAPI * CreateInstance)(LPUNKNOWN lpunk, HRESULT* phr));

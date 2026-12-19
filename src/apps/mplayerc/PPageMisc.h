@@ -30,7 +30,7 @@ class CPPageMisc : public CPPageBase
 
 private:
 	BOOL m_bPriority = FALSE;
-	BOOL m_fPreventMinimize          = FALSE;
+
 	BOOL m_bHideWindowedMousePointer = FALSE;
 	BOOL m_fLCDSupport       = FALSE;
 	BOOL m_bWinMediaControls = FALSE;

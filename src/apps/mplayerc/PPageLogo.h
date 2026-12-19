@@ -28,6 +28,7 @@ class CPPageLogo : public CPPageBase
 	DECLARE_DYNAMIC(CPPageLogo)
 
 private:
+	UINT m_logoPageId;
 	std::vector<UINT> m_logoids;
 	int m_logoidpos = 0;
 	int m_intext    = 0;
@@ -36,7 +37,7 @@ private:
 	CString m_author;
 
 public:
-	CPPageLogo();
+	explicit CPPageLogo(UINT templateId);
 	void RevertPending();
 	virtual ~CPPageLogo();
 

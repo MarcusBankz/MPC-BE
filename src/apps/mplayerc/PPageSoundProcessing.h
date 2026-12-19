@@ -55,10 +55,9 @@ class CPPageSoundProcessing : public CPPageBase
 	CEdit		m_edtFilter1Args;
 	CButton		m_chkFiltersNotForStereo;
 
-	CButton		m_chkInt16;
-	CButton		m_chkInt24;
-	CButton		m_chkInt32;
-	CButton		m_chkFloat;
+
+
+
 
 	CButton		m_chkTimeShift;
 	CIntEdit	m_edtTimeShift;
@@ -76,7 +75,6 @@ private:
 	void UpdateNormLevelInfo();
 	void UpdateNormRealeaseTimeInfo();
 
-	int GetSampleFormats();
 
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);
@@ -90,10 +88,10 @@ public:
 	afx_msg void OnMixerLayoutChange();
 	afx_msg void OnAutoVolumeControlCheck();
 	afx_msg void OnFilter1NameChange();
-	afx_msg void OnInt16Check();
-	afx_msg void OnInt24Check();
-	afx_msg void OnInt32Check();
-	afx_msg void OnFloatCheck();
+
+
+
+
 	afx_msg void OnTimeShiftCheck();
 	afx_msg void OnBnClickedPresets();
 	afx_msg void OnBnClickedStereoSpeakers();

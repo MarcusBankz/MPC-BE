@@ -21,6 +21,8 @@
 
 #include "stdafx.h"
 #include "PPageInternalFilters.h"
+#include "MainFrm.h"
+#include "filters/switcher/AudioSwitcher/IAudioSwitcherFilter.h"
 #include "ComPropertySheet.h"
 #include "filters/parser/AviSplitter/AviSplitter.h"
 #include "filters/parser/MpegSplitter/MpegSplitter.h"
@@ -361,6 +363,8 @@ BEGIN_MESSAGE_MAP(CPPageInternalFilters, CPPageBase)
 	ON_BN_CLICKED(IDC_BUTTON2, OnVideoDecConfig)
 	ON_BN_CLICKED(IDC_BUTTON3, OnMPEG2DecConfig)
 	ON_BN_CLICKED(IDC_BUTTON4, OnAudioDecConfig)
+	ON_CONTROL_RANGE(BN_CLICKED, IDC_PREF_SAMPLE_INT16, IDC_PREF_SAMPLE_FLOAT, OnSampleFormatCheck)
+	ON_BN_CLICKED(IDC_PREF_SAMPLE_DEFAULT, OnSampleFormatDefault)
 END_MESSAGE_MAP()
 
 // CPPageInternalFilters message handlers
@@ -382,6 +386,7 @@ BOOL CPPageInternalFilters::OnInitDialog()
 		for (auto& item : s_video_decoders) list.AddFilter(&item, settings.VideoFilters[item.flag]);
 	} else if (m_pageId == IDD_PREF_AUDIO_DECODING) {
 		for (auto& item : s_audio_decoders) list.AddFilter(&item, settings.AudioFilters[item.flag]);
+		LoadSampleFormats(settings.iAudioSampleFormats);
 	} else {
 		for (auto& item : s_source_filters) list.AddFilter(&item, settings.SrcFilters[item.flag]);
 		// Legacy translated resource templates still contain the old tab and decoder lists.
@@ -414,6 +419,7 @@ void CPPageInternalFilters::RevertPending()
 	if (m_pageId == IDD_PPAGEINTERNALFILTERS) {
 		m_edtBufferDuration = std::clamp(settings.iBufferDuration, APP_BUFDURATION_MIN, APP_BUFDURATION_MAX) / 1000;
 	}
+	if (m_pageId == IDD_PREF_AUDIO_DECODING) LoadSampleFormats(settings.iAudioSampleFormats);
 	list.UpdateCheckState();
 	SetModified(FALSE);
 }
@@ -431,8 +437,44 @@ BOOL CPPageInternalFilters::OnApply()
 		case AUDIO_DECODER: settings.AudioFilters[item->flag] = !!list.GetCheck(i); break;
 		}
 	}
+	if (m_pageId == IDD_PREF_AUDIO_DECODING) {
+		const int formats = GetSampleFormats();
+		if (!formats) return FALSE;
+		settings.iAudioSampleFormats = formats;
+		if (CComQIPtr<IAudioSwitcherFilter> pASF = AfxGetMainFrame()->m_pSwitcherFilter.p) pASF->SetOutputFormats(formats);
+	}
 	if (m_pageId == IDD_PPAGEINTERNALFILTERS) settings.iBufferDuration = m_edtBufferDuration * 1000;
 	return CPPageBase::OnApply();
+}
+
+int CPPageInternalFilters::GetSampleFormats() const
+{
+	int formats = 0;
+	if (IsDlgButtonChecked(IDC_PREF_SAMPLE_INT16) == BST_CHECKED) formats |= SFMT_INT16;
+	if (IsDlgButtonChecked(IDC_PREF_SAMPLE_INT24) == BST_CHECKED) formats |= SFMT_INT24;
+	if (IsDlgButtonChecked(IDC_PREF_SAMPLE_INT32) == BST_CHECKED) formats |= SFMT_INT32;
+	if (IsDlgButtonChecked(IDC_PREF_SAMPLE_FLOAT) == BST_CHECKED) formats |= SFMT_FLOAT;
+	return formats;
+}
+
+void CPPageInternalFilters::LoadSampleFormats(int formats)
+{
+	CheckDlgButton(IDC_PREF_SAMPLE_INT16, formats & SFMT_INT16 ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_PREF_SAMPLE_INT24, formats & SFMT_INT24 ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_PREF_SAMPLE_INT32, formats & SFMT_INT32 ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_PREF_SAMPLE_FLOAT, formats & SFMT_FLOAT ? BST_CHECKED : BST_UNCHECKED);
+}
+
+void CPPageInternalFilters::OnSampleFormatCheck(UINT id)
+{
+	if (!GetSampleFormats()) CheckDlgButton(id, BST_CHECKED);
+	else SetModified();
+}
+
+void CPPageInternalFilters::OnSampleFormatDefault()
+{
+	LoadSampleFormats(SFMT_MASK);
+	SetModified();
 }
 
 void CPPageInternalFilters::ShowPPage(CUnknown* (WINAPI * CreateInstance)(LPUNKNOWN lpunk, HRESULT* phr))

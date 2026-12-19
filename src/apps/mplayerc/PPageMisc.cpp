@@ -41,7 +41,7 @@ void CPPageMisc::DoDataExchange(CDataExchange* pDX)
 	__super::DoDataExchange(pDX);
 
 	DDX_Check(pDX, IDC_CHECK8, m_bPriority);
-	DDX_Check(pDX, IDC_CHECK6, m_fPreventMinimize);
+
 	DDX_Check(pDX, IDC_CHECK5, m_bHideWindowedMousePointer);
 	DDX_Check(pDX, IDC_CHECK_LCD, m_fLCDSupport);
 	DDX_Check(pDX, IDC_CHECK9, m_bWinMediaControls);
@@ -81,7 +81,7 @@ BOOL CPPageMisc::OnInitDialog()
 	CAppSettings& s = AfxGetAppSettings();
 
 	m_bPriority = s.dwPriority != NORMAL_PRIORITY_CLASS;
-	m_fPreventMinimize = s.fPreventMinimize;
+
 	m_bHideWindowedMousePointer = s.bHideWindowedMousePointer;
 	m_fLCDSupport = s.fLCDSupport;
 	m_bWinMediaControls = s.bWinMediaControls;
@@ -116,7 +116,7 @@ void CPPageMisc::RevertPending()
 	if (!GetSafeHwnd()) return;
 	const auto& s = AfxGetAppSettings();
 	m_bPriority = s.dwPriority != NORMAL_PRIORITY_CLASS;
-	m_fPreventMinimize = s.fPreventMinimize;
+
 	m_bHideWindowedMousePointer = s.bHideWindowedMousePointer;
 	m_fLCDSupport = s.fLCDSupport;
 	m_bWinMediaControls = s.bWinMediaControls;
@@ -140,7 +140,7 @@ BOOL CPPageMisc::OnApply()
 
 	s.dwPriority = !m_bPriority ? NORMAL_PRIORITY_CLASS : ABOVE_NORMAL_PRIORITY_CLASS;
 	::SetPriorityClass(::GetCurrentProcess(), s.dwPriority);
-	s.fPreventMinimize          = !!m_fPreventMinimize;
+
 	s.bHideWindowedMousePointer = !!m_bHideWindowedMousePointer;
 	s.fLCDSupport               = !!m_fLCDSupport;
 	s.bWinMediaControls         = !!m_bWinMediaControls;

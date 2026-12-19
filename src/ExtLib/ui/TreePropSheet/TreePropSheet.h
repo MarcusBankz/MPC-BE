@@ -316,6 +316,8 @@ protected:
 	An optional complete permutation specifies tree insertion order without changing page indices.
 	*/
 	void RefillPageTree(const int* pageOrder = nullptr, int pageOrderCount = 0);
+	// A sheet may expose several native pages through one navigation entry.
+	virtual int NavigationPageIndex(int nPage) { return nPage; }
 
 	/**
 	Creates the specified path in the page tree and returns the handle

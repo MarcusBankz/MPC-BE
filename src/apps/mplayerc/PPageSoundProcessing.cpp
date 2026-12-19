@@ -87,16 +87,6 @@ void CPPageSoundProcessing::UpdateNormRealeaseTimeInfo()
 };
 
 
-int CPPageSoundProcessing::GetSampleFormats()
-{
-	int sampleformats = 0;
-	if (m_chkInt16.GetCheck() == BST_CHECKED) { sampleformats += SFMT_INT16; }
-	if (m_chkInt24.GetCheck() == BST_CHECKED) { sampleformats += SFMT_INT24; }
-	if (m_chkInt32.GetCheck() == BST_CHECKED) { sampleformats += SFMT_INT32; }
-	if (m_chkFloat.GetCheck() == BST_CHECKED) { sampleformats += SFMT_FLOAT; }
-
-	return sampleformats;
-}
 
 void CPPageSoundProcessing::DoDataExchange(CDataExchange* pDX)
 {
@@ -127,10 +117,6 @@ void CPPageSoundProcessing::DoDataExchange(CDataExchange* pDX)
 
 	DDX_Control(pDX, IDC_CHECK2, m_chkFiltersNotForStereo);
 
-	DDX_Control(pDX, IDC_CHECK9, m_chkInt16);
-	DDX_Control(pDX, IDC_CHECK10, m_chkInt24);
-	DDX_Control(pDX, IDC_CHECK11, m_chkInt32);
-	DDX_Control(pDX, IDC_CHECK12, m_chkFloat);
 
 	DDX_Control(pDX, IDC_CHECK4, m_chkTimeShift);
 	DDX_Control(pDX, IDC_EDIT2, m_edtTimeShift);
@@ -142,10 +128,6 @@ BEGIN_MESSAGE_MAP(CPPageSoundProcessing, CPPageBase)
 	ON_CBN_SELCHANGE(IDC_COMBO2, OnMixerLayoutChange)
 	ON_BN_CLICKED(IDC_CHECK5, OnAutoVolumeControlCheck)
 	ON_CBN_SELCHANGE(IDC_COMBO1, OnFilter1NameChange)
-	ON_BN_CLICKED(IDC_CHECK9, OnInt16Check)
-	ON_BN_CLICKED(IDC_CHECK10, OnInt24Check)
-	ON_BN_CLICKED(IDC_CHECK11, OnInt32Check)
-	ON_BN_CLICKED(IDC_CHECK12, OnFloatCheck)
 	ON_BN_CLICKED(IDC_CHECK4, OnTimeShiftCheck)
 	ON_BN_CLICKED(IDC_BUTTON1, OnBnClickedPresets)
 	ON_BN_CLICKED(IDC_BUTTON2, OnBnClickedStereoSpeakers)
@@ -213,10 +195,6 @@ BOOL CPPageSoundProcessing::OnInitDialog()
 	OnFilter1NameChange();
 	m_chkFiltersNotForStereo.SetCheck(s.bAudioFiltersNotForStereo);
 
-	m_chkInt16.SetCheck((s.iAudioSampleFormats & SFMT_INT16) ? BST_CHECKED : BST_UNCHECKED);
-	m_chkInt24.SetCheck((s.iAudioSampleFormats & SFMT_INT24) ? BST_CHECKED : BST_UNCHECKED);
-	m_chkInt32.SetCheck((s.iAudioSampleFormats & SFMT_INT32) ? BST_CHECKED : BST_UNCHECKED);
-	m_chkFloat.SetCheck((s.iAudioSampleFormats & SFMT_FLOAT) ? BST_CHECKED : BST_UNCHECKED);
 
 	m_chkTimeShift.SetCheck(s.bAudioTimeShift);
 	m_edtTimeShift = s.iAudioTimeShift;
@@ -266,10 +244,6 @@ void CPPageSoundProcessing::RevertPending()
 	m_edtFilter1Args.SetWindowText(separator < 0 ? CStringW() : filter.Mid(separator + 1));
 	OnFilter1NameChange();
 	m_chkFiltersNotForStereo.SetCheck(s.bAudioFiltersNotForStereo);
-	m_chkInt16.SetCheck((s.iAudioSampleFormats & SFMT_INT16) != 0);
-	m_chkInt24.SetCheck((s.iAudioSampleFormats & SFMT_INT24) != 0);
-	m_chkInt32.SetCheck((s.iAudioSampleFormats & SFMT_INT32) != 0);
-	m_chkFloat.SetCheck((s.iAudioSampleFormats & SFMT_FLOAT) != 0);
 	UpdateCenterInfo();
 	UpdateSurroundInfo();
 	UpdateGainInfo();
@@ -313,7 +287,6 @@ BOOL CPPageSoundProcessing::OnApply()
 	}
 	s.bAudioFiltersNotForStereo = !!m_chkFiltersNotForStereo.GetCheck();
 
-	s.iAudioSampleFormats		= GetSampleFormats();
 
 
 
@@ -335,7 +308,6 @@ BOOL CPPageSoundProcessing::OnApply()
 		pASF->SetLevels(s.dAudioCenter_dB, s.dAudioSurround_dB);
 		pASF->SetAudioGain(s.dAudioGain_dB);
 		pASF->SetAutoVolumeControl(s.bAudioAutoVolumeControl, s.bAudioNormBoost, s.iAudioNormLevel, s.iAudioNormRealeaseTime);
-		pASF->SetOutputFormats(s.iAudioSampleFormats);
 
 		if (s.bAudioFilters) {
 			pASF->SetAudioFilter1(s.strAudioFilter1);
@@ -406,41 +378,9 @@ void CPPageSoundProcessing::OnFilter1NameChange()
 	SetModified();
 }
 
-void CPPageSoundProcessing::OnInt16Check()
-{
-	if (GetSampleFormats() == 0) {
-		m_chkInt16.SetCheck(BST_CHECKED);
-	} else {
-		SetModified();
-	}
-}
 
-void CPPageSoundProcessing::OnInt24Check()
-{
-	if (GetSampleFormats() == 0) {
-		m_chkInt24.SetCheck(BST_CHECKED);
-	} else {
-		SetModified();
-	}
-}
 
-void CPPageSoundProcessing::OnInt32Check()
-{
-	if (GetSampleFormats() == 0) {
-		m_chkInt32.SetCheck(BST_CHECKED);
-	} else {
-		SetModified();
-	}
-}
 
-void CPPageSoundProcessing::OnFloatCheck()
-{
-	if (GetSampleFormats() == 0) {
-		m_chkFloat.SetCheck(BST_CHECKED);
-	} else {
-		SetModified();
-	}
-}
 
 void CPPageSoundProcessing::OnTimeShiftCheck()
 {
@@ -530,10 +470,6 @@ void CPPageSoundProcessing::OnBnClickedDefault()
 	m_cmbFilter1Name.SetCurSel(0);
 	m_chkFiltersNotForStereo.SetCheck(BST_UNCHECKED);
 
-	m_chkInt16.SetCheck(BST_CHECKED);
-	m_chkInt24.SetCheck(BST_CHECKED);
-	m_chkInt32.SetCheck(BST_CHECKED);
-	m_chkFloat.SetCheck(BST_CHECKED);
 
 	m_chkTimeShift.SetCheck(BST_UNCHECKED);
 

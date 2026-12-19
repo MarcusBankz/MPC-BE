@@ -34,6 +34,9 @@ CPPageBase::CPPageBase(UINT nIDTemplate, UINT nIDCaption)
 	// lack new pages and revised controls in the legacy dialogs below.
 	// Keep the numeric template ID intact for navigation and saved page selection.
 	if ((nIDTemplate >= IDD_PREF_SPEED && nIDTemplate <= IDD_PREF_VIDEO_NAV)
+			|| nIDTemplate == IDD_PPAGESOUNDPROCESSING
+			|| nIDTemplate == IDD_PPAGEINTERFACE
+			|| nIDTemplate == IDD_PPAGEWINDOWSIZE
 			|| nIDTemplate == IDD_PPAGEPLAYBACK
 			|| nIDTemplate == IDD_PPAGEMISC
 			|| nIDTemplate == IDD_PPAGESUBRENDERING

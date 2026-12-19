@@ -346,6 +346,7 @@ void CTreePropSheet::RefillPageTree(const int* pageOrder, int pageOrderCount)
 	for (int position = 0; position < nPageCount; ++position)
 	{
 		const int nPage = usePageOrder ? pageOrder[position] : position;
+		if (NavigationPageIndex(nPage) != nPage) continue;
 		// Get title and image of the page
 		CString strPagePath;
 
@@ -489,9 +490,11 @@ BOOL CTreePropSheet::KillActiveCurrentPage()
 
 HTREEITEM CTreePropSheet::GetPageTreeItem(int nPage, HTREEITEM hRoot /* = TVI_ROOT */)
 {
-	// Special handling for root case
-	if (hRoot == TVI_ROOT)
+	// Special handling for root case, including secondary sections.
+	if (hRoot == TVI_ROOT) {
+		nPage = NavigationPageIndex(nPage);
 		hRoot = m_pwndPageTree->GetNextItem(NULL, TVGN_ROOT);
+	}
 
 	// Check parameters
 	if (nPage < 0 || nPage >= GetPageCount())
@@ -534,7 +537,14 @@ BOOL CTreePropSheet::SelectPageTreeItem(int nPage)
 	if (!hItem)
 		return FALSE;
 
-	return m_pwndPageTree->SelectItem(hItem);
+	// A programmatically selected secondary page shares its primary tree node.
+	// Do not let the tree selection notification reactivate the primary page.
+	const BOOL selectingSection = GetActiveIndex() == nPage && NavigationPageIndex(nPage) != nPage;
+	const BOOL wasSelecting = m_bPageTreeSelChangedActive;
+	if (selectingSection) m_bPageTreeSelChangedActive = TRUE;
+	const BOOL selected = m_pwndPageTree->SelectItem(hItem);
+	m_bPageTreeSelChangedActive = wasSelecting;
+	return selected;
 }
 
 
@@ -964,8 +974,11 @@ void CTreePropSheet::OnPageTreeSelChanging(NMHDR *pNotifyStruct, LRESULT *plResu
 		nPage = (int)m_pwndPageTree->GetItemData(nextItem);
 	}
 	BOOL				bResult;
-	if (nPage >= (int)m_pwndPageTree->GetCount())
+	if (nPage < 0 || nPage >= GetPageCount())
 		bResult = KillActiveCurrentPage();
+	else if (GetActiveIndex() >= 0 && NavigationPageIndex(GetActiveIndex()) == nPage &&
+		GetActivePage() && GetActivePage()->IsWindowVisible())
+		bResult = TRUE; // Programmatic section activation already selected the native page.
 	else
 		bResult = SetActivePage(nPage);
 

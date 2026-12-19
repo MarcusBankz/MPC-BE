@@ -675,6 +675,7 @@ IMPLEMENT_DYNAMIC(CPPageSheet, CTreePropSheet)
 
 UINT CPPageSheet::ResolvePageId(UINT idPage)
 {
+	if (idPage == IDD_PPAGELOGO) return IDD_PPAGEINTERFACE;
 	if (idPage == IDD_PPAGEDVD) return IDD_PPAGEPLAYBACK;
 	if (idPage == IDD_PREF_TRANSFORM) return IDD_PREF_HISTORY;
 	return idPage;
@@ -704,7 +705,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_menuPrefs);
 	AddPage(&m_toolbarPrefs);
 	AddPage(&m_timelinePrefs);
-	AddPage(&m_logo);
+
 	AddPage(&m_windowsize);
 	AddPage(&m_fullscreen);
 	AddPage(&m_playback);
@@ -798,6 +799,19 @@ BOOL CPPageSheet::OnInitDialog()
 	BOOL bResult = __super::OnInitDialog();
 
 	if(modelessOptions) {
+		// Reserve the existing footer gap for a native section switch. If it cannot
+		// be created, leave the two original navigation entries accessible.
+		CRect sectionClient; GetClientRect(&sectionClient);
+		CRect sectionUnits(0,0,50,14); ::MapDialogRect(GetSafeHwnd(), &sectionUnits);
+		const int sectionBW = sectionUnits.Width(), sectionBH = sectionUnits.Height();
+		const int sectionGap = std::max(6, sectionBW / 8);
+		const int sectionLeft = 2 * sectionGap + sectionBW + sectionBW / 2;
+		const int sectionRight = sectionClient.right - 3 * sectionBW - 4 * sectionGap;
+		if (!m_bLockPage && sectionRight - sectionLeft >= 2 * sectionBW &&
+			m_sectionSwitch.Create(L"", WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON,
+				CRect(sectionLeft, sectionClient.bottom + sectionGap, sectionRight, sectionClient.bottom + sectionGap + sectionBH), this, 0x7F04)) {
+			m_sectionSwitch.SetFont(GetFont());
+		}
 		// Presentation order is independent of native property-page registration and Apply order.
 		// Keep native pages, templates and settings bindings intact until their controls are migrated.
 		const struct { CPropertyPage* page; const wchar_t* path; } entries[] = {
@@ -806,7 +820,7 @@ BOOL CPPageSheet::OnInitDialog()
 			{ &m_historyPrefs, L"General::History & Playback Memory" },
 			{ &m_storagePrefs, L"General::Settings Storage & Management" },
 			{ &m_interface, L"Interface::Theme & Appearance" },
-			{ &m_logo, L"Interface::Logo" },
+
 			{ &m_menuPrefs, L"Interface::Menus & Title Bar" },
 			{ &m_toolbarPrefs, L"Interface::Playback Toolbar" },
 			{ &m_timelinePrefs, L"Interface::Timeline & Seek Bar" },
@@ -837,14 +851,14 @@ BOOL CPPageSheet::OnInitDialog()
 			{ &m_mouse, L"Controls::Mouse Controls" },
 			{ &m_remotePrefs, L"Controls::Remote Control" },
 			{ &m_video, L"Filters & Renderers::Video Rendering" },
-			{ &m_sync, L"Filters & Renderers::Video Rendering Synchronization" },
+			{ &m_sync, m_sectionSwitch.GetSafeHwnd() ? L"Filters & Renderers::Video Rendering | Synchronization" : L"Filters & Renderers::Video Rendering Synchronization" },
 			{ &m_videoDecodingPrefs, L"Filters & Renderers::Video Decoding" },
 			{ &m_audio, L"Filters & Renderers::Audio Rendering" },
 			{ &m_audioDecodingPrefs, L"Filters & Renderers::Audio Decoding" },
 			{ &m_subMisc, L"Filters & Renderers::Subtitle Rendering" },
 			{ &m_internalfilters, L"Filters & Renderers::Internal Filters" },
 			{ &m_externalfilters, L"Filters & Renderers::External Filters" },
-			{ &m_filterspriority, L"Filters & Renderers::Source Filter Priority" },
+			{ &m_filterspriority, m_sectionSwitch.GetSafeHwnd() ? L"Filters & Renderers::External Filters | Source Filter Priority" : L"Filters & Renderers::Source Filter Priority" },
 			{ &m_perfPlayback, L"Performance::Playback & Video Switching" },
 			{ &m_perfRAM, L"Performance::RAM Preloading" },
 			{ &m_perfGPU, L"Performance::GPU Preloading" },
@@ -940,6 +954,7 @@ BOOL CPPageSheet::OnInitDialog()
 		}
 	}
 
+	UpdateSectionSwitch();
 	return bResult;
 }
 
@@ -971,7 +986,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 {
 	static const struct { UINT id; const wchar_t* labels; } index[] = {
 		{ IDD_PPAGEAUDIO, L"Audio renderer | Properties | Dual output" },
-		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Output sample format: | Int16 | Int24 | Int32 | Float | Small stereo speakers | Default" },
+		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Small stereo speakers | Default" },
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Disable Open Disc menu | Network timeouts | Connection | Receiving data" },
 		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Hide playlist in fullscreen" },
 		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Similar files | Next on error | Skip invalid files | Determine duration" },
@@ -1000,24 +1015,24 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_VIDEO_NAV, L"Folder navigation | Disable folder search on Previous/Next when playlist has only one item | Search in folder | Previous | Next | Minimum Blu-ray Playlist Duration | Do not show 000xx.mpls shorter than | min" },
 		{ IDD_PPAGESUBRENDERING, L"Subtitle renderer: | Properties | Texture settings (open the video again to see the changes) | Sub pictures to buffer: | Maximum texture resolution: | Allow animation when buffering | Allow dropping some subpictures if the queue is running late | Warning | If you override and enable full-screen antialiasing somewhere at your videocard's settings, subtitles aren't going to look any better but it will surely eat your cpu." },
 		{ IDD_PPAGEFORMATS, L"File extensions | Default | Set | Association | &Video | A&udio | &Modify | A&ll | &None | With icons | Autoplay | Video | Music | DVD | Audio CD | Explorer Context Menu | Directory | Files" },
-		{ IDD_PPAGEINTERFACE, L"Use \"\"dark\"\" theme (default) | Brightness: | Volume indicator colors: | Fill: | Background: | Default | Enable dark menu | Enable dark title (Windows 10 or later) | Enable dark dialogs (Windows 10 or later) | Use flybar | Use Windows 7 (or later) Taskbar features" },
+		{ IDD_PPAGEINTERFACE, L"Use \"\"dark\"\" theme (default) | Brightness: | Volume indicator colors: | Fill: | Background: | Default | Enable dark menu | Enable dark title (Windows 10 or later) | Enable dark dialogs (Windows 10 or later) | Use Windows 7 (or later) Taskbar features | Logo | Internal: | External: | Browse..." },
 		{ IDD_PPAGEOSD, L"Show OSD | Show name of media file | Show seek time | Font: | Background: | Transparent: | Border Size: | Shadow | Anti-aliasing | Default" },
-		{ IDD_PPAGEWINDOWSIZE, L"Window size at startup | Standard window size | Remember last window size | Set specified window size | Set specified video area | Current size | After starting playback | not change | scale to video size | fit window to screen | Larger only | Return initial window position and size after closing file | Remember last window position | Limit window proportions on resize | Snap to desktop edges | Tray icon" },
+		{ IDD_PPAGEWINDOWSIZE, L"Window size at startup | Standard window size | Remember last window size | Set specified window size | Set specified video area | Current size | After starting playback | not change | scale to video size | fit window to screen | Larger only | Return initial window position and size after closing file | Remember last window position | Limit window proportions on resize | Snap to desktop edges | Tray icon | Prevent minimize when fullscreen on a non-default monitor" },
 		{ IDD_PPAGEEXTERNALFILTERS, L"Add Filter... | Remove | Prefer | Block | Set merit: | Down | Add Media Type... | Add Sub Type... | Delete | Reset List" },
 		{ IDD_PPAGEACCELTBL, L"Filter: | Remote command assignments | Global Media Keys | Select All | Reset Selected" },
 		{ IDD_PPAGESUBSTYLE, L"Font | Spacing | Angle (z,°) | Scale (x,%) | Scale (y,%) | Border Style | Outline | Opaque box | Border width | Shadow depth | Screen Alignment && Margins | Left | Right | Top | Bottom | Position subtitles relative to the video frame | Colors && Transparency | Primary | PRI | Secondary | SEC | OUTL | Shadow | SHAD | Link alpha channels | Reset" },
 		{ IDD_PPAGEMOUSE, L"Left button | Click | If nothing is loaded, open recent file | Double click | Move window by the video area | Enable long press speed-up | Long press speed | Long press delay | Right click | Default" },
 		{ IDD_PPAGEINTERNALFILTERS, L"Source filters | Buffer length | Splitter configuration | AC3 | AIFF | AMR | AVI | APE | Bink Video | CDDA (Audio CD) | CDXA (VCD/SVCD/XCD) | DirectShow Media | DSD (DSF/DFF) | DTS/DTS-HD | DVD Video Title Set | FLAC | FLIC animation | FLV | Matroska/WebM | MP4/MOV | MPEG Audio | MPEG PS/TS/PVA | MusePack | Ogg/Opus/Speex | RAW Video | RealMedia | RoQ | SHOUTcast | Std input | TAK | TTA | WAV/Wave64/RF64 | WavPack | UDP/HTTP | DVR Video" },
 		{ IDD_PREF_VIDEO_DECODING, L"Video decoder configuration | DVD-Video decoder configuration | Hardware acceleration | AMV Video | Apple ProRes | AOMedia Video 1 (AV1) | AVS3 | Avid DNxHD | Bink Video | Canopus Lossless/HQ/HQX | CineForm | Cinepak | Dirac | DivX | DV Video | FLV1/4 | H.263 | H.264/AVC | H.264 (MVC 3D) | H.265/HEVC | H.266/VVC | Indeo 3/4/5 | Lossless video (HuffYUV, FFV1, Lagarith, MagicYUV) | MJPEG | MPEG-1 Video | MPEG-2 Video | DVD-Video | MS MPEG-4 | PNG | QuickTime video (8BPS, QTRle, rpza) | Screen Recorder (CSCD, MS, TSCC, VMnc, G2M) | SpeedHQ | SVQ1/3 | Theora | Ut Video | VC-1 | Vidvox Hap | VP3/5/6 | VP7/8/9 | WMV1/2/3 | Xvid/MPEG-4 | RealVideo | Uncompressed video (v210, Y8, I420, \x2026)" },
-		{ IDD_PREF_AUDIO_DECODING, L"Audio decoder configuration | AAC | AC3/E-AC3/TrueHD/MLP | AC-4 (Experimental) | ALAC | ALS | AMR | APE | Bink Audio | DSP Group TrueSpeech | DTS | DSD/DST | FLAC | Indeo Audio | LPCM | MPEG Audio | MusePack SV7/SV8 | Nellymoser | Opus | PS2 Audio (PCM/ADPCM) | QDesign Music Codec | RealAudio | Shorten | Speex | TAK | TTA | Vorbis | Voxware MetaSound | WavPack lossless audio | WMA v.1/v.2 | WMA v.9 Professional | WMA Lossless | WMA Voice | Other PCM/ADPCM" },
+		{ IDD_PREF_AUDIO_DECODING, L"Audio decoder configuration | Output sample format: | Int16 | Int24 | Int32 | Float | AAC | AC3/E-AC3/TrueHD/MLP | AC-4 (Experimental) | ALAC | ALS | AMR | APE | Bink Audio | DSP Group TrueSpeech | DTS | DSD/DST | FLAC | Indeo Audio | LPCM | MPEG Audio | MusePack SV7/SV8 | Nellymoser | Opus | PS2 Audio (PCM/ADPCM) | QDesign Music Codec | RealAudio | Shorten | Speex | TAK | TTA | Vorbis | Voxware MetaSound | WavPack lossless audio | WMA v.1/v.2 | WMA v.9 Professional | WMA Lossless | WMA Voice | Other PCM/ADPCM" },
 		{ IDD_PPAGEFILTERSPRIORITY, L"Source Filters | HTTP: | UDP: | AVI: | MKV: | MPEG-TS: | MPEG-PS: | MP4: | FLV: | WMV: | To use this functionality, add the desired source filters to 'External Filters' and click 'Apply'. After that, you can specify the desired source filter for a specific file format." },
-		{ IDD_PPAGELOGO, L"Internal: | External: | Browse..." },
+
 		{ IDD_PREF_VIDEO_SIZING, L"Framing | Default mode | Do not scale at small frame size increases | Do not scale at small frame size decreases | Default" },
 		{ IDD_PPAGEVIDEO, L"Video renderer | Properties | EVR-CP and EVR Sync settings | Select D3D9 Render Device | Exclusive full screen on an additional window | 10-bit RGB output | Reset when changing display | EVR Buffers: | Surface format: | Resizer: | Downscaling <50%: | Output range: | MPC Video Renderer settings | Exclusive full screen on an additional window (experimental) | Default | Presentation mode:" },
 		{ IDD_PPAGEYOUTUBE, L"Network timeouts | Connection | Receiving data | Preferred video format: | 50/60 fps | HDR | Preferred audio format: | Preferred audio track language: | Load playlist | Use the built-in YouTube playlist parser | yt-dlp | Executable file: | Select max bitrate | AceStream address: | MatriX (TorrServer) address: | User agent: | Default" },
 		{ IDD_PPAGEWEBSERVER, L"Listen on port: | Image quality %: | Enable compression | Allow access from localhost only | Enable preview | Print debug information | Launch in web browser... | Serve pages from: | Browse... | Deploy... | Default page: | CGI handlers: (.ext1=path1;.ext2=path2;...)" },
 		{ IDD_PPAGECOLOR, L"Color controls (for EVR, madVR and MPC VR) | Brightness | Contrast | Hue | Saturation | Reset | Color Management | (for EVR-CP, surface 10/16-bit) | Input type: | Ambient Light: | Rendering Intent:" },
-		{ IDD_PPAGEMISC, L"Prevent from MINIMIZE when Fullscreen on non default monitor | Auto-hide the pointer during playback in windowed mode | Process priority above normal | Enable Logitech LCD support | Use Window Media Controls | Enable MiniDump | FFmpeg executable file: | Update check | Enable automatic update check | Delay between each check: | day(s) | Settings management | Reset | Export" },
+		{ IDD_PPAGEMISC, L"Auto-hide the pointer during playback in windowed mode | Process priority above normal | Enable Logitech LCD support | Use Window Media Controls | Enable MiniDump | FFmpeg executable file: | Update check | Enable automatic update check | Delay between each check: | day(s) | Settings management | Reset | Export" },
 		{ IDD_PPAGECAPTURE, L"Default Device | Analog | Digital | Analog settings | Video | Audio | Country | Digital settings (BDA) | Network Provider | Tuner | Receiver" },
 		{ IDD_PPAGESYNC, L"EVR (custom presenter) settings | VSync | Internal VSync | Enable frame time correction | Flush GPU before VSync | Flush GPU after Present | Wait for flushes | EVR Sync settings | Sync video to display | Present at nearest VSync | Frequency adjustment: | Target sync offset: | Control limits: | +/- | Changes take effect after the playback has been closed and restarted." },
 		{ IDD_PPAGEFULLSCREEN, L"Launch files in fullscreen | Show controls in fullscreen for | sec. | 0: auto-hide; -1: don't hide | Exit fullscreen at the end of playback | Exit fullscreen when focus lost | Fullscreen monitor | Use autochange fullscreen monitor mode | Add | Del | Down | Delay: | Change display mode before starting playback | Apply default monitor mode on fullscreen exit | Restore resolution on program exit" },
@@ -1090,7 +1105,11 @@ void CPPageSheet::FindPreferencesPage()
 		path += PreferencesResourceLabels(reinterpret_cast<UINT_PTR>(GetPage(index)->m_pPSP->pszTemplate));
 		path.MakeLower();
 		if (path.Find(query) >= 0) {
-			SelectPageTreeItem(index);
+			if (m_sectionSwitch.GetSafeHwnd() && SectionIndex(GetPage(index)) >= 0) {
+				SetActivePage(index);
+			} else {
+				SelectPageTreeItem(index);
+			}
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(index)) tree->EnsureVisible(node);
 			}
@@ -1125,12 +1144,49 @@ void CPPageSheet::SyncRepeatMode()
 	m_repeatPrefs.SyncModes();
 }
 
+int CPPageSheet::SectionIndex(const CPropertyPage* page) const
+{
+	if (page == &m_video) return 0;
+	if (page == &m_sync) return 1;
+	if (page == &m_externalfilters) return 2;
+	if (page == &m_filterspriority) return 3;
+	return -1;
+}
+
+int CPPageSheet::NavigationPageIndex(int nPage)
+{
+	if (m_sectionSwitch.GetSafeHwnd() && nPage >= 0 && nPage < GetPageCount()) {
+		const int section = SectionIndex(GetPage(nPage));
+		if (section == 1) return GetPageIndex(&m_video);
+		if (section == 3) return GetPageIndex(&m_externalfilters);
+	}
+	return nPage;
+}
+
+void CPPageSheet::UpdateSectionSwitch()
+{
+	if (!m_sectionSwitch.GetSafeHwnd()) return;
+	const int section = SectionIndex(GetActivePage());
+	if (section < 0) {
+		m_sectionSwitch.ShowWindow(SW_HIDE);
+		return;
+	}
+	const wchar_t* labels[] = { L"Synchronization >", L"< Renderer settings", L"Source filter priority >", L"< External filters" };
+	m_sectionSwitch.SetWindowText(labels[section]);
+	m_sectionSwitch.ShowWindow(SW_SHOW);
+}
+
 void CPPageSheet::UpdateModifiedPage(HWND page, bool modified)
 {
 	auto* tree = GetPageTreeControl();
 	if (!tree || !tree->GetSafeHwnd() || !page) return;
 	for (int i = 0; i < GetPageCount(); ++i) {
 		if (GetPage(i)->GetSafeHwnd() != page) continue;
+		const int section = SectionIndex(GetPage(i));
+		if (m_sectionSwitch.GetSafeHwnd() && section >= 0) {
+			m_sectionDirty[section] = modified;
+			modified = m_sectionDirty[section & ~1] || m_sectionDirty[(section & ~1) + 1];
+		}
 		if (auto node = GetPageTreeItem(i)) {
 			tree->SetItemState(node, modified ? TVIS_BOLD : 0, TVIS_BOLD);
 		}
@@ -1165,7 +1221,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_volumePrefs || GetActivePage() == &m_audio || GetActivePage() == &m_soundprocessing || GetActivePage() == &m_substyle || GetActivePage() == &m_subtitles || GetActivePage() == &m_subMisc || GetActivePage() == &m_mouse || GetActivePage() == &m_misc || GetActivePage() == &m_sync || GetActivePage() == &m_videoNavPrefs || GetActivePage() == &m_webserver || GetActivePage() == &m_formats || GetActivePage() == &m_interface || GetActivePage() == &m_acceltbl || GetActivePage() == &m_video || GetActivePage() == &m_windowsize || GetActivePage() == &m_tuner || GetActivePage() == &m_fullscreen || GetActivePage() == &m_color || GetActivePage() == &m_logo || GetActivePage() == &m_externalfilters || GetActivePage() == &m_filterspriority || GetActivePage() == &m_osd || GetActivePage() == &m_youtube || GetActivePage() == &m_remotePrefs || GetActivePage() == &m_subPositionPrefs || GetActivePage() == &m_subSyncPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_volumePrefs || GetActivePage() == &m_audio || GetActivePage() == &m_soundprocessing || GetActivePage() == &m_substyle || GetActivePage() == &m_subtitles || GetActivePage() == &m_subMisc || GetActivePage() == &m_mouse || GetActivePage() == &m_misc || GetActivePage() == &m_sync || GetActivePage() == &m_videoNavPrefs || GetActivePage() == &m_webserver || GetActivePage() == &m_formats || GetActivePage() == &m_interface || GetActivePage() == &m_acceltbl || GetActivePage() == &m_video || GetActivePage() == &m_windowsize || GetActivePage() == &m_tuner || GetActivePage() == &m_fullscreen || GetActivePage() == &m_color || GetActivePage() == &m_externalfilters || GetActivePage() == &m_filterspriority || GetActivePage() == &m_osd || GetActivePage() == &m_youtube || GetActivePage() == &m_remotePrefs || GetActivePage() == &m_subPositionPrefs || GetActivePage() == &m_subSyncPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -1182,10 +1238,32 @@ void CPPageSheet::UpdateRevertPage()
 LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 {
 	if(modelessOptions && GetSafeHwnd()) {
+		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F04 && m_sectionSwitch.GetSafeHwnd() && reinterpret_cast<HWND>(lParam) == m_sectionSwitch.GetSafeHwnd()) {
+			const int section = SectionIndex(GetActivePage());
+			CPropertyPage* pages[] = { &m_video, &m_sync, &m_externalfilters, &m_filterspriority };
+			if (section >= 0) {
+				ClearPreferenceHighlight();
+				SetActivePage(pages[section ^ 1]);
+				UpdateSectionSwitch();
+				UpdateRevertPage();
+			}
+			return 0;
+		}
 		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F02 && reinterpret_cast<HWND>(lParam) == m_revertPage.GetSafeHwnd()) {
 			if (GetActivePage() == &m_abPrefs && m_abPrefs.HasPending()) m_abPrefs.RevertPending();
 			else if (m_revertPage.IsWindowEnabled()) {
-				if (GetActivePage() == &m_internalfilters) m_internalfilters.RevertPending();
+				const int section = SectionIndex(GetActivePage());
+				if (m_sectionSwitch.GetSafeHwnd() && section >= 0) {
+					// Revert both sections of the visible logical page, but only dirty ones.
+					if (section < 2) {
+						if (m_sectionDirty[0]) m_video.RevertPending();
+						if (m_sectionDirty[1]) m_sync.RevertPending();
+					} else {
+						if (m_sectionDirty[2]) m_externalfilters.RevertPending();
+						if (m_sectionDirty[3]) m_filterspriority.RevertPending();
+					}
+				}
+				else if (GetActivePage() == &m_internalfilters) m_internalfilters.RevertPending();
 				else if (GetActivePage() == &m_videoDecodingPrefs) m_videoDecodingPrefs.RevertPending();
 				else if (GetActivePage() == &m_audioDecodingPrefs) m_audioDecodingPrefs.RevertPending();
 				else if (GetActivePage() == &m_repeatPrefs) m_repeatPrefs.RevertPending();
@@ -1209,7 +1287,7 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				else if (GetActivePage() == &m_tuner) m_tuner.RevertPending();
 				else if (GetActivePage() == &m_fullscreen) m_fullscreen.RevertPending();
 				else if (GetActivePage() == &m_color) m_color.RevertPending();
-				else if (GetActivePage() == &m_logo) m_logo.RevertPending();
+
 				else if (GetActivePage() == &m_externalfilters) m_externalfilters.RevertPending();
 				else if (GetActivePage() == &m_filterspriority) m_filterspriority.RevertPending();
 				else if (GetActivePage() == &m_osd) m_osd.RevertPending();
@@ -1258,7 +1336,10 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		if (message == PSM_CHANGED || message == PSM_UNCHANGED) {
 			UpdateModifiedPage(reinterpret_cast<HWND>(wParam), message == PSM_CHANGED);
 		}
-		if (message == PSM_CHANGED || message == PSM_UNCHANGED || message == PSM_SETCURSEL || message == WM_NOTIFY) UpdateRevertPage();
+		if (message == PSM_CHANGED || message == PSM_UNCHANGED || message == PSM_SETCURSEL || message == PSM_SETCURSELID || message == WM_NOTIFY) {
+			UpdateRevertPage();
+			UpdateSectionSwitch();
+		}
 	}
 	return result;
 }

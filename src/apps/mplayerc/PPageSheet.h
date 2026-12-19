@@ -155,7 +155,7 @@ private:
 	CPPageFormats         m_formats;
 	CPPageAccelTbl        m_acceltbl;
 	CPPageMouse           m_mouse;
-	CPPageLogo            m_logo;
+
 	CPPageInterface       m_interface;
 	CPPageInterface m_toolbarPrefs{IDD_PREF_TOOLBAR};
 	CPPageInterface m_timelinePrefs{IDD_PREF_TIMELINE};
@@ -227,6 +227,11 @@ private:
 	CButton m_modelessOK, m_modelessCancel, m_modelessApply;
 	CEdit m_preferencesSearch;
 	CButton m_revertPage;
+	CButton m_sectionSwitch;
+	bool m_sectionDirty[4] = {};
+	int SectionIndex(const CPropertyPage* page) const;
+	void UpdateSectionSwitch();
+	int NavigationPageIndex(int nPage) override;
 	void UpdateRevertPage();
 	void UpdateModifiedPage(HWND page, bool modified);
 	void ClearModifiedPages();

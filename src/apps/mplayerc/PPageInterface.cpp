@@ -28,9 +28,9 @@
 
 // CPPageInterface dialog
 
-IMPLEMENT_DYNAMIC(CPPageInterface, CPPageBase)
+IMPLEMENT_DYNAMIC(CPPageInterface, CPPageLogo)
 CPPageInterface::CPPageInterface(UINT id)
-	: CPPageBase(id), m_pageId(id)
+	: CPPageLogo(id), m_pageId(id)
 {
 }
 
@@ -160,17 +160,6 @@ BOOL CPPageInterface::OnInitDialog()
 	m_clrOutlineABGR		= m_clrOutlineABGR_Old		= s.clrOutlineABGR;
 	m_fUseWin7TaskBar		= s.fUseWin7TaskBar;
 
-	// Toolbar and playlist appearance now have their own pages.
-	for (UINT id : {IDC_CHECK_FLYBAR, IDC_EDIT2, IDC_CONTROLS_SIZE_COMBO, IDC_STATIC8, IDC_CHECK8, IDC_COMBO3, IDC_CHECK_PRV, IDC_CHECK6, IDC_EDIT1, IDC_COMBO4, IDC_STATIC6, IDC_STATIC7, IDC_CHECK_CHM}) {
-		if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
-	}
-	CRect band(0, 112, 296, 204); MapDialogRect(&band);
-	for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
-		if (child->GetDlgCtrlID() != IDC_STATIC) continue;
-		CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
-		if (band.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
-	}
-
 	EnableToolTips(TRUE);
 
 
@@ -238,6 +227,7 @@ void CPPageInterface::RevertPending()
 		SyncPlaylistDisplay();
 	} else if (m_pageId == IDD_PPAGEINTERFACE) {
 		OnCancel();
+		CPPageLogo::RevertPending();
 		m_UseDarkThemeCtrl.SetCheck(s.bUseDarkTheme);
 		m_chkDarkMenu.SetCheck(s.bDarkMenu);
 		m_chkDarkTitle.SetCheck(s.bDarkTitle);
@@ -434,7 +424,7 @@ void CPPageInterface::OnThemeChange()
 	// controls on every tick flickers (they aren't double-buffered like the player's).
 }
 
-BEGIN_MESSAGE_MAP(CPPageInterface, CPPageBase)
+BEGIN_MESSAGE_MAP(CPPageInterface, CPPageLogo)
 	ON_UPDATE_COMMAND_UI(IDC_CHECK3, OnUpdateCheck3)
 	ON_NOTIFY(NM_CUSTOMDRAW, IDC_BUTTON_CLRFACE, OnCustomDrawBtns)
 	ON_NOTIFY(NM_CUSTOMDRAW, IDC_BUTTON_CLROUTLINE, OnCustomDrawBtns)

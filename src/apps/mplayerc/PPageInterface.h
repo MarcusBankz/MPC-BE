@@ -22,12 +22,13 @@
 #pragma once
 
 #include "PPageBase.h"
+#include "PPageLogo.h"
 #include "controls/StaticLink.h"
 
 
 // CPPageInterface dialog
 
-class CPPageInterface : public CPPageBase
+class CPPageInterface : public CPPageLogo
 {
 	DECLARE_DYNAMIC(CPPageInterface)
 

@@ -70,6 +70,7 @@ BOOL CPPageWindowSize::OnInitDialog()
 		}
 	}
 	if (GetDlgItem(IDC_CHECK6)) CheckDlgButton(IDC_CHECK6, s.bTrayIcon ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_CHECK7, s.fPreventMinimize ? BST_CHECKED : BST_UNCHECKED);
 
 	m_nRadioStartup = s.nStartupWindowMode;
 	m_iWindowWidth  = s.szSpecifiedWndSize.cx;
@@ -112,6 +113,7 @@ void CPPageWindowSize::RevertPending()
 	if (!GetSafeHwnd()) return;
 	const auto& s = AfxGetAppSettings();
 	if (GetDlgItem(IDC_CHECK6)) CheckDlgButton(IDC_CHECK6, s.bTrayIcon ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_CHECK7, s.fPreventMinimize ? BST_CHECKED : BST_UNCHECKED);
 	m_nRadioStartup = s.nStartupWindowMode;
 	m_iWindowWidth = s.szSpecifiedWndSize.cx;
 	m_iWindowHeigth = s.szSpecifiedWndSize.cy;
@@ -158,6 +160,7 @@ BOOL CPPageWindowSize::OnApply()
 		AfxGetMainFrame()->ShowTrayIcon(s.bTrayIcon);
 	}
 
+	s.fPreventMinimize = IsDlgButtonChecked(IDC_CHECK7) == BST_CHECKED;
 	return __super::OnApply();
 }
 
