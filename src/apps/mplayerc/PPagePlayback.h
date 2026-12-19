@@ -34,11 +34,6 @@ public:
 	CPPagePlayback();
 	virtual ~CPPagePlayback();
 
-	int			m_iLoopForever = 0;
-	CEdit		m_loopnumctrl;
-	int			m_nLoops       = 0;
-	BOOL		m_fRewind      = FALSE;
-
 	CComboBox	m_nVolumeStepCtrl;
 	CComboBox m_volumeSmallCtrl, m_volumeLargeCtrl;
 	CComboBox	m_nSpeedStepCtrl;
@@ -70,8 +65,6 @@ protected:
 	DECLARE_MESSAGE_MAP()
 
 public:
-	afx_msg void OnBnClickedRadio12(UINT nID);
 	afx_msg void OnVolumeStepChanged();
-	afx_msg void OnUpdateLoopNum(CCmdUI* pCmdUI);
 	afx_msg void OnUpdateTrackOrder(CCmdUI* pCmdUI);
 };

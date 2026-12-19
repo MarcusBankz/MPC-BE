@@ -49,9 +49,13 @@ class CCompactRepeatPrefs : public CPPageBase {
 public:
 	CCompactRepeatPrefs() : CPPageBase(IDD_COMPACT_REPEAT_PREFS) {}
 	void SyncModes();
+	void RevertPending();
 protected:
 	BOOL OnInitDialog() override;
+	BOOL OnApply() override;
 	BOOL OnCommand(WPARAM w, LPARAM l) override;
+private:
+	bool m_loading = false;
 };
 class CCompactSettingPrefs : public CPPageBase {
 public:

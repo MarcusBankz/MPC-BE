@@ -115,18 +115,47 @@ void CCompactRepeatPrefs::SyncModes()
 {
 	if (!GetSafeHwnd()) return;
 	CheckRadioButton(IDC_PREF_REPEAT_OFF, IDC_PREF_REPEAT_ONE, IDC_PREF_REPEAT_OFF + CompactRepeatMode());
+	GetDlgItem(IDC_EDIT1)->EnableWindow(CompactRepeatMode() == 0);
 	CheckDlgButton(IDC_PREF_SHUFFLE, AfxGetAppSettings().bShufflePlaylistItems ? BST_CHECKED : BST_UNCHECKED);
 }
 
 BOOL CCompactRepeatPrefs::OnInitDialog()
 {
 	CPPageBase::OnInitDialog();
-	SyncModes();
+	RevertPending();
 	return TRUE;
+}
+
+void CCompactRepeatPrefs::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	m_loading = true;
+	const auto& settings = AfxGetAppSettings();
+	SetDlgItemInt(IDC_EDIT1, settings.nLoops, FALSE);
+	CheckDlgButton(IDC_CHECK1, settings.fRewind ? BST_CHECKED : BST_UNCHECKED);
+	SyncModes();
+	m_loading = false;
+	SetModified(FALSE);
+}
+
+BOOL CCompactRepeatPrefs::OnApply()
+{
+	BOOL valid = FALSE;
+	const UINT loops = GetDlgItemInt(IDC_EDIT1, &valid, FALSE);
+	if (!valid || loops > 2147483647u) {
+		AfxMessageBox(L"Enter a valid non-negative playback count.");
+		return FALSE;
+	}
+	auto& settings = AfxGetAppSettings();
+	settings.nLoops = static_cast<int>(loops);
+	settings.fRewind = IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED;
+	return CPPageBase::OnApply();
 }
 
 BOOL CCompactRepeatPrefs::OnCommand(WPARAM w, LPARAM l)
 {
+	if (!m_loading && l && ((LOWORD(w) == IDC_EDIT1 && HIWORD(w) == EN_CHANGE)
+		|| (LOWORD(w) == IDC_CHECK1 && HIWORD(w) == BN_CLICKED))) SetModified();
 	if (l && HIWORD(w) == BN_CLICKED) {
 		const UINT id = LOWORD(w);
 		if (id >= IDC_PREF_REPEAT_OFF && id <= IDC_PREF_REPEAT_ONE) {
@@ -527,9 +556,9 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_SPEED, L"Playback speed increments | Do not reset speed for session" },
 		{ IDD_PREF_VOLUME_STEPS, L"Volume | Balance | Amplification | Maximum volume | Allow dangerous levels | Small | Medium | Large | Volume increments | Auto-load audio files | Prefer external audio files over embedded audio track" },
 		{ IDD_PREF_SEEKING, L"Fast seek on keyframe | Jump distances | Small jump | Medium jump | Large jump | milliseconds | Default" },
-		{ IDD_COMPACT_REPEAT_PREFS, L"Repeat mode | Off | All | One | Shuffle playlist items" },
+		{ IDD_COMPACT_REPEAT_PREFS, L"Repeat mode | Off | All | One | Shuffle playlist items | Playback count | Rewind when done playing" },
 		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Seek Across Saved A/B Segments | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
-		{ IDD_PPAGEPLAYBACK, L"Playback | Play | Repeat forever | time(s) | Rewind when done playing | Default track preference | Subtitles: | Audio: | (Example: eng jap swe) | Open settings | When opening an audio file, | Use worker thread to construct the filter graph | Report pins which fail to render | Pause the video playback when minimized" },
+		{ IDD_PPAGEPLAYBACK, L"Default track preference | Subtitles: | Audio: | (Example: eng jap swe) | Open settings | When opening an audio file, | Use worker thread to construct the filter graph | Report pins which fail to render | Pause the video playback when minimized" },
 		{ IDD_PPAGESUBRENDERING, L"Override placement | Horizontal: | Vertical: | Delay interval | Texture settings (open the video again to see the changes) | Sub pictures to buffer: | Maximum texture resolution: | Allow animation when buffering | Allow dropping some subpictures if the queue is running late | Warning | If you override and enable full-screen antialiasing somewhere at your videocard's settings, subtitles aren't going to look any better but it will surely eat your cpu." },
 		{ IDD_PPAGEFORMATS, L"File extensions | Default | Set | Association | &Video | A&udio | &Modify | A&ll | &None | With icons | Autoplay | Video | Music | DVD | Audio CD | Explorer Context Menu | Directory | Files" },
 		{ IDD_PPAGEINTERFACE, L"Use \"\"dark\"\" theme (default) | Brightness: | Volume indicator colors: | Fill: | Background: | Default | Enable dark menu | Enable dark title (Windows 10 or later) | Enable dark dialogs (Windows 10 or later) | Use flybar | Use Windows 7 (or later) Taskbar features" },
@@ -653,10 +682,6 @@ BOOL CPPageSheet::PreTranslateMessage(MSG* msg)
 void CPPageSheet::SyncRepeatMode()
 {
 	m_repeatPrefs.SyncModes();
-	if (!m_playback.GetSafeHwnd()) return;
-	const BOOL forever = AfxGetAppSettings().fLoopForever ? 1 : 0;
-	m_playback.m_iLoopForever = forever;
-	m_playback.CheckRadioButton(IDC_RADIO1, IDC_RADIO2, forever ? IDC_RADIO2 : IDC_RADIO1);
 }
 
 void CPPageSheet::UpdateModifiedPage(HWND page, bool modified)
@@ -683,7 +708,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -698,7 +723,8 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F02 && reinterpret_cast<HWND>(lParam) == m_revertPage.GetSafeHwnd()) {
 			if (GetActivePage() == &m_abPrefs && m_abPrefs.HasPending()) m_abPrefs.RevertPending();
 			else if (m_revertPage.IsWindowEnabled()) {
-				if (GetActivePage() == &m_videoSizingPrefs) m_videoSizingPrefs.RevertPending();
+				if (GetActivePage() == &m_repeatPrefs) m_repeatPrefs.RevertPending();
+				else if (GetActivePage() == &m_videoSizingPrefs) m_videoSizingPrefs.RevertPending();
 				else if (GetActivePage() == &m_transformPrefs) m_transformPrefs.RevertPending();
 				else if (GetActivePage() == &m_playlistNavPrefs) m_playlistNavPrefs.RevertPending();
 				else if (GetActivePage() == &m_toolbarPrefs) m_toolbarPrefs.RevertPending();

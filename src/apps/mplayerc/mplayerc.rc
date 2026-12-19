@@ -522,7 +522,11 @@ BEGIN
     CONTROL "One",IDC_PREF_REPEAT_ONE,"Button",BS_AUTORADIOBUTTON,12,50,270,12
     GROUPBOX "Shuffle",IDC_STATIC,5,81,286,35
     CONTROL "Shuffle playlist items",IDC_PREF_SHUFFLE,"Button",BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP,12,94,270,12
-    LTEXT "Repeat and shuffle changes take effect immediately.",IDC_STATIC,12,127,270,22
+    GROUPBOX "Playback completion",IDC_STATIC,5,123,286,65
+    LTEXT "Playback count (when repeat is Off):",IDC_STATIC,12,139,184,10
+    EDITTEXT IDC_EDIT1,205,136,72,14,ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP
+    CONTROL "Rewind when done playing",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,160,270,12
+    LTEXT "Repeat and shuffle changes take effect immediately. Playback count and rewind use Apply.",IDC_STATIC,12,198,270,28
 END
 
 IDD_COMPACT_AB_PREFS DIALOGEX 0, 0, 296, 264

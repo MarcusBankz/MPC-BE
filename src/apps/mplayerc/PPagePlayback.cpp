@@ -39,10 +39,6 @@ void CPPagePlayback::DoDataExchange(CDataExchange* pDX)
 {
 	__super::DoDataExchange(pDX);
 
-	DDX_Radio(pDX, IDC_RADIO1, m_iLoopForever);
-	DDX_Control(pDX, IDC_EDIT1, m_loopnumctrl);
-	DDX_Text(pDX, IDC_EDIT1, m_nLoops);
-	DDX_Check(pDX, IDC_CHECK1, m_fRewind);
 
 
 	DDX_Check(pDX, IDC_CHECK4, m_fUseInternalSelectTrackLogic);
@@ -57,9 +53,6 @@ void CPPagePlayback::DoDataExchange(CDataExchange* pDX)
 }
 
 BEGIN_MESSAGE_MAP(CPPagePlayback, CPPageBase)
-	ON_CONTROL_RANGE(BN_CLICKED, IDC_RADIO1, IDC_RADIO2, OnBnClickedRadio12)
-	ON_UPDATE_COMMAND_UI(IDC_EDIT1, OnUpdateLoopNum)
-	ON_UPDATE_COMMAND_UI(IDC_STATIC1, OnUpdateLoopNum)
 	ON_UPDATE_COMMAND_UI(IDC_EDIT2, OnUpdateTrackOrder)
 	ON_UPDATE_COMMAND_UI(IDC_EDIT3, OnUpdateTrackOrder)
 END_MESSAGE_MAP()
@@ -74,19 +67,18 @@ BOOL CPPagePlayback::OnInitDialog()
 
 	CAppSettings& s = AfxGetAppSettings();
 
-	m_iLoopForever	= s.fLoopForever ? 1 : 0;
-	m_nLoops		= s.nLoops;
-	m_fRewind		= s.fRewind;
 
 	if (auto* wnd = GetDlgItem(IDC_CHECK8)) wnd->ShowWindow(SW_HIDE);
 	// Dedicated pages own these settings. Keep localized legacy templates compatible.
-	for (UINT id : {IDC_COMBOVOLUME, IDC_COMBOSPEEDSTEP, IDC_STATIC2, IDC_STATIC3, IDC_CHECK9, IDC_CHECK3, IDC_REMEMBER_ROTATION, IDC_COMBO5}) {
+	for (UINT id : {IDC_COMBOVOLUME, IDC_COMBOSPEEDSTEP, IDC_STATIC2, IDC_STATIC3, IDC_CHECK9, IDC_CHECK3, IDC_REMEMBER_ROTATION, IDC_COMBO5, IDC_RADIO1, IDC_RADIO2, IDC_EDIT1, IDC_STATIC1, IDC_CHECK1}) {
 		if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
 	}
 	CRect band(4, 66, 292, 122); MapDialogRect(&band);
 	for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
 		if (child->GetDlgCtrlID() != IDC_STATIC) continue;
 		CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
+		CRect repeatGroup(0, 0, 136, 66); MapDialogRect(&repeatGroup);
+		if (repeatGroup.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
 		CRect playlistLabel(5, 150, 149, 166); MapDialogRect(&playlistLabel);
 		if ((band.PtInRect(rect.TopLeft()) && rect.bottom <= band.bottom) || playlistLabel.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
 	}
@@ -117,9 +109,6 @@ void CPPagePlayback::RevertPending()
 {
 	if (!GetSafeHwnd()) return;
 	const auto& s = AfxGetAppSettings();
-	m_iLoopForever = s.fLoopForever ? 1 : 0;
-	m_nLoops = s.nLoops;
-	m_fRewind = s.fRewind;
 	m_fUseInternalSelectTrackLogic = s.fUseInternalSelectTrackLogic;
 	m_subtitlesLanguageOrder = s.strSubtitlesLanguageOrder;
 	m_audiosLanguageOrder = s.strAudiosLanguageOrder;
@@ -137,9 +126,6 @@ BOOL CPPagePlayback::OnApply()
 
 	CAppSettings& s = AfxGetAppSettings();
 
-	s.fLoopForever = !!m_iLoopForever;
-	s.nLoops = m_nLoops;
-	s.fRewind = !!m_fRewind;
 	s.nAudioWindowMode = m_cbAudioWindowMode.GetCurSel();
 	s.fEnableWorkerThreadForOpening = !!m_fEnableWorkerThreadForOpening;
 	s.fReportFailedPins = !!m_fReportFailedPins;
@@ -158,16 +144,6 @@ BOOL CPPagePlayback::OnApply()
 void CPPagePlayback::OnVolumeStepChanged()
 {
 	SetModified();
-}
-
-void CPPagePlayback::OnBnClickedRadio12(UINT nID)
-{
-	SetModified();
-}
-
-void CPPagePlayback::OnUpdateLoopNum(CCmdUI* pCmdUI)
-{
-	pCmdUI->Enable(!!IsDlgButtonChecked(IDC_RADIO1));
 }
 
 void CPPagePlayback::OnUpdateTrackOrder(CCmdUI* pCmdUI)
