@@ -110,6 +110,28 @@ BOOL CPPageWebServer::OnInitDialog()
 	return TRUE;
 }
 
+void CPPageWebServer::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	m_fEnableWebServer = s.fEnableWebServer;
+	m_nWebServerPort = s.nWebServerPort;
+	m_nWebServerQuality = s.nWebServerQuality;
+	m_fWebServerPrintDebugInfo = s.fWebServerPrintDebugInfo;
+	m_fWebServerLocalhostOnly = s.fWebServerLocalhostOnly;
+	m_bWebUIEnablePreview = s.bWebUIEnablePreview;
+	m_fWebServerUseCompression = s.fWebServerUseCompression;
+	m_fWebRoot = s.strWebRoot.Find('*') < 0;
+	m_WebRoot = s.strWebRoot;
+	m_WebRoot.TrimLeft(L'*');
+	m_WebDefIndex = s.strWebDefIndex;
+	m_WebServerCGI = s.strWebServerCGI;
+	m_launch.EnableWindow(m_fEnableWebServer);
+	UpdateData(FALSE);
+	OnEnChangeEdit1();
+	SetModified(FALSE);
+}
+
 BOOL CPPageWebServer::OnApply()
 {
 	UpdateData();

@@ -38,6 +38,7 @@ private:
 
 public:
 	CPPageWebServer();
+	void RevertPending();
 	virtual ~CPPageWebServer();
 
 	enum { IDD = IDD_PPAGEWEBSERVER };

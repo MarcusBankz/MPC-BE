@@ -242,6 +242,22 @@ BOOL CPPageDVD::OnInitDialog()
 	return TRUE;
 }
 
+void CPPageDVD::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	m_iDVDLocation = s.bUseDVDPath ? 1 : 0;
+	m_dvdpath = s.strDVDPath;
+	m_idMenuLang = s.idMenuLang;
+	m_idAudioLang = s.idAudioLang;
+	m_idSubtitlesLang = s.idSubtitlesLang;
+	m_bClosedCaptions = s.bClosedCaptions;
+	m_bStartMainTitle = s.bStartMainTitle;
+	UpdateData(FALSE);
+	UpdateLCIDList();
+	SetModified(FALSE);
+}
+
 BOOL CPPageDVD::OnApply()
 {
 	UpdateData();

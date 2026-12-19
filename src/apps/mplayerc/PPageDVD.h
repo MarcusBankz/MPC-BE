@@ -35,6 +35,7 @@ private:
 
 public:
 	CPPageDVD();
+	void RevertPending();
 	virtual ~CPPageDVD();
 
 	CListBox m_lcids;
