@@ -86,6 +86,7 @@ public:
 	explicit CCompactSettingPrefs(UINT id) : CPPageBase(id), m_id(id) {}
 	void RevertPending();
 	void SyncPlaylistNavigation();
+	void SyncSubtitleDelay();
 	BOOL OnSetActive() override;
 protected:
 	BOOL OnInitDialog() override;
@@ -204,6 +205,7 @@ public:
 	void SyncRepeatMode();
 	void SyncPlaylistDock();
 	void SyncOSDInfo() { m_osdInfoPrefs.RevertPending(); }
+	void SyncSubtitleDelay() { m_subSyncPrefs.SyncSubtitleDelay(); }
 	BOOL PreTranslateMessage(MSG* msg) override;
 private:
 	CButton m_modelessOK, m_modelessCancel, m_modelessApply;

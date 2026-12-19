@@ -8200,6 +8200,7 @@ void CMainFrame::OnViewRemainingTime()
 	}
 
 	OnTimer(TIMER_STREAMPOSPOLLER2);
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncOSDInfo();
 }
 
 CString CMainFrame::GetSystemLocalTime()
@@ -8229,6 +8230,7 @@ void CMainFrame::OnViewOSDLocalTime()
 	}
 
 	OnTimer(TIMER_STREAMPOSPOLLER2);
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncOSDInfo();
 }
 
 void CMainFrame::OnUpdateViewOSDFileName(CCmdUI* pCmdUI)
@@ -8247,6 +8249,7 @@ void CMainFrame::OnViewOSDFileName()
 	}
 
 	OnTimer(TIMER_STREAMPOSPOLLER2);
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncOSDInfo();
 }
 
 void CMainFrame::OnUpdateShaderToggle1(CCmdUI* pCmdUI)
@@ -9812,6 +9815,40 @@ void CMainFrame::OnUpdatePlayResetRate(CCmdUI* pCmdUI)
 	pCmdUI->Enable(m_eMediaLoadState == MLS_LOADED && m_PlaybackRate != 1.0);
 }
 
+void CMainFrame::ApplyAudioTimeShiftPreference()
+{
+	const auto& s = AfxGetAppSettings();
+	if (CComQIPtr<IAudioSwitcherFilter> pASF = m_pSwitcherFilter.p) {
+		pASF->SetAudioTimeShift(s.bAudioTimeShift ? 10000i64 * s.iAudioTimeShift : 0);
+	}
+}
+
+bool CMainFrame::GetCurrentSubtitleDelay(int& delay)
+{
+	if (m_pDVS) {
+		int mul, div;
+		return SUCCEEDED(m_pDVS->get_SubtitleTiming(&delay, &mul, &div));
+	}
+	if (m_pCAP && !m_pSubStreams.empty()) {
+		delay = m_pCAP->GetSubtitleDelay();
+		return true;
+	}
+	return false;
+}
+
+bool CMainFrame::ApplyCurrentSubtitleDelay(int delay)
+{
+	if (m_pDVS) {
+		int previous, mul, div;
+		if (FAILED(m_pDVS->get_SubtitleTiming(&previous, &mul, &div))
+			|| FAILED(m_pDVS->put_SubtitleTiming(delay, mul, div))) return false;
+	} else if (!m_pCAP || m_pSubStreams.empty()) {
+		return false;
+	}
+	SetSubtitleDelay(delay);
+	return true;
+}
+
 void CMainFrame::SetAudioDelay(REFERENCE_TIME rtShift)
 {
 	if (CComQIPtr<IAudioSwitcherFilter> pASF = m_pSwitcherFilter.p) {
@@ -9840,6 +9877,7 @@ void CMainFrame::SetSubtitleDelay(int delay_ms)
 	strSubDelay.Format(ResStr(IDS_MAINFRM_139), delay_ms);
 	SendStatusMessage(strSubDelay, 3000);
 	m_OSD.DisplayMessage(OSD_TOPLEFT, strSubDelay);
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncSubtitleDelay();
 }
 
 void CMainFrame::OnPlayChangeAudDelay(UINT nID)

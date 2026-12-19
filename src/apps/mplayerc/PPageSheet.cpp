@@ -23,7 +23,6 @@
 #include "PPageSheet.h"
 #include "MainFrm.h"
 #include "RateControl.h"
-#include "filters/switcher/AudioSwitcher/AudioSwitcher.h"
 #include "controls/DarkTheme.h"
 #include <ExtLib/ui/TreePropSheet/PropPageFrameDefault.h>
 #include <HighDPI.h>
@@ -102,9 +101,7 @@ BOOL CCompactAudioTrackPrefs::OnApply()
 	if (shiftChanged) {
 		if (shift != m_initialShift) s.iAudioTimeShift = shift;
 		if (enabled != m_initialShiftEnabled) s.bAudioTimeShift = enabled;
-		if (CComQIPtr<IAudioSwitcherFilter> pASF = AfxGetMainFrame()->m_pSwitcherFilter.p) {
-			pASF->SetAudioTimeShift(s.bAudioTimeShift ? 10000i64 * s.iAudioTimeShift : 0);
-		}
+		AfxGetMainFrame()->ApplyAudioTimeShiftPreference();
 	}
 	RevertPending();
 	return CPPageBase::OnApply();
@@ -341,6 +338,20 @@ void CCompactSettingPrefs::SyncPlaylistNavigation()
 	CheckDlgButton(IDC_CHECK3, s.bPlaylistDetermineDuration ? BST_CHECKED : BST_UNCHECKED);
 }
 
+void CCompactSettingPrefs::SyncSubtitleDelay()
+{
+	if (!GetSafeHwnd() || m_id != IDD_PREF_SUB_SYNC) return;
+	const bool loading = m_loading;
+	m_loading = true;
+	int delay = 0;
+	const bool available = AfxGetMainFrame()->GetCurrentSubtitleDelay(delay);
+	if (available) SetDlgItemInt(IDC_EDIT1, delay, TRUE);
+	else SetDlgItemText(IDC_EDIT1, L"");
+	GetDlgItem(IDC_EDIT1)->EnableWindow(available);
+	GetDlgItem(IDC_BUTTON1)->EnableWindow(available);
+	m_loading = loading;
+}
+
 void CCompactSettingPrefs::RevertPending()
 {
 	if (!GetSafeHwnd()) return;
@@ -354,6 +365,7 @@ void CCompactSettingPrefs::RevertPending()
 		GetDlgItem(IDC_EDIT3)->EnableWindow(s.fOverridePlacement);
 	} else if (m_id == IDD_PREF_SUB_SYNC) {
 		SetDlgItemInt(IDC_EDIT4, s.nSubDelayInterval, TRUE);
+		SyncSubtitleDelay();
 	} else if (m_id == IDD_PREF_OSD_INFO) {
 		CheckDlgButton(IDC_CHECK1, s.bOSDRemainingTime ? BST_CHECKED : BST_UNCHECKED);
 		CheckDlgButton(IDC_CHECK2, s.bOSDLocalTime ? BST_CHECKED : BST_UNCHECKED);
@@ -391,6 +403,15 @@ BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 			GetDlgItem(IDC_EDIT2)->EnableWindow(enabled);
 			GetDlgItem(IDC_EDIT3)->EnableWindow(enabled);
 		}
+		if (m_id == IDD_PREF_SUB_SYNC && LOWORD(w) == IDC_BUTTON1) {
+			BOOL valid = FALSE;
+			const int delay = static_cast<int>(GetDlgItemInt(IDC_EDIT1, &valid, TRUE));
+			if (!valid || !AfxGetMainFrame()->ApplyCurrentSubtitleDelay(delay)) {
+				AfxMessageBox(L"Enter a valid delay while subtitles are available.");
+			}
+			SyncSubtitleDelay();
+			return TRUE;
+		}
 		if (m_id == IDD_PREF_OSD_INFO) {
 			auto* frame = AfxGetMainFrame();
 			auto& s = AfxGetAppSettings();
@@ -422,6 +443,7 @@ BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 			SetModified();
 			return TRUE;
 		}
+		if (m_id == IDD_PREF_SUB_SYNC && LOWORD(w) == IDC_EDIT1 && HIWORD(w) == EN_CHANGE) return TRUE;
 		if (HIWORD(w) == BN_CLICKED || HIWORD(w) == CBN_SELCHANGE || HIWORD(w) == EN_CHANGE) SetModified();
 	}
 	return CPPageBase::OnCommand(w, l);
@@ -430,6 +452,7 @@ BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 BOOL CCompactSettingPrefs::OnSetActive()
 {
 	if (m_id == IDD_PREF_OSD_INFO) RevertPending();
+	if (m_id == IDD_PREF_SUB_SYNC) SyncSubtitleDelay();
 	return CPPageBase::OnSetActive();
 }
 
@@ -769,7 +792,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_SPEED, L"Playback speed increments | Do not reset speed for session" },
 		{ IDD_PREF_VOLUME_STEPS, L"Volume | Balance | Amplification | Maximum volume | Allow dangerous levels | Small | Medium | Large | Volume increments" },
 		{ IDD_PREF_SUB_POSITION, L"Override placement | Horizontal | Vertical | Position & Sizing" },
-		{ IDD_PREF_SUB_SYNC, L"Subtitle delay interval | Synchronization | milliseconds" },
+		{ IDD_PREF_SUB_SYNC, L"Subtitle delay interval | Synchronization | milliseconds | Current delay | Set now" },
 		{ IDD_PREF_OSD_INFO, L"Remaining time | Local time | Media filename | Displayed Information & Notifications" },
 		{ IDD_PREF_AUDIO_TRACKS, L"Default track preference | Audio language | Subtitle language | Auto-load audio files | Search paths | Prefer external audio files over embedded audio track | Audio time shift (ms)" },
 		{ IDD_PREF_SEEKING, L"Fast seek on keyframe | Jump distances | Small jump | Medium jump | Large jump | milliseconds | Default" },

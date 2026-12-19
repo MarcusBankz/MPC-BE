@@ -1218,6 +1218,9 @@ public:
 	CPlayerPlaylistBar	m_wndPlaylistBar;
 	void SetPlaylistShuffle(bool enabled);
 	void SyncPlaylistDockPreferences();
+	void ApplyAudioTimeShiftPreference();
+	bool GetCurrentSubtitleDelay(int& delay);
+	bool ApplyCurrentSubtitleDelay(int delay);
 	CFlyBar				m_wndFlyBar;
 	CPreView			m_wndPreView; // SmartSeek
 	bool				m_bWndPreViewOn = false;
