@@ -133,6 +133,8 @@ private:
 	CEdit m_preferencesSearch;
 	CButton m_revertPage;
 	void UpdateRevertPage();
+	void UpdateModifiedPage(HWND page, bool modified);
+	void ClearModifiedPages();
 	void FindPreferencesPage();
 protected:
 	LRESULT WindowProc(UINT message, WPARAM wParam, LPARAM lParam) override;

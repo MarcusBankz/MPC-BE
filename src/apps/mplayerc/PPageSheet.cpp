@@ -379,6 +379,26 @@ BOOL CPPageSheet::PreTranslateMessage(MSG* msg)
 	return __super::PreTranslateMessage(msg);
 }
 
+void CPPageSheet::UpdateModifiedPage(HWND page, bool modified)
+{
+	auto* tree = GetPageTreeControl();
+	if (!tree || !tree->GetSafeHwnd() || !page) return;
+	for (int i = 0; i < GetPageCount(); ++i) {
+		if (GetPage(i)->GetSafeHwnd() != page) continue;
+		if (auto node = GetPageTreeItem(i)) {
+			tree->SetItemState(node, modified ? TVIS_BOLD : 0, TVIS_BOLD);
+		}
+		break;
+	}
+}
+
+void CPPageSheet::ClearModifiedPages()
+{
+	for (int i = 0; i < GetPageCount(); ++i) {
+		UpdateModifiedPage(GetPage(i)->GetSafeHwnd(), false);
+	}
+}
+
 void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
@@ -401,13 +421,21 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		}
 		if(message==WM_COMMAND && (LOWORD(wParam)==IDOK || LOWORD(wParam)==ID_APPLY_NOW)) {
 			const bool close=LOWORD(wParam)==IDOK;
-			if(SendMessage(PSM_APPLY) && close && GetSafeHwnd()) DestroyWindow();
+			if (SendMessage(PSM_APPLY) && GetSafeHwnd()) {
+				ClearModifiedPages();
+				if (close) DestroyWindow();
+			}
 			if (GetSafeHwnd()) UpdateRevertPage();
 			return 0;
 		}
 	}
 	const LRESULT result = __super::WindowProc(message,wParam,lParam);
-	if (GetSafeHwnd() && (message == PSM_CHANGED || message == PSM_UNCHANGED || message == PSM_SETCURSEL || message == WM_NOTIFY)) UpdateRevertPage();
+	if (modelessOptions && GetSafeHwnd()) {
+		if (message == PSM_CHANGED || message == PSM_UNCHANGED) {
+			UpdateModifiedPage(reinterpret_cast<HWND>(wParam), message == PSM_CHANGED);
+		}
+		if (message == PSM_CHANGED || message == PSM_UNCHANGED || message == PSM_SETCURSEL || message == WM_NOTIFY) UpdateRevertPage();
+	}
 	return result;
 }
 
