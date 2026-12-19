@@ -254,7 +254,7 @@ BOOL CPPageSheet::OnInitDialog()
 				CRect search(rect.left, rect.top, rect.right, rect.top + bh);
 				if (m_preferencesSearch.Create(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, search, this, 0x7F01)) {
 					m_preferencesSearch.SetFont(GetFont());
-					m_preferencesSearch.SendMessage(EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(L"Find page (Enter)"));
+					m_preferencesSearch.SendMessage(EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(L"Find setting (Enter)"));
 					rect.top += bh + gap;
 					tree->MoveWindow(&rect);
 				}
@@ -329,6 +329,44 @@ BOOL CPPageSheet::OnEraseBkgnd(CDC* pDC)
 	return __super::OnEraseBkgnd(pDC);
 }
 
+// Resource-derived search index: does not instantiate inactive pages or read user data.
+static CString PreferencesResourceLabels(UINT_PTR id)
+{
+	static const struct { UINT id; const wchar_t* labels; } index[] = {
+		{ IDD_PPAGEAUDIO, L"Audio renderer | Properties | Dual output | Audio | Volume | Min | Max | Balance | Amplification | Maximum volume | Allow dangerous levels | Audio open settings | Auto-load audio files | Reset | Prefer external audio files over embedded audio track" },
+		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Output sample format: | Int16 | Int24 | Int32 | Float | Audio time shift (ms): | Small stereo speakers | Default" },
+		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Title bar text | Seek bar text | Location of settings | Windows registry | User profile | Player folder | History | Keep history of recently opened files | Maximum number of entries: | Number of recent files: | Remember DVD position | Remember File position | Remember last Pan-n-Scan Zoom | Remember main playlist | Display title for URL in recent files | Other | Tray icon | Disable 'Open Disc' menu | Process priority above normal | Network timeouts | Connection: | sec. | Receiving data:" },
+		{ IDD_PPAGEDVD, L"Location of the DVD drive or the \"\"VIDEO_TS\"\" folder | Default | User defined path: | Preferred language for DVD Navigator | Menu | Audio | Subtitles | Additional settings | Allow closed captions in 'Line 21 Decoder' | Start playback from Main Title" },
+		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Seek Across Saved A/B Segments | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
+		{ IDD_PPAGEPLAYBACK, L"Playback | Play | Repeat forever | time(s) | Rewind when done playing | Control | Volume step: | Speed step: | Do not reset speed for session | Default track preference | Subtitles: | Audio: | (Example: eng jap swe) | Open settings | When opening an audio file, | Additionally add to playlist: | Use worker thread to construct the filter graph | Report pins which fail to render | Remember selected tracks in playlist | Fast seek (on keyframe) | Pause the video playback when minimized | Remember video rotation between videos" },
+		{ IDD_PPAGESUBRENDERING, L"Override placement | Horizontal: | Vertical: | Delay interval | Texture settings (open the video again to see the changes) | Sub pictures to buffer: | Maximum texture resolution: | Allow animation when buffering | Allow dropping some subpictures if the queue is running late | Warning | If you override and enable full-screen antialiasing somewhere at your videocard's settings, subtitles aren't going to look any better but it will surely eat your cpu." },
+		{ IDD_PPAGEFORMATS, L"File extensions | Default | Set | Association | &Video | A&udio | &Modify | A&ll | &None | With icons | Autoplay | Video | Music | DVD | Audio CD | Explorer Context Menu | Directory | Files" },
+		{ IDD_PPAGEINTERFACE, L"Use \"\"dark\"\" theme (default) | Brightness: | Volume indicator colors: | Fill: | Background: | Default | Enable dark menu | Enable dark title (Windows 10 or later) | Controls size: | Enable dark dialogs (Windows 10 or later) | Use time tooltips: | Use the preview in the search | Size relative to screen width: | Online | Use chapter markers | Use flybar | Playlist font size: | Use Windows 7 (or later) Taskbar features" },
+		{ IDD_PPAGEOSD, L"Show OSD | Show name of media file | Show seek time | Font: | Background: | Transparent: | Border Size: | Shadow | Anti-aliasing | Default" },
+		{ IDD_PPAGEWINDOWSIZE, L"Window size at startup | Standard window size | Remember last window size | Set specified window size | Set specified video area | Current size | After starting playback | not change | scale to video size | fit window to screen | Larger only | Return initial window position and size after closing file | Remember last window position | Limit window proportions on resize | Snap to desktop edges" },
+		{ IDD_PPAGEEXTERNALFILTERS, L"Add Filter... | Remove | Prefer | Block | Set merit: | Down | Add Media Type... | Add Sub Type... | Delete | Reset List" },
+		{ IDD_PPAGEACCELTBL, L"Filter: | WinLIRC: | uICE: | Global Media Keys | Select All | Reset Selected" },
+		{ IDD_PPAGESUBSTYLE, L"Font | Spacing | Angle (z,°) | Scale (x,%) | Scale (y,%) | Border Style | Outline | Opaque box | Border width | Shadow depth | Screen Alignment && Margins | Left | Right | Top | Bottom | Position subtitles relative to the video frame | Colors && Transparency | Primary | PRI | Secondary | SEC | OUTL | Shadow | SHAD | Link alpha channels | Reset" },
+		{ IDD_PPAGEMOUSE, L"Left button | Click | If nothing is loaded, open recent file | Double click | Move window by the video area | Enable long press speed-up | Long press speed | Long press delay | Right click | Default" },
+		{ IDD_PPAGEINTERNALFILTERS, L"If you would like to use the stand-alone version from these filters or a some other replacement, disable them here. | AVI Splitter\\nconfiguration | MPEG Splitter\\nconfiguration | Matroska Splitter\\nconfiguration | CDDA Reader\\nconfiguration | VTS(IFO) Reader\\nconfiguration | Video decoder\\nconfiguration | DVD-Video\\ndecoder\\nconfiguration | Audio decoder\\nconfiguration | Buffer length: | sec." },
+		{ IDD_PPAGEFILTERSPRIORITY, L"Source Filters | HTTP: | UDP: | AVI: | MKV: | MPEG-TS: | MPEG-PS: | MP4: | FLV: | WMV: | To use this functionality, add the desired source filters to 'External Filters' and click 'Apply'. After that, you can specify the desired source filter for a specific file format." },
+		{ IDD_PPAGELOGO, L"Internal: | External: | Browse..." },
+		{ IDD_PPAGEVIDEO, L"Video renderer | Properties | EVR-CP and EVR Sync settings | Select D3D9 Render Device | Exclusive full screen on an additional window | 10-bit RGB output | Reset when changing display | EVR Buffers: | Surface format: | Resizer: | Downscaling <50%: | Output range: | MPC Video Renderer settings | Exclusive full screen on an additional window (experimental) | Framing | Default mode: | Do not scale at small frame size increases | Do not scale at small frame size decreases | Default | Presentation mode:" },
+		{ IDD_PPAGEYOUTUBE, L"Preferred video format: | 50/60 fps | HDR | Preferred audio format: | Preferred audio track language: | Load playlist | Use the built-in YouTube playlist parser | yt-dlp | Executable file: | Select max bitrate | AceStream address: | MatriX (TorrServer) address: | User agent: | Default" },
+		{ IDD_PPAGEWEBSERVER, L"Listen on port: | Image quality %: | Enable compression | Allow access from localhost only | Enable preview | Print debug information | Launch in web browser... | Serve pages from: | Browse... | Deploy... | Default page: | CGI handlers: (.ext1=path1;.ext2=path2;...)" },
+		{ IDD_PPAGECOLOR, L"Color controls (for EVR, madVR and MPC VR) | Brightness | Contrast | Hue | Saturation | Reset | Color Management | (for EVR-CP, surface 10/16-bit) | Input type: | Ambient Light: | Rendering Intent:" },
+		{ IDD_PPAGEMISC, L"Jump distances (small, medium, large in ms) | Default | Disable 'search in folder' on 'Previous/Next' when playlist has only one item | Prevent from MINIMIZE when Fullscreen on non default monitor | Auto-hide the pointer during playback in windowed mode | Show zero hours in status bar and OSD | Do not show 000xx.mpls shorter than | min | Enable Logitech LCD support | Use Window Media Controls | Enable MiniDump | FFmpeg executable file: | Update check | Enable automatic update check | Delay between each check: | day(s) | Settings management | Reset | Export" },
+		{ IDD_PPAGECAPTURE, L"Default Device | Analog | Digital | Analog settings | Video | Audio | Country | Digital settings (BDA) | Network Provider | Tuner | Receiver" },
+		{ IDD_PPAGESYNC, L"EVR (custom presenter) settings | VSync | Internal VSync | Enable frame time correction | Flush GPU before VSync | Flush GPU after Present | Wait for flushes | EVR Sync settings | Sync video to display | Present at nearest VSync | Frequency adjustment: | Target sync offset: | Control limits: | +/- | Changes take effect after the playback has been closed and restarted." },
+		{ IDD_PPAGEFULLSCREEN, L"Launch files in fullscreen | Show controls in fullscreen for | sec. | 0: auto-hide; -1: don't hide | Exit fullscreen at the end of playback | Exit fullscreen when focus lost | Fullscreen monitor | Use autochange fullscreen monitor mode | Add | Del | Down | Delay: | Change display mode before starting playback | Apply default monitor mode on fullscreen exit | Restore resolution on program exit" },
+		{ IDD_PPAGESUBTITLES, L"Subtitle renderer: | Properties | Autoload paths | Reset | Prefer external subtitles over embedded subtitles | Ignore embedded subtitles | Auto-reload subtitle files after detecting modification | Use Subresync | Default code page: | Automatically detect code page" },
+	};
+	for (const auto& entry : index) {
+		if (entry.id == id) return CString(entry.labels);
+	}
+	return CString();
+}
+
 void CPPageSheet::FindPreferencesPage()
 {
 	CString query;
@@ -351,6 +389,8 @@ void CPPageSheet::FindPreferencesPage()
 		item.cchTextMax = MAX_PATH;
 		if (!tabs->GetItem(index, &item)) continue;
 		CString path(buffer);
+		path += L" | ";
+		path += PreferencesResourceLabels(reinterpret_cast<UINT_PTR>(GetPage(index)->m_pPSP->pszTemplate));
 		path.MakeLower();
 		if (path.Find(query) >= 0) {
 			SelectPageTreeItem(index);
