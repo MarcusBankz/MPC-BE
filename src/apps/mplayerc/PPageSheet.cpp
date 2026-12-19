@@ -197,6 +197,9 @@ void CCompactSettingPrefs::RevertPending()
 		FillCombo(IDC_VOLUME_LARGE, s.nVolumeStepLarge, false);
 	} else if (m_id == IDD_PREF_SEEKING) {
 		CheckDlgButton(IDC_CHECK3, s.fFastSeek ? BST_CHECKED : BST_UNCHECKED);
+		SetDlgItemInt(IDC_EDIT1, s.nJumpDistS, FALSE);
+		SetDlgItemInt(IDC_EDIT2, s.nJumpDistM, FALSE);
+		SetDlgItemInt(IDC_EDIT3, s.nJumpDistL, FALSE);
 	}
 	m_loading = false;
 	SetModified(FALSE);
@@ -204,7 +207,16 @@ void CCompactSettingPrefs::RevertPending()
 
 BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 {
-	if (!m_loading && l && (HIWORD(w) == BN_CLICKED || HIWORD(w) == CBN_SELCHANGE)) SetModified();
+	if (!m_loading && l) {
+		if (m_id == IDD_PREF_SEEKING && LOWORD(w) == IDC_BUTTON1 && HIWORD(w) == BN_CLICKED) {
+			SetDlgItemInt(IDC_EDIT1, DEFAULT_JUMPDISTANCE_1, FALSE);
+			SetDlgItemInt(IDC_EDIT2, DEFAULT_JUMPDISTANCE_2, FALSE);
+			SetDlgItemInt(IDC_EDIT3, DEFAULT_JUMPDISTANCE_3, FALSE);
+			SetModified();
+			return TRUE;
+		}
+		if (HIWORD(w) == BN_CLICKED || HIWORD(w) == CBN_SELCHANGE || HIWORD(w) == EN_CHANGE) SetModified();
+	}
 	return CPPageBase::OnCommand(w, l);
 }
 
@@ -220,6 +232,17 @@ BOOL CCompactSettingPrefs::OnApply()
 		s.nVolumeStepLarge = ReadCombo(IDC_VOLUME_LARGE, s.nVolumeStepLarge);
 		AfxGetMainFrame()->m_wndToolBar.m_volctrl.SetPageSize(s.nVolumeStep);
 	} else if (m_id == IDD_PREF_SEEKING) {
+		BOOL validS = FALSE, validM = FALSE, validL = FALSE;
+		const UINT small = GetDlgItemInt(IDC_EDIT1, &validS, FALSE);
+		const UINT medium = GetDlgItemInt(IDC_EDIT2, &validM, FALSE);
+		const UINT large = GetDlgItemInt(IDC_EDIT3, &validL, FALSE);
+		if (!validS || !validM || !validL || small > 2147483647u || medium > 2147483647u || large > 2147483647u) {
+			AfxMessageBox(L"Enter valid non-negative jump distances in milliseconds.");
+			return FALSE;
+		}
+		s.nJumpDistS = static_cast<int>(small);
+		s.nJumpDistM = static_cast<int>(medium);
+		s.nJumpDistL = static_cast<int>(large);
 		s.fFastSeek = IsDlgButtonChecked(IDC_CHECK3) == BST_CHECKED;
 	}
 	return CPPageBase::OnApply();
@@ -469,7 +492,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEDVD, L"Location of the DVD drive or the \"\"VIDEO_TS\"\" folder | Default | User defined path: | Preferred language for DVD Navigator | Menu | Audio | Subtitles | Additional settings | Allow closed captions in 'Line 21 Decoder' | Start playback from Main Title" },
 		{ IDD_PREF_SPEED, L"Playback speed increments | Do not reset speed for session" },
 		{ IDD_PREF_VOLUME_STEPS, L"Volume increments | Small | Medium | Large" },
-		{ IDD_PREF_SEEKING, L"Fast seek on keyframe" },
+		{ IDD_PREF_SEEKING, L"Fast seek on keyframe | Jump distances | Small jump | Medium jump | Large jump | milliseconds | Default" },
 		{ IDD_COMPACT_REPEAT_PREFS, L"Repeat mode | Off | All | One | Shuffle playlist items" },
 		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Seek Across Saved A/B Segments | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
 		{ IDD_PPAGEPLAYBACK, L"Playback | Play | Repeat forever | time(s) | Rewind when done playing | Default track preference | Subtitles: | Audio: | (Example: eng jap swe) | Open settings | When opening an audio file, | Additionally add to playlist: | Use worker thread to construct the filter graph | Report pins which fail to render | Remember selected tracks in playlist | Pause the video playback when minimized | Remember video rotation between videos" },
@@ -489,7 +512,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEYOUTUBE, L"Preferred video format: | 50/60 fps | HDR | Preferred audio format: | Preferred audio track language: | Load playlist | Use the built-in YouTube playlist parser | yt-dlp | Executable file: | Select max bitrate | AceStream address: | MatriX (TorrServer) address: | User agent: | Default" },
 		{ IDD_PPAGEWEBSERVER, L"Listen on port: | Image quality %: | Enable compression | Allow access from localhost only | Enable preview | Print debug information | Launch in web browser... | Serve pages from: | Browse... | Deploy... | Default page: | CGI handlers: (.ext1=path1;.ext2=path2;...)" },
 		{ IDD_PPAGECOLOR, L"Color controls (for EVR, madVR and MPC VR) | Brightness | Contrast | Hue | Saturation | Reset | Color Management | (for EVR-CP, surface 10/16-bit) | Input type: | Ambient Light: | Rendering Intent:" },
-		{ IDD_PPAGEMISC, L"Jump distances (small, medium, large in ms) | Default | Disable 'search in folder' on 'Previous/Next' when playlist has only one item | Prevent from MINIMIZE when Fullscreen on non default monitor | Auto-hide the pointer during playback in windowed mode | Show zero hours in status bar and OSD | Do not show 000xx.mpls shorter than | min | Enable Logitech LCD support | Use Window Media Controls | Enable MiniDump | FFmpeg executable file: | Update check | Enable automatic update check | Delay between each check: | day(s) | Settings management | Reset | Export" },
+		{ IDD_PPAGEMISC, L"Disable 'search in folder' on 'Previous/Next' when playlist has only one item | Prevent from MINIMIZE when Fullscreen on non default monitor | Auto-hide the pointer during playback in windowed mode | Show zero hours in status bar and OSD | Do not show 000xx.mpls shorter than | min | Enable Logitech LCD support | Use Window Media Controls | Enable MiniDump | FFmpeg executable file: | Update check | Enable automatic update check | Delay between each check: | day(s) | Settings management | Reset | Export" },
 		{ IDD_PPAGECAPTURE, L"Default Device | Analog | Digital | Analog settings | Video | Audio | Country | Digital settings (BDA) | Network Provider | Tuner | Receiver" },
 		{ IDD_PPAGESYNC, L"EVR (custom presenter) settings | VSync | Internal VSync | Enable frame time correction | Flush GPU before VSync | Flush GPU after Present | Wait for flushes | EVR Sync settings | Sync video to display | Present at nearest VSync | Frequency adjustment: | Target sync offset: | Control limits: | +/- | Changes take effect after the playback has been closed and restarted." },
 		{ IDD_PPAGEFULLSCREEN, L"Launch files in fullscreen | Show controls in fullscreen for | sec. | 0: auto-hide; -1: don't hide | Exit fullscreen at the end of playback | Exit fullscreen when focus lost | Fullscreen monitor | Use autochange fullscreen monitor mode | Add | Del | Down | Delay: | Change display mode before starting playback | Apply default monitor mode on fullscreen exit | Restore resolution on program exit" },

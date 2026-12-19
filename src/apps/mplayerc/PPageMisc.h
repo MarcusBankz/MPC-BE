@@ -29,10 +29,6 @@ class CPPageMisc : public CPPageBase
 	DECLARE_DYNAMIC(CPPageMisc)
 
 private:
-	int m_nJumpDistS = 0;
-	int m_nJumpDistM = 0;
-	int m_nJumpDistL = 0;
-
 	BOOL m_fDontUseSearchInFolder    = FALSE;
 	BOOL m_fPreventMinimize          = FALSE;
 	BOOL m_bHideWindowedMousePointer = FALSE;
@@ -63,7 +59,6 @@ protected:
 	DECLARE_MESSAGE_MAP()
 
 public:
-	afx_msg void OnBnClickedButton1();
 	afx_msg void OnUpdateDelayEditBox(CCmdUI* pCmdUI);
 	afx_msg void OnResetSettings();
 	afx_msg void OnExportSettings();

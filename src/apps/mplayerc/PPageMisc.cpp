@@ -40,9 +40,6 @@ void CPPageMisc::DoDataExchange(CDataExchange* pDX)
 {
 	__super::DoDataExchange(pDX);
 
-	DDX_Text(pDX, IDC_EDIT1, m_nJumpDistS);
-	DDX_Text(pDX, IDC_EDIT2, m_nJumpDistM);
-	DDX_Text(pDX, IDC_EDIT3, m_nJumpDistL);
 	DDX_Check(pDX, IDC_CHECK6, m_fPreventMinimize);
 	DDX_Check(pDX, IDC_CHECK7, m_fDontUseSearchInFolder);
 	DDX_Check(pDX, IDC_CHECK5, m_bHideWindowedMousePointer);
@@ -60,7 +57,6 @@ void CPPageMisc::DoDataExchange(CDataExchange* pDX)
 }
 
 BEGIN_MESSAGE_MAP(CPPageMisc, CPPageBase)
-	ON_BN_CLICKED(IDC_BUTTON1, OnBnClickedButton1)
 	ON_BN_CLICKED(IDC_RESET_SETTINGS, OnResetSettings)
 	ON_BN_CLICKED(IDC_EXPORT_SETTINGS, OnExportSettings)
 	ON_UPDATE_COMMAND_UI(IDC_EDIT4, OnUpdateDelayEditBox)
@@ -76,12 +72,19 @@ BOOL CPPageMisc::OnInitDialog()
 	__super::OnInitDialog();
 
 	SetCursor(m_hWnd, IDC_COMBO1, IDC_HAND);
+	// Hide migrated controls in legacy translated templates as well.
+	for (UINT id : {IDC_EDIT1, IDC_EDIT2, IDC_EDIT3, IDC_BUTTON1}) {
+		if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
+	}
+	CRect band(0, 0, 296, 40); MapDialogRect(&band);
+	for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
+		if (child->GetDlgCtrlID() != IDC_STATIC) continue;
+		CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
+		if (band.PtInRect(rect.TopLeft()) && rect.bottom <= band.bottom) child->ShowWindow(SW_HIDE);
+	}
 
 	CAppSettings& s = AfxGetAppSettings();
 
-	m_nJumpDistS = s.nJumpDistS;
-	m_nJumpDistM = s.nJumpDistM;
-	m_nJumpDistL = s.nJumpDistL;
 	m_fPreventMinimize = s.fPreventMinimize;
 	m_fDontUseSearchInFolder = s.fDontUseSearchInFolder;
 	m_bHideWindowedMousePointer = s.bHideWindowedMousePointer;
@@ -120,9 +123,6 @@ BOOL CPPageMisc::OnApply()
 
 	CAppSettings& s = AfxGetAppSettings();
 
-	s.nJumpDistS = m_nJumpDistS;
-	s.nJumpDistM = m_nJumpDistM;
-	s.nJumpDistL = m_nJumpDistL;
 
 	s.fPreventMinimize          = !!m_fPreventMinimize;
 	s.fDontUseSearchInFolder    = !!m_fDontUseSearchInFolder;
@@ -140,17 +140,6 @@ BOOL CPPageMisc::OnApply()
 	s.nUpdaterDelay     = (m_nUpdaterDelay = std::clamp(m_nUpdaterDelay, 1, 365));
 
 	return __super::OnApply();
-}
-
-void CPPageMisc::OnBnClickedButton1()
-{
-	m_nJumpDistS = DEFAULT_JUMPDISTANCE_1;
-	m_nJumpDistM = DEFAULT_JUMPDISTANCE_2;
-	m_nJumpDistL = DEFAULT_JUMPDISTANCE_3;
-
-	UpdateData(FALSE);
-
-	SetModified();
 }
 
 void CPPageMisc::OnUpdateDelayEditBox(CCmdUI* pCmdUI)
