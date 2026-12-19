@@ -242,6 +242,43 @@ BOOL CPPageSoundProcessing::OnInitDialog()
 	return TRUE;
 }
 
+void CPPageSoundProcessing::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	m_chkMixer.SetCheck(s.bAudioMixer);
+	SelectByItemData(m_cmbMixerLayout, s.nAudioMixerLayout);
+	m_chkStereoFromDecoder.SetCheck(s.bAudioStereoFromDecoder);
+	m_chkBassRedirect.SetCheck(s.bAudioBassRedirect);
+	m_sldCenter.SetPos((int)std::round(s.dAudioCenter_dB * 10));
+	m_sldSurround.SetPos((int)std::round(s.dAudioSurround_dB * 10));
+	m_sldGain.SetPos((int)std::round(s.dAudioGain_dB * 10));
+	m_chkAutoVolumeControl.SetCheck(s.bAudioAutoVolumeControl);
+	m_chkNormBoostAudio.SetCheck(s.bAudioNormBoost);
+	m_sldNormLevel.SetPos(s.iAudioNormLevel);
+	m_sldNormRealeaseTime.SetPos(s.iAudioNormRealeaseTime);
+	m_chkAudioFilters.SetCheck(s.bAudioFilters);
+	const int separator = s.strAudioFilter1.Find(L'=');
+	const CString name = separator < 0 ? s.strAudioFilter1 : s.strAudioFilter1.Left(separator);
+	const int index = m_cmbFilter1Name.FindStringExact(0, name);
+	m_cmbFilter1Name.SetCurSel(index == CB_ERR ? 0 : index);
+	m_edtFilter1Args.SetWindowText(separator < 0 ? CString() : s.strAudioFilter1.Mid(separator + 1));
+	OnFilter1NameChange();
+	m_chkFiltersNotForStereo.SetCheck(s.bAudioFiltersNotForStereo);
+	m_chkInt16.SetCheck((s.iAudioSampleFormats & SFMT_INT16) != 0);
+	m_chkInt24.SetCheck((s.iAudioSampleFormats & SFMT_INT24) != 0);
+	m_chkInt32.SetCheck((s.iAudioSampleFormats & SFMT_INT32) != 0);
+	m_chkFloat.SetCheck((s.iAudioSampleFormats & SFMT_FLOAT) != 0);
+	UpdateCenterInfo();
+	UpdateSurroundInfo();
+	UpdateGainInfo();
+	UpdateNormLevelInfo();
+	UpdateNormRealeaseTimeInfo();
+	OnMixerCheck();
+	OnAutoVolumeControlCheck();
+	SetModified(FALSE);
+}
+
 BOOL CPPageSoundProcessing::OnApply()
 {
 	UpdateData();

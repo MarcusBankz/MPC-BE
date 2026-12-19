@@ -64,7 +64,6 @@ void CPPageSubtitles::DoDataExchange(CDataExchange* pDX)
 	DDX_Check(pDX, IDC_CHECK1, m_fPrioritizeExternalSubtitles);
 	DDX_Check(pDX, IDC_CHECK2, m_fDisableInternalSubtitles);
 	DDX_Check(pDX, IDC_CHECK3, m_fAutoReloadExtSubtitles);
-	DDX_Check(pDX, IDC_CHECK_SUBRESYNC, m_fUseSybresync);
 	DDX_Text(pDX, IDC_EDIT1, m_szAutoloadPaths);
 	DDX_Control(pDX, IDC_COMBO3, m_cbDefaultEncoding);
 	DDX_Check(pDX, IDC_CHECK5, m_bAutoDetectCodePage);
@@ -83,7 +82,6 @@ BOOL CPPageSubtitles::OnInitDialog()
 	m_fPrioritizeExternalSubtitles = s.fPrioritizeExternalSubtitles;
 	m_fDisableInternalSubtitles    = s.fDisableInternalSubtitles;
 	m_fAutoReloadExtSubtitles      = s.fAutoReloadExtSubtitles;
-	m_fUseSybresync                = s.fUseSybresync;
 	m_szAutoloadPaths              = s.strSubtitlePaths;
 
 	CStringW str;
@@ -106,6 +104,7 @@ BOOL CPPageSubtitles::OnInitDialog()
 	GetDlgItem(IDC_CHECK_SUBRESYNC)->ShowWindow(SW_HIDE);
 
 	CreateToolTip();
+	SetModified(FALSE);
 
 	return TRUE;
 }
@@ -213,7 +212,6 @@ BEGIN_MESSAGE_MAP(CPPageSubtitles, CPPageBase)
 	ON_CBN_SELCHANGE(IDC_COMBO2, OnSubtitleRendererChange)
 	ON_UPDATE_COMMAND_UI(IDC_CHECK2, OnUpdateISRSelect)
 	ON_UPDATE_COMMAND_UI(IDC_CHECK3, OnUpdateISRSelect)
-	ON_UPDATE_COMMAND_UI(IDC_CHECK_SUBRESYNC, OnUpdateISRSelect)
 END_MESSAGE_MAP()
 
 void CPPageSubtitles::OnBnClickedButton1()

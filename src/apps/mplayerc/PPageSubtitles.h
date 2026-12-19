@@ -39,7 +39,6 @@ public:
 	BOOL m_fPrioritizeExternalSubtitles = FALSE;
 	BOOL m_fDisableInternalSubtitles    = FALSE;
 	BOOL m_fAutoReloadExtSubtitles      = FALSE;
-	BOOL m_fUseSybresync                = FALSE;
 	CString m_szAutoloadPaths;
 	CComboBox m_cbDefaultEncoding;
 	BOOL m_bAutoDetectCodePage          = FALSE;

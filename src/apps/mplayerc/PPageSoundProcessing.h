@@ -66,6 +66,7 @@ class CPPageSoundProcessing : public CPPageBase
 
 public:
 	CPPageSoundProcessing();
+	void RevertPending();
 	virtual ~CPPageSoundProcessing();
 
 private:
