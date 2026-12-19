@@ -7954,6 +7954,7 @@ void CMainFrame::OnRepeatSelect(UINT id)
 	if (mode < 0 || mode > 2) return;
 	AfxGetAppSettings().fLoopForever = mode == 1;
 	g_compactRepeatOne = mode == 2;
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncRepeatMode();
 	m_wndToolBar.Invalidate(FALSE);
 	m_OSD.DisplayMessage(OSD_TOPLEFT, mode == 2 ? L"Repeat one" :
 		(mode == 1 ? L"Repeat playlist" : L"Repeat off"));

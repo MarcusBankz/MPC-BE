@@ -31,11 +31,17 @@ void CCompactABPrefs::SyncModes()
 {
 	if(!GetSafeHwnd()) return;
 	const auto& s=AfxGetAppSettings();
-	CheckDlgButton(IDC_AB_AUTO,s.abAutomatic?BST_CHECKED:BST_UNCHECKED);
-	CheckDlgButton(IDC_AB_ONLY,s.abOnly?BST_CHECKED:BST_UNCHECKED);
-	CheckDlgButton(IDC_AB_SWITCH,s.abSwitch?BST_CHECKED:BST_UNCHECKED);
-	CheckDlgButton(IDC_AB_SEEK_ACROSS,s.abSeekAcross?BST_CHECKED:BST_UNCHECKED);
-	CheckDlgButton(IDC_AB_PAUSE,s.abPauseList?BST_CHECKED:BST_UNCHECKED);
+	const UINT ids[] = {IDC_AB_AUTO, IDC_AB_ONLY, IDC_AB_SWITCH, IDC_AB_SEEK_ACROSS, IDC_AB_PAUSE};
+	const bool current[] = {s.abAutomatic, s.abOnly, s.abSwitch, s.abSeekAcross, s.abPauseList};
+	for (int i = 0; i < 5; ++i) {
+		const bool checked = IsDlgButtonChecked(ids[i]) == BST_CHECKED;
+		// An unrelated live command must not erase an unapplied local edit.
+		if (m_loading || !m_modesInitialized || checked == m_lastModes[i] || current[i] != m_lastModes[i]) {
+			CheckDlgButton(ids[i], current[i] ? BST_CHECKED : BST_UNCHECKED);
+		}
+		m_lastModes[i] = current[i];
+	}
+	m_modesInitialized = true;
 	if (!m_loading) RefreshPending();
 }
 BOOL CCompactABPrefs::OnInitDialog()
@@ -456,6 +462,14 @@ BOOL CPPageSheet::PreTranslateMessage(MSG* msg)
 		}
 	}
 	return __super::PreTranslateMessage(msg);
+}
+
+void CPPageSheet::SyncRepeatMode()
+{
+	if (!m_playback.GetSafeHwnd()) return;
+	const BOOL forever = AfxGetAppSettings().fLoopForever ? 1 : 0;
+	m_playback.m_iLoopForever = forever;
+	m_playback.CheckRadioButton(IDC_RADIO1, IDC_RADIO2, forever ? IDC_RADIO2 : IDC_RADIO1);
 }
 
 void CPPageSheet::UpdateModifiedPage(HWND page, bool modified)

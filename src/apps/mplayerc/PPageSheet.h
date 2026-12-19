@@ -36,6 +36,8 @@ public:
 	bool HasPending() const { return m_pending; }
 private:
 	bool m_loading = false;
+	bool m_modesInitialized = false;
+	bool m_lastModes[5] = {};
 	bool m_pending = false;
 	void RefreshPending();
 protected:
@@ -127,6 +129,7 @@ public:
 	void LockPage() {m_bLockPage = true;};
 	bool modelessOptions = false;
 	void SyncABModes() { m_abPrefs.SyncModes(); }
+	void SyncRepeatMode();
 	BOOL PreTranslateMessage(MSG* msg) override;
 private:
 	CButton m_modelessOK, m_modelessCancel, m_modelessApply;
