@@ -143,6 +143,19 @@ BOOL CPPageSubStyle::OnInitDialog()
 
 	if (!m_bUseDefaultStyle) {
 		GetDlgItem(IDC_RESET)->ShowWindow(SW_HIDE);
+	} else {
+		m_draft = AfxGetAppSettings().subdefstyle;
+		m_stss = &m_draft;
+		m_stss_init = m_draft;
+		for (UINT id : {IDC_EDIT4, IDC_SPIN10, IDC_EDIT5, IDC_SPIN4, IDC_EDIT6, IDC_SPIN5, IDC_RADIO3, IDC_RADIO4, IDC_RADIO5, IDC_RADIO6, IDC_RADIO7, IDC_RADIO8, IDC_RADIO9, IDC_RADIO10, IDC_RADIO11, IDC_EDIT7, IDC_SPIN6, IDC_EDIT8, IDC_SPIN7, IDC_EDIT9, IDC_SPIN8, IDC_EDIT10, IDC_SPIN9, IDC_CHECK_RELATIVETO}) {
+			if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
+		}
+		CRect font(5,49,111,104), alignment(114,5,292,66); MapDialogRect(&font); MapDialogRect(&alignment);
+		for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
+			if (child->GetDlgCtrlID() != IDC_STATIC) continue;
+			CRect r; child->GetWindowRect(&r); ScreenToClient(&r);
+			if (font.PtInRect(r.TopLeft()) || alignment.PtInRect(r.TopLeft())) child->ShowWindow(SW_HIDE);
+		}
 	}
 
 	SetCursor(m_hWnd, IDC_BUTTON1, IDC_HAND);
@@ -220,9 +233,19 @@ void CPPageSubStyle::Init()
 	UpdateData(FALSE);
 }
 
+void CPPageSubStyle::RevertPending()
+{
+	if (!GetSafeHwnd() || !m_bUseDefaultStyle) return;
+	m_draft = AfxGetAppSettings().subdefstyle;
+	m_stss_init = m_draft;
+	Init();
+	Invalidate();
+	SetModified(FALSE);
+}
+
 BOOL CPPageSubStyle::OnApply()
 {
-	UpdateData();
+	if (!UpdateData()) return FALSE;
 
 	m_stss->fontSpacing   = m_spacing;
 	m_stss->fontAngleZ    = m_angle;
@@ -241,6 +264,22 @@ BOOL CPPageSubStyle::OnApply()
 		m_stss->alpha[i] = 255 - m_alpha[i];
 	}
 
+	if (m_bUseDefaultStyle) {
+		auto& target = AfxGetAppSettings().subdefstyle;
+		// Position is owned by the separate page; preserve current geometry and live font size unless edited here.
+		const auto before = target;
+		m_draft.fontAngleZ = target.fontAngleZ;
+		m_draft.fontScaleX = target.fontScaleX;
+		m_draft.fontScaleY = target.fontScaleY;
+		m_draft.scrAlignment = target.scrAlignment;
+		m_draft.marginRect = target.marginRect;
+		m_draft.relativeTo = target.relativeTo;
+		if (m_draft.fontSize == m_stss_init.fontSize) m_draft.fontSize = target.fontSize;
+		target = m_draft;
+		if (before != target) AfxGetMainFrame()->UpdateSubDefaultStyle();
+		m_stss_init = m_draft;
+		return __super::OnApply();
+	}
 	BOOL bStyleChanged = (m_stss_init != *m_stss);
 	if (bStyleChanged) {
 		AfxGetMainFrame()->UpdateSubDefaultStyle();
@@ -397,5 +436,5 @@ void CPPageSubStyle::OnHScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
 
 void CPPageSubStyle::OnCancel()
 {
-	*m_stss = m_stss_init;
+	if (!m_bUseDefaultStyle) *m_stss = m_stss_init;
 }

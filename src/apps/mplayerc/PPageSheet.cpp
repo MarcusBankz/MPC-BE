@@ -392,6 +392,16 @@ void CCompactSettingPrefs::RevertPending()
 		CheckDlgButton(IDC_CHECK3, s.fOverridePlacement ? BST_CHECKED : BST_UNCHECKED);
 		SetDlgItemInt(IDC_EDIT2, s.nHorPos, TRUE);
 		SetDlgItemInt(IDC_EDIT3, s.nVerPos, TRUE);
+		const auto& st = s.subdefstyle;
+		SetDlgItemInt(IDC_EDIT4, static_cast<int>(fmod(fmod(st.fontAngleZ, 360.0) + 360.0, 360.0)), FALSE);
+		SetDlgItemInt(IDC_EDIT5, static_cast<int>(st.fontScaleX), TRUE);
+		SetDlgItemInt(IDC_EDIT6, static_cast<int>(st.fontScaleY), TRUE);
+		SetDlgItemInt(IDC_EDIT7, st.marginRect.left, TRUE);
+		SetDlgItemInt(IDC_EDIT8, st.marginRect.right, TRUE);
+		SetDlgItemInt(IDC_EDIT9, st.marginRect.top, TRUE);
+		SetDlgItemInt(IDC_EDIT10, st.marginRect.bottom, TRUE);
+		CheckRadioButton(IDC_RADIO3, IDC_RADIO11, IDC_RADIO3 + st.scrAlignment - 1);
+		CheckDlgButton(IDC_CHECK_RELATIVETO, st.relativeTo);
 		GetDlgItem(IDC_EDIT2)->EnableWindow(s.fOverridePlacement);
 		GetDlgItem(IDC_EDIT3)->EnableWindow(s.fOverridePlacement);
 	} else if (m_id == IDD_PREF_SUB_SYNC) {
@@ -542,6 +552,22 @@ BOOL CCompactSettingPrefs::OnApply()
 			AfxMessageBox(L"Enter subtitle placement percentages between -10 and 110.");
 			return FALSE;
 		}
+		int values[7] = {};
+		const UINT ids[] = {IDC_EDIT4, IDC_EDIT5, IDC_EDIT6, IDC_EDIT7, IDC_EDIT8, IDC_EDIT9, IDC_EDIT10};
+		for (int k = 0; k < 7; ++k) {
+			BOOL valid = FALSE;
+			values[k] = static_cast<int>(GetDlgItemInt(ids[k], &valid, TRUE));
+			if (!valid || values[k] < (k == 0 ? 0 : -10000) || values[k] > (k == 0 ? 359 : 10000)) {
+				AfxMessageBox(L"Invalid subtitle angle, scale or margin.");
+				return FALSE;
+			}
+		}
+		auto& st = s.subdefstyle;
+		st.fontAngleZ = values[0]; st.fontScaleX = values[1]; st.fontScaleY = values[2];
+		st.marginRect = CRect(values[3], values[5], values[4], values[6]);
+		for (int k = 0; k < 9; ++k) if (IsDlgButtonChecked(IDC_RADIO3 + k) == BST_CHECKED) st.scrAlignment = k + 1;
+		st.relativeTo = static_cast<STSStyle::RelativeTo>(IsDlgButtonChecked(IDC_CHECK_RELATIVETO));
+		AfxGetMainFrame()->UpdateSubDefaultStyle();
 		s.fOverridePlacement = IsDlgButtonChecked(IDC_CHECK3) == BST_CHECKED;
 		s.nHorPos = x;
 		s.nVerPos = y;
@@ -885,7 +911,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_PERF_RAM, L"Coming in V3 | RAM Preloading | Memory limit | Delay | Duration" },
 		{ IDD_PREF_PERF_GPU, L"Coming in V3 | GPU Preloading" },
 		{ IDD_PREF_PERF_MEMORY, L"Coming in V3 | Memory & Resource Management" },
-		{ IDD_PREF_SUB_POSITION, L"Override placement | Horizontal | Vertical | Position & Sizing" },
+		{ IDD_PREF_SUB_POSITION, L"Override placement | Horizontal | Vertical | Position & Sizing | Angle | Scale | Alignment | Margins | Relative to video frame" },
 		{ IDD_PREF_SUB_SYNC, L"Subtitle delay interval | Synchronization | milliseconds | Current delay | Set now | Use Subresync" },
 		{ IDD_PREF_OSD_INFO, L"Remaining time | Local time | Media filename | Displayed Information & Notifications" },
 		{ IDD_PREF_AUDIO_TRACKS, L"Default track preference | Audio language | Subtitle language | Auto-load audio files | Search paths | Prefer external audio files over embedded audio track | Audio time shift (ms)" },
@@ -1044,7 +1070,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_volumePrefs || GetActivePage() == &m_audio || GetActivePage() == &m_soundprocessing || GetActivePage() == &m_subtitles || GetActivePage() == &m_subMisc || GetActivePage() == &m_osd || GetActivePage() == &m_youtube || GetActivePage() == &m_remotePrefs || GetActivePage() == &m_subPositionPrefs || GetActivePage() == &m_subSyncPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_volumePrefs || GetActivePage() == &m_audio || GetActivePage() == &m_soundprocessing || GetActivePage() == &m_substyle || GetActivePage() == &m_subtitles || GetActivePage() == &m_subMisc || GetActivePage() == &m_osd || GetActivePage() == &m_youtube || GetActivePage() == &m_remotePrefs || GetActivePage() == &m_subPositionPrefs || GetActivePage() == &m_subSyncPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -1068,6 +1094,7 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				else if (GetActivePage() == &m_volumePrefs) m_volumePrefs.RevertPending();
 				else if (GetActivePage() == &m_audio) m_audio.RevertPending();
 				else if (GetActivePage() == &m_soundprocessing) m_soundprocessing.RevertPending();
+				else if (GetActivePage() == &m_substyle) m_substyle.RevertPending();
 				else if (GetActivePage() == &m_subtitles) m_subtitles.RevertPending();
 				else if (GetActivePage() == &m_subMisc) m_subMisc.RevertPending();
 				else if (GetActivePage() == &m_osd) m_osd.RevertPending();

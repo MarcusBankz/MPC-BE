@@ -34,12 +34,14 @@ private:
 	CString m_title;
 	STSStyle* m_stss;
 	STSStyle m_stss_init;
+	STSStyle m_draft;
 	BOOL m_bUseDefaultStyle = TRUE;
 
 	void AskColor(int i);
 
 public:
 	CPPageSubStyle();
+	void RevertPending();
 	virtual ~CPPageSubStyle();
 
 	void InitSubStyle(CString title, STSStyle* stss);
