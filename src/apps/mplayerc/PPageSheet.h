@@ -124,6 +124,8 @@ public:
 	BOOL PreTranslateMessage(MSG* msg) override;
 private:
 	CButton m_modelessOK, m_modelessCancel, m_modelessApply;
+	CEdit m_preferencesSearch;
+	void FindPreferencesPage();
 protected:
 	LRESULT WindowProc(UINT message, WPARAM wParam, LPARAM lParam) override;
 public:

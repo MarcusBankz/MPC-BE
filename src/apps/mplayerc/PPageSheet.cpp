@@ -170,7 +170,7 @@ BOOL CPPageSheet::OnInitDialog()
 
 	if(modelessOptions) {
 		// Transitional navigation: retain every native page and its existing bindings.
-		// Full control migration and global search are separate implementation steps.
+		// Full control migration and control-level search remain separate steps.
 		const wchar_t* paths[] = {
 			L"General::Startup, History & Memory",
 			L"General::File Associations",
@@ -218,6 +218,19 @@ BOOL CPPageSheet::OnInitDialog()
 		CRect units(0,0,50,14); ::MapDialogRect(GetSafeHwnd(),&units);
 		const int bw=units.Width(), bh=units.Height(), gap=std::max(6,bw/8);
 		const int y=client.bottom+gap;
+		// Search the current navigation paths without constructing hidden property pages.
+		if (auto* tree = GetPageTreeControl(); tree && !m_bLockPage) {
+			CRect rect; tree->GetWindowRect(&rect); ScreenToClient(&rect);
+			if (rect.Height() > bh + gap) {
+				CRect search(rect.left, rect.top, rect.right, rect.top + bh);
+				if (m_preferencesSearch.Create(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, search, this, 0x7F01)) {
+					m_preferencesSearch.SetFont(GetFont());
+					m_preferencesSearch.SendMessage(EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(L"Find page (Enter)"));
+					rect.top += bh + gap;
+					tree->MoveWindow(&rect);
+				}
+			}
+		}
 		SetWindowPos(nullptr,0,0,window.Width(),window.Height()+bh+2*gap,SWP_NOMOVE|SWP_NOZORDER);
 		const UINT ids[]={IDOK,IDCANCEL,ID_APPLY_NOW};
 		const wchar_t* names[]={L"OK",L"Cancel",L"Apply"};
@@ -279,8 +292,47 @@ BOOL CPPageSheet::OnEraseBkgnd(CDC* pDC)
 	return __super::OnEraseBkgnd(pDC);
 }
 
+void CPPageSheet::FindPreferencesPage()
+{
+	CString query;
+	m_preferencesSearch.GetWindowText(query);
+	query.Trim();
+	query.MakeLower();
+	if (query.IsEmpty()) return;
+	auto* tabs = GetTabControl();
+	if (!tabs) return;
+	const int count = tabs->GetItemCount();
+	if (count <= 0) return;
+	const int active = tabs->GetCurSel();
+	// Repeated Enter cycles matching pages; include the active page last.
+	for (int offset = 1; offset <= count; ++offset) {
+		const int index = (active + offset) % count;
+		wchar_t buffer[MAX_PATH] = {};
+		TCITEM item = {};
+		item.mask = TCIF_TEXT;
+		item.pszText = buffer;
+		item.cchTextMax = MAX_PATH;
+		if (!tabs->GetItem(index, &item)) continue;
+		CString path(buffer);
+		path.MakeLower();
+		if (path.Find(query) >= 0) {
+			SelectPageTreeItem(index);
+			if (auto* tree = GetPageTreeControl()) {
+				if (auto node = GetPageTreeItem(index)) tree->EnsureVisible(node);
+			}
+			m_preferencesSearch.SetFocus();
+			return;
+		}
+	}
+	MessageBeep(MB_OK);
+}
+
 BOOL CPPageSheet::PreTranslateMessage(MSG* msg)
 {
+	if (modelessOptions && m_preferencesSearch.GetSafeHwnd() && msg->hwnd == m_preferencesSearch.GetSafeHwnd() && msg->message == WM_KEYDOWN && msg->wParam == VK_RETURN) {
+		FindPreferencesPage();
+		return TRUE;
+	}
 	if(modelessOptions && (msg->message==WM_KEYDOWN || msg->message==WM_SYSKEYDOWN)) {
 		const BYTE mods=(GetKeyState(VK_CONTROL)<0?FCONTROL:0)|(GetKeyState(VK_SHIFT)<0?FSHIFT:0)|(GetKeyState(VK_MENU)<0?FALT:0);
 		for(const auto& cmd:AfxGetAppSettings().wmcmds) {
