@@ -313,6 +313,32 @@ void CPPageFullscreen::OnCustomdrawList(NMHDR* pNMHDR, LRESULT* pResult)
 	}
 }
 
+void CPPageFullscreen::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	m_bLaunchFullScreen = s.fLaunchfullscreen;
+	m_fullScreenModes = s.fullScreenModes;
+	m_bSetDefault = m_fullScreenModes.bApplyDefault;
+	m_bShowBarsWhenFullScreen = s.fShowBarsWhenFullScreen;
+	m_edtTimeOut = s.nShowBarsWhenFullScreenTimeOut;
+	m_bExitFullScreenAtTheEnd = s.fExitFullScreenAtTheEnd;
+	m_bExitFullScreenAtFocusLost = s.fExitFullScreenAtFocusLost;
+	m_edDMChangeDelay = s.iDMChangeDelay;
+	m_bRestoreResAfterExit = s.fRestoreResAfterExit;
+	m_iMonitorType = 0;
+	for (size_t i = 0; i < m_monitors.size(); ++i) {
+		if (m_monitors[i].name == s.strFullScreenMonitor) {
+			m_iMonitorType = static_cast<int>(i);
+			break;
+		}
+	}
+	ModesUpdate();
+	UpdateData(FALSE);
+	UpdateListLockState();
+	SetModified(FALSE);
+}
+
 BOOL CPPageFullscreen::OnApply()
 {
 	UpdateData();

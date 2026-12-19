@@ -159,6 +159,32 @@ BOOL CPPageColor::OnSetActive()
 	return __super::OnSetActive();
 }
 
+void CPPageColor::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& rs = GetRenderersSettings();
+	m_iBrightness = rs.iBrightness;
+	m_iContrast = rs.iContrast;
+	m_iHue = rs.iHue;
+	m_iSaturation = rs.iSaturation;
+	AfxGetMainFrame()->SetColorControl(ProcAmp_All, m_iBrightness, m_iContrast, m_iHue, m_iSaturation);
+	m_SliBrightness.SetPos(m_iBrightness);
+	m_SliContrast.SetPos(m_iContrast);
+	m_SliHue.SetPos(m_iHue);
+	m_SliSaturation.SetPos(m_iSaturation);
+	if (m_iBrightness) m_sBrightness.Format(L"%+d", m_iBrightness); else m_sBrightness = L"0";
+	if (m_iContrast) m_sContrast.Format(L"%+d", m_iContrast); else m_sContrast = L"0";
+	if (m_iHue) m_sHue.Format(L"%+d", m_iHue); else m_sHue = L"0";
+	if (m_iSaturation) m_sSaturation.Format(L"%+d", m_iSaturation); else m_sSaturation = L"0";
+	m_chkColorManagment.SetCheck(rs.ExtraSets.bColorManagementEnable);
+	m_cbCMInputType.SetCurSel(rs.ExtraSets.iColorManagementInput);
+	m_cbCMAmbientLight.SetCurSel(rs.ExtraSets.iColorManagementAmbientLight);
+	m_cbCMRenderingIntent.SetCurSel(rs.ExtraSets.iColorManagementIntent);
+	if (m_chkColorManagment.IsWindowEnabled()) UpdateColorManagment();
+	UpdateData(FALSE);
+	SetModified(FALSE);
+}
+
 BOOL CPPageColor::OnApply()
 {
 	UpdateData();

@@ -47,6 +47,7 @@ private:
 
 public:
 	CPPageColor();
+	void RevertPending();
 	virtual ~CPPageColor();
 
 	enum { IDD = IDD_PPAGECOLOR };

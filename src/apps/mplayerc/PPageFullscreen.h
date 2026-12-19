@@ -79,6 +79,7 @@ private:
 	void UpdateListLockState();
 public:
 	CPPageFullscreen();
+	void RevertPending();
 	~CPPageFullscreen() = default;
 
 	enum { IDD = IDD_PPAGEFULLSCREEN };
