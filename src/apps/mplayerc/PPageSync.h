@@ -31,6 +31,7 @@ class CPPageSync: public CPPageBase
 
 public:
 	CPPageSync();
+	void RevertPending() { if (GetSafeHwnd()) InitDialogPrivate(); }
 	virtual ~CPPageSync();
 
 	enum {IDD = IDD_PPAGESYNC};
@@ -60,5 +61,6 @@ public:
 	afx_msg void OnSyncModeClicked(UINT nID);
 
 private:
+	bool m_initialized = false;
 	void InitDialogPrivate();
 };

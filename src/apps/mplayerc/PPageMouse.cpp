@@ -226,6 +226,66 @@ BOOL CPPageMouse::OnInitDialog()
 	return TRUE;
 }
 
+void CPPageMouse::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	SelectByItemData(m_cmbLeftButtonClick, s.nMouseLeftClick);
+	SelectByItemData(m_cmbLeftButtonDblClick, s.nMouseLeftDblClick);
+	SelectByItemData(m_cmbRightButtonClick, s.nMouseRightClick);
+	m_chkMouseLeftClickOpenRecent.SetCheck(s.bMouseLeftClickOpenRecent);
+	m_chkMouseEasyMove.SetCheck(s.bMouseEasyMove);
+	m_chkMouseLongPressLeftSpeed.SetCheck(s.bMouseLeftLongPressSpeed);
+	SelectByItemData(m_cmbMouseLongPressLeftSpeedRate, s.nMouseLeftLongPressSpeedRate);
+	SelectByItemData(m_cmbMouseLongPressLeftSpeedDelay, s.nMouseLeftLongPressSpeedDelay);
+	m_cmbMouseLongPressLeftSpeedRate.EnableWindow(s.bMouseLeftLongPressSpeed);
+	m_cmbMouseLongPressLeftSpeedDelay.EnableWindow(s.bMouseLeftLongPressSpeed);
+	m_chkMouseLeftClickOpenRecent.EnableWindow(m_cmbLeftButtonClick.GetCurSel() == 1);
+	m_table_values[ROW_BTN_M][COL_CMD]    = s.MouseMiddleClick.normal;
+	m_table_values[ROW_BTN_M][COL_CTRL]   = s.MouseMiddleClick.ctrl;
+	m_table_values[ROW_BTN_M][COL_SHIFT]  = s.MouseMiddleClick.shift;
+	m_table_values[ROW_BTN_M][COL_RBTN]   = s.MouseMiddleClick.rbtn;
+	m_table_values[ROW_BTN_X1][COL_CMD]   = s.MouseX1Click.normal;
+	m_table_values[ROW_BTN_X1][COL_CTRL]  = s.MouseX1Click.ctrl;
+	m_table_values[ROW_BTN_X1][COL_SHIFT] = s.MouseX1Click.shift;
+	m_table_values[ROW_BTN_X1][COL_RBTN]  = s.MouseX1Click.rbtn;
+	m_table_values[ROW_BTN_X2][COL_CMD]   = s.MouseX2Click.normal;
+	m_table_values[ROW_BTN_X2][COL_CTRL]  = s.MouseX2Click.ctrl;
+	m_table_values[ROW_BTN_X2][COL_SHIFT] = s.MouseX2Click.shift;
+	m_table_values[ROW_BTN_X2][COL_RBTN]  = s.MouseX2Click.rbtn;
+	m_table_values[ROW_WHL_U][COL_CMD]    = s.MouseWheelUp.normal;
+	m_table_values[ROW_WHL_U][COL_CTRL]   = s.MouseWheelUp.ctrl;
+	m_table_values[ROW_WHL_U][COL_SHIFT]  = s.MouseWheelUp.shift;
+	m_table_values[ROW_WHL_U][COL_RBTN]   = s.MouseWheelUp.rbtn;
+	m_table_values[ROW_WHL_D][COL_CMD]    = s.MouseWheelDown.normal;
+	m_table_values[ROW_WHL_D][COL_CTRL]   = s.MouseWheelDown.ctrl;
+	m_table_values[ROW_WHL_D][COL_SHIFT]  = s.MouseWheelDown.shift;
+	m_table_values[ROW_WHL_D][COL_RBTN]   = s.MouseWheelDown.rbtn;
+	m_table_values[ROW_WHL_L][COL_CMD]    = s.MouseWheelLeft.normal;
+	m_table_values[ROW_WHL_L][COL_CTRL]   = s.MouseWheelLeft.ctrl;
+	m_table_values[ROW_WHL_L][COL_SHIFT]  = s.MouseWheelLeft.shift;
+	m_table_values[ROW_WHL_L][COL_RBTN]   = s.MouseWheelLeft.rbtn;
+	m_table_values[ROW_WHL_R][COL_CMD]    = s.MouseWheelRight.normal;
+	m_table_values[ROW_WHL_R][COL_CTRL]   = s.MouseWheelRight.ctrl;
+	m_table_values[ROW_WHL_R][COL_SHIFT]  = s.MouseWheelRight.shift;
+	m_table_values[ROW_WHL_R][COL_RBTN]   = s.MouseWheelRight.rbtn;
+
+	for (int i = ROW_BTN_M; i < ROW_COUNT; i++) {
+		for (int j = COL_CMD; j < COL_COUNT; j++) {
+			WORD id = (WORD)m_table_values[i][j];
+			MOUSE_COMMANDS* mc = m_table_comands[i][j];
+
+			if (mc && !Contains(mc->ids, id)) {
+				mc->Add(id);
+			}
+		}
+	}
+
+
+	SyncList();
+	SetModified(FALSE);
+}
+
 BOOL CPPageMouse::OnApply()
 {
 	UpdateData();

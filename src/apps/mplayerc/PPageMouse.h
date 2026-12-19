@@ -115,6 +115,7 @@ class CPPageMouse : public CPPageBase
 
 public:
 	CPPageMouse();
+	void RevertPending();
 	virtual ~CPPageMouse();
 
 	enum { IDD = IDD_PPAGEMOUSE };

@@ -58,6 +58,7 @@ BOOL CPPageSync::OnInitDialog()
 	__super::OnInitDialog();
 
 	InitDialogPrivate();
+	m_initialized = true;
 
 	CreateToolTip();
 
@@ -66,7 +67,7 @@ BOOL CPPageSync::OnInitDialog()
 
 BOOL CPPageSync::OnSetActive()
 {
-	InitDialogPrivate();
+	if (!m_initialized) InitDialogPrivate();
 
 	return __super::OnSetActive();
 }

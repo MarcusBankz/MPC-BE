@@ -47,6 +47,7 @@ private:
 
 public:
 	CPPageMisc();
+	void RevertPending();
 	virtual ~CPPageMisc();
 
 	enum { IDD = IDD_PPAGEMISC };

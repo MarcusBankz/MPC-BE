@@ -115,6 +115,27 @@ BOOL CPPageMisc::OnInitDialog()
 	return TRUE;
 }
 
+void CPPageMisc::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	m_fPreventMinimize = s.fPreventMinimize;
+	m_bHideWindowedMousePointer = s.bHideWindowedMousePointer;
+	m_bShowZeroHours = s.bShowZeroHours;
+	m_nMinMPlsDuration = s.nMinMPlsDuration;
+	m_fLCDSupport = s.fLCDSupport;
+	m_bWinMediaControls = s.bWinMediaControls;
+	m_fMiniDump = s.fMiniDump;
+	m_cbFFmpegExePath.ResetContent();
+	m_cbFFmpegExePath.AddString(L"ffmpeg.exe");
+	if (s.strFFmpegExePath.CompareNoCase(L"ffmpeg.exe") != 0) m_cbFFmpegExePath.AddString(s.strFFmpegExePath);
+	m_cbFFmpegExePath.SelectString(0, s.strFFmpegExePath);
+	m_updaterAutoCheckCtrl.SetCheck(s.bUpdaterAutoCheck);
+	m_nUpdaterDelay = s.nUpdaterDelay;
+	UpdateData(FALSE);
+	SetModified(FALSE);
+}
+
 BOOL CPPageMisc::OnApply()
 {
 	UpdateData();
