@@ -186,6 +186,25 @@ BOOL CPPageInterface::OnInitDialog()
 	return TRUE;
 }
 
+void CPPageInterface::SyncPlaylistDisplay()
+{
+	if (!GetSafeHwnd() || m_pageId != IDD_PREF_PLAYLIST_APPEARANCE) return;
+	const auto& s = AfxGetAppSettings();
+	CheckDlgButton(IDC_CHECK1, s.bShowPlaylistTooltip ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_CHECK2, s.bShowPlaylistSearchBar ? BST_CHECKED : BST_UNCHECKED);
+}
+
+BOOL CPPageInterface::OnCommand(WPARAM w, LPARAM l)
+{
+	if (m_pageId == IDD_PREF_PLAYLIST_APPEARANCE && l && HIWORD(w) == BN_CLICKED
+		&& (LOWORD(w) == IDC_CHECK1 || LOWORD(w) == IDC_CHECK2)) {
+		AfxGetMainFrame()->m_wndPlaylistBar.SetPlaylistDisplayOptions(
+			IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED, IsDlgButtonChecked(IDC_CHECK2) == BST_CHECKED);
+		return TRUE;
+	}
+	return CPPageBase::OnCommand(w, l);
+}
+
 void CPPageInterface::RevertPending()
 {
 	if (!GetSafeHwnd()) return;
@@ -216,6 +235,7 @@ void CPPageInterface::RevertPending()
 	} else if (m_pageId == IDD_PREF_PLAYLIST_APPEARANCE) {
 		m_edPlsFontPercent.SetRange(100, 200);
 		m_edPlsFontPercent = s.iPlsFontPercent;
+		SyncPlaylistDisplay();
 	} else return;
 	UpdateData(FALSE);
 	SetModified(FALSE);

@@ -328,6 +328,8 @@ public:
 	void SetPreferredDockSide(int side);
 	void SetManualFloating(bool floating);
 	void SetHideInFullscreen(bool enabled);
+	void SetPlaylistDisplayOptions(bool tooltips, bool search);
+	void SetPlaylistNavigationOptions(bool nextOnError, bool skipInvalid, bool duration);
 
 	virtual void ReloadTranslatableResources();
 

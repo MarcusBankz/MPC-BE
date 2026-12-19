@@ -70,6 +70,7 @@ class CCompactSettingPrefs : public CPPageBase {
 public:
 	explicit CCompactSettingPrefs(UINT id) : CPPageBase(id), m_id(id) {}
 	void RevertPending();
+	void SyncPlaylistNavigation();
 protected:
 	BOOL OnInitDialog() override;
 	BOOL OnApply() override;
@@ -181,7 +182,7 @@ public:
 	bool modelessOptions = false;
 	void SyncABModes() { m_abPrefs.SyncModes(); }
 	void SyncRepeatMode();
-	void SyncPlaylistDock() { m_playlistDockPrefs.SyncDock(); }
+	void SyncPlaylistDock();
 	BOOL PreTranslateMessage(MSG* msg) override;
 private:
 	CButton m_modelessOK, m_modelessCancel, m_modelessApply;

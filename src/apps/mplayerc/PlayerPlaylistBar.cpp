@@ -2867,6 +2867,31 @@ void CPlayerPlaylistBar::SetManualFloating(bool floating)
 	if (!!IsFloating() != floating) ToggleManualDock();
 }
 
+void CPlayerPlaylistBar::SetPlaylistDisplayOptions(bool tooltips, bool search)
+{
+	auto& s = AfxGetAppSettings();
+	const bool changed = s.bShowPlaylistSearchBar != search;
+	s.bShowPlaylistTooltip = tooltips;
+	s.bShowPlaylistSearchBar = search;
+	if (changed) {
+		ResizeListColumn();
+		TCalcLayout();
+		TCalcREdit();
+		TDrawBar();
+		TDrawSearchBar();
+	}
+	m_pMainFrame->SyncPlaylistDockPreferences();
+}
+
+void CPlayerPlaylistBar::SetPlaylistNavigationOptions(bool nextOnError, bool skipInvalid, bool duration)
+{
+	auto& s = AfxGetAppSettings();
+	s.bPlaylistNextOnError = nextOnError;
+	s.bPlaylistSkipInvalid = skipInvalid;
+	s.bPlaylistDetermineDuration = duration;
+	m_pMainFrame->SyncPlaylistDockPreferences();
+}
+
 void CPlayerPlaylistBar::SetHideInFullscreen(bool enabled)
 {
 	AfxGetAppSettings().bHidePlaylistFullScreen = enabled;
@@ -4044,27 +4069,22 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 			ShellExecuteW(nullptr, nullptr, L"explorer.exe", L"/select,\"" + sCurrentPath + L"\"", nullptr, SW_SHOWNORMAL);
 			break;
 		case M_SHOWTOOLTIP:
-			s.bShowPlaylistTooltip = !s.bShowPlaylistTooltip;
+			SetPlaylistDisplayOptions(!s.bShowPlaylistTooltip, s.bShowPlaylistSearchBar);
 			break;
 		case M_SHOWSEARCHBAR:
-			s.bShowPlaylistSearchBar = !s.bShowPlaylistSearchBar;
-			ResizeListColumn();
-			TCalcLayout();
-			TCalcREdit();
-			TDrawBar();
-			TDrawSearchBar();
+			SetPlaylistDisplayOptions(s.bShowPlaylistTooltip, !s.bShowPlaylistSearchBar);
 			break;
 		case M_HIDEFULLSCREEN:
 			SetHideInFullscreen(!s.bHidePlaylistFullScreen);
 			break;
 		case M_NEXTONERROR:
-			s.bPlaylistNextOnError = !s.bPlaylistNextOnError;
+			SetPlaylistNavigationOptions(!s.bPlaylistNextOnError, s.bPlaylistSkipInvalid, s.bPlaylistDetermineDuration);
 			break;
 		case M_SKIPINVALID:
-			s.bPlaylistSkipInvalid = !s.bPlaylistSkipInvalid;
+			SetPlaylistNavigationOptions(s.bPlaylistNextOnError, !s.bPlaylistSkipInvalid, s.bPlaylistDetermineDuration);
 			break;
 		case M_DURATION:
-			s.bPlaylistDetermineDuration = !s.bPlaylistDetermineDuration;
+			SetPlaylistNavigationOptions(s.bPlaylistNextOnError, s.bPlaylistSkipInvalid, !s.bPlaylistDetermineDuration);
 			break;
 	}
 }

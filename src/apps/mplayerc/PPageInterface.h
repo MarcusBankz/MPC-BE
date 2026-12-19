@@ -34,6 +34,8 @@ class CPPageInterface : public CPPageBase
 public:
 	explicit CPPageInterface(UINT id = IDD_PPAGEINTERFACE);
 	void RevertPending();
+	void SyncPlaylistDisplay();
+	BOOL OnCommand(WPARAM w, LPARAM l) override;
 	virtual ~CPPageInterface();
 
 	enum { IDD = IDD_PPAGEINTERFACE };

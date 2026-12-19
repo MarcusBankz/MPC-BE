@@ -242,6 +242,22 @@ BOOL CCompactPlaylistDockPrefs::OnCommand(WPARAM w, LPARAM l)
 	return CPPageBase::OnCommand(w, l);
 }
 
+void CPPageSheet::SyncPlaylistDock()
+{
+	m_playlistDockPrefs.SyncDock();
+	m_playlistAppearancePrefs.SyncPlaylistDisplay();
+	m_playlistNavPrefs.SyncPlaylistNavigation();
+}
+
+void CCompactSettingPrefs::SyncPlaylistNavigation()
+{
+	if (!GetSafeHwnd() || m_id != IDD_PREF_PLAYLIST_NAV) return;
+	const auto& s = AfxGetAppSettings();
+	CheckDlgButton(IDC_CHECK1, s.bPlaylistNextOnError ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_CHECK2, s.bPlaylistSkipInvalid ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_CHECK3, s.bPlaylistDetermineDuration ? BST_CHECKED : BST_UNCHECKED);
+}
+
 void CCompactSettingPrefs::RevertPending()
 {
 	if (!GetSafeHwnd()) return;
@@ -257,6 +273,7 @@ void CCompactSettingPrefs::RevertPending()
 		combo->AddString(ResStr(IDS_ADDTOPLS_FROMDIR_ALL));
 		combo->SetCurSel(s.nAddSimilarFiles);
 		CheckDlgButton(IDC_CHECK7, s.fDontUseSearchInFolder ? BST_CHECKED : BST_UNCHECKED);
+		SyncPlaylistNavigation();
 	} else if (m_id == IDD_PREF_SPEED) {
 		FillCombo(IDC_COMBOSPEEDSTEP, s.nSpeedStep, true);
 		CheckDlgButton(IDC_CHECK9, s.bSpeedNotReset ? BST_CHECKED : BST_UNCHECKED);
@@ -273,6 +290,13 @@ void CCompactSettingPrefs::RevertPending()
 
 BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 {
+	if (!m_loading && m_id == IDD_PREF_PLAYLIST_NAV && l && HIWORD(w) == BN_CLICKED
+		&& (LOWORD(w) == IDC_CHECK1 || LOWORD(w) == IDC_CHECK2 || LOWORD(w) == IDC_CHECK3)) {
+		AfxGetMainFrame()->m_wndPlaylistBar.SetPlaylistNavigationOptions(
+			IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED, IsDlgButtonChecked(IDC_CHECK2) == BST_CHECKED,
+			IsDlgButtonChecked(IDC_CHECK3) == BST_CHECKED);
+		return TRUE;
+	}
 	if (!m_loading && l) {
 		if (m_id == IDD_PREF_SEEKING && LOWORD(w) == IDC_BUTTON1 && HIWORD(w) == BN_CLICKED) {
 			SetDlgItemInt(IDC_EDIT1, DEFAULT_JUMPDISTANCE_1, FALSE);
@@ -582,9 +606,9 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Tray icon | Process priority above normal | Network timeouts | Connection | Receiving data" },
 		{ IDD_PREF_TRANSFORM, L"Remember video rotation between videos" },
 		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Hide playlist in fullscreen" },
-		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Search in folder | Previous | Next | Similar files" },
+		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Search in folder | Previous | Next | Similar files | Next on error | Skip invalid files | Determine duration" },
 		{ IDD_PREF_TOOLBAR, L"Controls size | Toolbar size" },
-		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size" },
+		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size | Show tooltips | Show search bar" },
 		{ IDD_PREF_HISTORY, L"History | Keep history | Maximum number of entries | Number of recent files | Remember DVD position | Remember file position | Remember last Pan-n-Scan Zoom | Remember main playlist | Remember selected tracks in playlist | Display title for URL in recent files" },
 		{ IDD_PREF_STORAGE, L"Location of settings | Windows registry | User profile | Player folder | Reset All Settings | Export Settings" },
 		{ IDD_PREF_MENUS, L"Title bar text | Disable Open Disc menu" },
