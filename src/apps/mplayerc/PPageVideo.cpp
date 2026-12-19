@@ -54,8 +54,8 @@ static HRESULT IsRendererAvailable(int VideoRendererType)
 }
 
 IMPLEMENT_DYNAMIC(CPPageVideo, CPPageBase)
-CPPageVideo::CPPageVideo()
-	: CPPageBase(CPPageVideo::IDD, CPPageVideo::IDD)
+CPPageVideo::CPPageVideo(UINT id)
+	: CPPageBase(id), m_pageId(id)
 {
 }
 
@@ -66,6 +66,14 @@ CPPageVideo::~CPPageVideo()
 void CPPageVideo::DoDataExchange(CDataExchange* pDX)
 {
 	__super::DoDataExchange(pDX);
+	if (m_pageId == IDD_PREF_VIDEO_SIZING) {
+		DDX_Control(pDX, IDC_COMBO8, m_cbFrameMode);
+		DDX_Control(pDX, IDC_CHECK7, m_chkNoSmallUpscale);
+		DDX_Control(pDX, IDC_CHECK8, m_chkNoSmallDownscale);
+	
+		m_iEvrBuffers = std::clamp(m_iEvrBuffers, RS_EVRBUFFERS_MIN, RS_EVRBUFFERS_MAX);
+		return;
+	}
 	DDX_Control(pDX, IDC_VIDRND_COMBO, m_cbVideoRenderer);
 	DDX_Control(pDX, IDC_D3D9DEVICE_COMBO, m_cbD3D9RenderDevice);
 	DDX_Control(pDX, IDC_COMBO3, m_cbDX9PresentMode);
@@ -81,11 +89,7 @@ void CPPageVideo::DoDataExchange(CDataExchange* pDX)
 	DDX_Text(pDX, IDC_EVR_BUFFERS, m_iEvrBuffers);
 	DDX_Control(pDX, IDC_SPIN1, m_spnEvrBuffers);
 	DDX_Control(pDX, IDC_CHECK2, m_chkMPCVRFullscreenControl);
-	DDX_Control(pDX, IDC_COMBO8, m_cbFrameMode);
-	DDX_Control(pDX, IDC_CHECK7, m_chkNoSmallUpscale);
-	DDX_Control(pDX, IDC_CHECK8, m_chkNoSmallDownscale);
 
-	m_iEvrBuffers = std::clamp(m_iEvrBuffers, RS_EVRBUFFERS_MIN, RS_EVRBUFFERS_MAX);
 }
 
 BEGIN_MESSAGE_MAP(CPPageVideo, CPPageBase)
@@ -104,6 +108,24 @@ END_MESSAGE_MAP()
 BOOL CPPageVideo::OnInitDialog()
 {
 	__super::OnInitDialog();
+	if (m_pageId == IDD_PREF_VIDEO_SIZING) {
+		const auto& s = AfxGetAppSettings();
+		m_cbFrameMode.AddString(ResStr(IDS_FRAME_HALF));
+		m_cbFrameMode.AddString(ResStr(IDS_FRAME_NORMAL));
+		m_cbFrameMode.AddString(ResStr(IDS_FRAME_DOUBLE));
+		m_cbFrameMode.AddString(ResStr(IDS_FRAME_STRETCH));
+		m_cbFrameMode.AddString(ResStr(IDS_FRAME_FROMINSIDE));
+		m_cbFrameMode.AddString(ResStr(IDS_FRAME_FROMOUTSIDE));
+		m_cbFrameMode.AddString(ResStr(IDS_FRAME_ZOOM1));
+		m_cbFrameMode.AddString(ResStr(IDS_FRAME_ZOOM2));
+		m_cbFrameMode.SetCurSel(s.iDefaultVideoSize);
+	
+		m_chkNoSmallUpscale.SetCheck(s.bNoSmallUpscale);
+		m_chkNoSmallDownscale.SetCheck(s.bNoSmallDownscale);
+		OnFrameModeChange();
+		SetModified(FALSE);
+		return TRUE;
+	}
 
 	SetCursor(m_hWnd, IDC_VIDRND_COMBO, IDC_HAND);
 	SetCursor(m_hWnd, IDC_D3D9DEVICE_COMBO, IDC_HAND);
@@ -262,19 +284,16 @@ BOOL CPPageVideo::OnInitDialog()
 
 	m_chkMPCVRFullscreenControl.SetCheck(rs.ExtraSets.bMPCVRFullscreenControl);
 
-	m_cbFrameMode.AddString(ResStr(IDS_FRAME_HALF));
-	m_cbFrameMode.AddString(ResStr(IDS_FRAME_NORMAL));
-	m_cbFrameMode.AddString(ResStr(IDS_FRAME_DOUBLE));
-	m_cbFrameMode.AddString(ResStr(IDS_FRAME_STRETCH));
-	m_cbFrameMode.AddString(ResStr(IDS_FRAME_FROMINSIDE));
-	m_cbFrameMode.AddString(ResStr(IDS_FRAME_FROMOUTSIDE));
-	m_cbFrameMode.AddString(ResStr(IDS_FRAME_ZOOM1));
-	m_cbFrameMode.AddString(ResStr(IDS_FRAME_ZOOM2));
-	m_cbFrameMode.SetCurSel(s.iDefaultVideoSize);
-
-	m_chkNoSmallUpscale.SetCheck(s.bNoSmallUpscale);
-	m_chkNoSmallDownscale.SetCheck(s.bNoSmallDownscale);
-	OnFrameModeChange();
+	// Framing is now configured on the separate Video Sizing page.
+	for (UINT id : {IDC_COMBO8, IDC_CHECK7, IDC_CHECK8}) {
+		if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
+	}
+	CRect band(0, 208, 220, 264); MapDialogRect(&band);
+	for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
+		if (child->GetDlgCtrlID() != IDC_STATIC) continue;
+		CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
+		if (band.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
+	}
 
 	UpdateData(TRUE);
 	SetModified(FALSE);
@@ -282,9 +301,28 @@ BOOL CPPageVideo::OnInitDialog()
 	return TRUE;  // return TRUE unless you set the focus to a control
 }
 
+void CPPageVideo::RevertPending()
+{
+	if (!GetSafeHwnd() || m_pageId != IDD_PREF_VIDEO_SIZING) return;
+	const auto& s = AfxGetAppSettings();
+	m_cbFrameMode.SetCurSel(s.iDefaultVideoSize);
+	m_chkNoSmallUpscale.SetCheck(s.bNoSmallUpscale);
+	m_chkNoSmallDownscale.SetCheck(s.bNoSmallDownscale);
+	OnFrameModeChange();
+	SetModified(FALSE);
+}
+
 BOOL CPPageVideo::OnApply()
 {
-	UpdateData();
+	if (!UpdateData()) return FALSE;
+	if (m_pageId == IDD_PREF_VIDEO_SIZING) {
+		auto& s = AfxGetAppSettings();
+		if (m_cbFrameMode.GetCurSel() != CB_ERR) s.iDefaultVideoSize = m_cbFrameMode.GetCurSel();
+		s.bNoSmallUpscale = !!m_chkNoSmallUpscale.GetCheck();
+		s.bNoSmallDownscale = !!m_chkNoSmallDownscale.GetCheck();
+		AfxGetMainFrame()->ApplyExraRendererSettings();
+		return CPPageBase::OnApply();
+	}
 
 	CAppSettings& s = AfxGetAppSettings();
 	CRenderersSettings& rs = s.m_VRSettings;
@@ -310,9 +348,6 @@ BOOL CPPageVideo::OnApply()
 
 	rs.ExtraSets.bMPCVRFullscreenControl = !!m_chkMPCVRFullscreenControl.GetCheck();
 
-	s.iDefaultVideoSize = m_cbFrameMode.GetCurSel();
-	s.bNoSmallUpscale = !!m_chkNoSmallUpscale.GetCheck();
-	s.bNoSmallDownscale = !!m_chkNoSmallDownscale.GetCheck();
 
 	AfxGetMainFrame()->ApplyExraRendererSettings();
 
@@ -536,6 +571,15 @@ void CPPageVideo::OnFrameModeChange()
 
 void CPPageVideo::OnBnClickedDefault()
 {
+	if (m_pageId == IDD_PREF_VIDEO_SIZING) {
+		m_cbFrameMode.SetCurSel(ID_VIEW_VF_FROMINSIDE - ID_VIEW_VF_HALF);
+		m_chkNoSmallUpscale.SetCheck(BST_UNCHECKED);
+		m_chkNoSmallUpscale.EnableWindow(TRUE);
+		m_chkNoSmallDownscale.SetCheck(BST_UNCHECKED);
+		m_chkNoSmallDownscale.EnableWindow(TRUE);
+		SetModified();
+		return;
+	}
 	m_bD3D9RenderDevice = FALSE;
 	m_bResetDevice = FALSE;
 	m_iEvrBuffers = RS_EVRBUFFERS_DEF;
@@ -561,11 +605,6 @@ void CPPageVideo::OnBnClickedDefault()
 
 	m_chkMPCVRFullscreenControl.SetCheck(BST_UNCHECKED);
 
-	m_cbFrameMode.SetCurSel(ID_VIEW_VF_FROMINSIDE - ID_VIEW_VF_HALF);
-	m_chkNoSmallUpscale.SetCheck(BST_UNCHECKED);
-	m_chkNoSmallUpscale.EnableWindow(TRUE);
-	m_chkNoSmallDownscale.SetCheck(BST_UNCHECKED);
-	m_chkNoSmallDownscale.EnableWindow(TRUE);
 
 	Invalidate();
 	SetModified();

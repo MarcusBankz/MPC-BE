@@ -293,7 +293,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_repeatPrefs);
 	AddPage(&m_abPrefs);
 	AddPage(&m_dvd);
-	AddPage(&m_video);
+	AddPage(&m_videoSizingPrefs);
 	AddPage(&m_transformPrefs);
 	AddPage(&m_color);
 	AddPage(&m_sync);
@@ -307,6 +307,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_osd);
 	AddPage(&m_acceltbl);
 	AddPage(&m_mouse);
+	AddPage(&m_video);
 	AddPage(&m_subMisc);
 	AddPage(&m_internalfilters);
 	AddPage(&m_externalfilters);
@@ -383,7 +384,7 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Playback::Repeat & Shuffle",
 			L"Playback::A/B Segments",
 			L"Playback::DVD & Blu-ray",
-			L"Video::Video Rendering & Sizing",
+			L"Video::Video Sizing & Aspect Ratio",
 			L"Video::Video Transformations",
 			L"Video::Color Adjustments",
 			L"Video::Synchronization",
@@ -397,6 +398,7 @@ BOOL CPPageSheet::OnInitDialog()
 			L"OSD::General Behavior & Layout",
 			L"Controls::Keyboard & Hotkeys",
 			L"Controls::Mouse Controls",
+			L"Filters & Renderers::Video Rendering",
 			L"Filters & Renderers::Subtitle Rendering",
 			L"Filters & Renderers::Internal Filters",
 			L"Filters & Renderers::External Filters",
@@ -540,7 +542,8 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEINTERNALFILTERS, L"If you would like to use the stand-alone version from these filters or a some other replacement, disable them here. | AVI Splitter\\nconfiguration | MPEG Splitter\\nconfiguration | Matroska Splitter\\nconfiguration | CDDA Reader\\nconfiguration | VTS(IFO) Reader\\nconfiguration | Video decoder\\nconfiguration | DVD-Video\\ndecoder\\nconfiguration | Audio decoder\\nconfiguration | Buffer length: | sec." },
 		{ IDD_PPAGEFILTERSPRIORITY, L"Source Filters | HTTP: | UDP: | AVI: | MKV: | MPEG-TS: | MPEG-PS: | MP4: | FLV: | WMV: | To use this functionality, add the desired source filters to 'External Filters' and click 'Apply'. After that, you can specify the desired source filter for a specific file format." },
 		{ IDD_PPAGELOGO, L"Internal: | External: | Browse..." },
-		{ IDD_PPAGEVIDEO, L"Video renderer | Properties | EVR-CP and EVR Sync settings | Select D3D9 Render Device | Exclusive full screen on an additional window | 10-bit RGB output | Reset when changing display | EVR Buffers: | Surface format: | Resizer: | Downscaling <50%: | Output range: | MPC Video Renderer settings | Exclusive full screen on an additional window (experimental) | Framing | Default mode: | Do not scale at small frame size increases | Do not scale at small frame size decreases | Default | Presentation mode:" },
+		{ IDD_PREF_VIDEO_SIZING, L"Framing | Default mode | Do not scale at small frame size increases | Do not scale at small frame size decreases | Default" },
+		{ IDD_PPAGEVIDEO, L"Video renderer | Properties | EVR-CP and EVR Sync settings | Select D3D9 Render Device | Exclusive full screen on an additional window | 10-bit RGB output | Reset when changing display | EVR Buffers: | Surface format: | Resizer: | Downscaling <50%: | Output range: | MPC Video Renderer settings | Exclusive full screen on an additional window (experimental) | Default | Presentation mode:" },
 		{ IDD_PPAGEYOUTUBE, L"Preferred video format: | 50/60 fps | HDR | Preferred audio format: | Preferred audio track language: | Load playlist | Use the built-in YouTube playlist parser | yt-dlp | Executable file: | Select max bitrate | AceStream address: | MatriX (TorrServer) address: | User agent: | Default" },
 		{ IDD_PPAGEWEBSERVER, L"Listen on port: | Image quality %: | Enable compression | Allow access from localhost only | Enable preview | Print debug information | Launch in web browser... | Serve pages from: | Browse... | Deploy... | Default page: | CGI handlers: (.ext1=path1;.ext2=path2;...)" },
 		{ IDD_PPAGECOLOR, L"Color controls (for EVR, madVR and MPC VR) | Brightness | Contrast | Hue | Saturation | Reset | Color Management | (for EVR-CP, surface 10/16-bit) | Input type: | Ambient Light: | Rendering Intent:" },
@@ -680,7 +683,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_transformPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -695,7 +698,8 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F02 && reinterpret_cast<HWND>(lParam) == m_revertPage.GetSafeHwnd()) {
 			if (GetActivePage() == &m_abPrefs && m_abPrefs.HasPending()) m_abPrefs.RevertPending();
 			else if (m_revertPage.IsWindowEnabled()) {
-				if (GetActivePage() == &m_transformPrefs) m_transformPrefs.RevertPending();
+				if (GetActivePage() == &m_videoSizingPrefs) m_videoSizingPrefs.RevertPending();
+				else if (GetActivePage() == &m_transformPrefs) m_transformPrefs.RevertPending();
 				else if (GetActivePage() == &m_playlistNavPrefs) m_playlistNavPrefs.RevertPending();
 				else if (GetActivePage() == &m_toolbarPrefs) m_toolbarPrefs.RevertPending();
 				else if (GetActivePage() == &m_playlistAppearancePrefs) m_playlistAppearancePrefs.RevertPending();

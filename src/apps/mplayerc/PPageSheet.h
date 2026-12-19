@@ -140,6 +140,7 @@ private:
 	CPPageCapture         m_tuner;
 	CPPageYoutube         m_youtube;
 	CPPageVideo           m_video;
+	CPPageVideo m_videoSizingPrefs{IDD_PREF_VIDEO_SIZING};
 	CPPageColor           m_color;
 	CPPageSync            m_sync;
 	CPPageFullscreen      m_fullscreen;

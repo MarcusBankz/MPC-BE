@@ -31,6 +31,7 @@ class CPPageVideo : public CPPageBase
 	DECLARE_DYNAMIC(CPPageVideo)
 
 private:
+	UINT m_pageId;
 	enum { IDD = IDD_PPAGEVIDEO };
 
 	CStringArray m_D3D9GUIDNames;
@@ -60,7 +61,8 @@ private:
 	BOOL m_bResetDevice = FALSE;
 
 public:
-	CPPageVideo();
+	explicit CPPageVideo(UINT id = IDD_PPAGEVIDEO);
+	void RevertPending();
 	virtual ~CPPageVideo();
 
 protected:
