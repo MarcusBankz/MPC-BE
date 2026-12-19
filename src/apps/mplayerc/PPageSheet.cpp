@@ -357,7 +357,11 @@ void CCompactSettingPrefs::RevertPending()
 	if (!GetSafeHwnd()) return;
 	m_loading = true;
 	const auto& s = AfxGetAppSettings();
-	if (m_id == IDD_PREF_SUB_POSITION) {
+	if (m_id == IDD_PREF_REMOTE) {
+		CheckDlgButton(IDC_CHECK1, s.bWinLirc ? BST_CHECKED : BST_UNCHECKED);
+		SetDlgItemText(IDC_EDIT1, s.strWinLircAddr);
+		GetDlgItem(IDC_EDIT1)->EnableWindow(s.bWinLirc);
+	} else if (m_id == IDD_PREF_SUB_POSITION) {
 		CheckDlgButton(IDC_CHECK3, s.fOverridePlacement ? BST_CHECKED : BST_UNCHECKED);
 		SetDlgItemInt(IDC_EDIT2, s.nHorPos, TRUE);
 		SetDlgItemInt(IDC_EDIT3, s.nVerPos, TRUE);
@@ -398,6 +402,9 @@ void CCompactSettingPrefs::RevertPending()
 BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 {
 	if (!m_loading && l && HIWORD(w) == BN_CLICKED) {
+		if (m_id == IDD_PREF_REMOTE && LOWORD(w) == IDC_CHECK1) {
+			GetDlgItem(IDC_EDIT1)->EnableWindow(IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED);
+		}
 		if (m_id == IDD_PREF_SUB_POSITION && LOWORD(w) == IDC_CHECK3) {
 			const bool enabled = IsDlgButtonChecked(IDC_CHECK3) == BST_CHECKED;
 			GetDlgItem(IDC_EDIT2)->EnableWindow(enabled);
@@ -459,7 +466,12 @@ BOOL CCompactSettingPrefs::OnSetActive()
 BOOL CCompactSettingPrefs::OnApply()
 {
 	auto& s = AfxGetAppSettings();
-	if (m_id == IDD_PREF_SUB_POSITION) {
+	if (m_id == IDD_PREF_REMOTE) {
+		s.bWinLirc = IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED;
+		GetDlgItemText(IDC_EDIT1, s.strWinLircAddr);
+		if (s.bWinLirc) s.WinLircClient.Connect(s.strWinLircAddr);
+		else s.WinLircClient.DisConnect();
+	} else if (m_id == IDD_PREF_SUB_POSITION) {
 		BOOL validX = FALSE, validY = FALSE;
 		const int x = static_cast<int>(GetDlgItemInt(IDC_EDIT2, &validX, TRUE));
 		const int y = static_cast<int>(GetDlgItemInt(IDC_EDIT3, &validY, TRUE));
@@ -562,6 +574,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_osdInfoPrefs);
 	AddPage(&m_acceltbl);
 	AddPage(&m_mouse);
+	AddPage(&m_remotePrefs);
 	AddPage(&m_video);
 	AddPage(&m_videoDecodingPrefs);
 	AddPage(&m_audioDecodingPrefs);
@@ -569,6 +582,10 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_internalfilters);
 	AddPage(&m_externalfilters);
 	AddPage(&m_filterspriority);
+	AddPage(&m_perfPlayback);
+	AddPage(&m_perfRAM);
+	AddPage(&m_perfGPU);
+	AddPage(&m_perfMemory);
 	AddPage(&m_youtube);
 	AddPage(&m_webserver);
 	AddPage(&m_tuner);
@@ -660,6 +677,7 @@ BOOL CPPageSheet::OnInitDialog()
 			L"OSD::Displayed Information & Notifications",
 			L"Controls::Keyboard & Hotkeys",
 			L"Controls::Mouse Controls",
+			L"Controls::Remote Control",
 			L"Filters & Renderers::Video Rendering",
 			L"Filters & Renderers::Video Decoding",
 			L"Filters & Renderers::Audio Decoding",
@@ -667,6 +685,10 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Filters & Renderers::Internal Filters",
 			L"Filters & Renderers::External Filters",
 			L"Filters & Renderers::Source Filter Priority",
+			L"Performance::Playback & Video Switching",
+			L"Performance::RAM Preloading",
+			L"Performance::GPU Preloading",
+			L"Performance::Memory & Resource Management",
 			L"Advanced::Online Video",
 			L"Advanced::Web Server",
 			L"Advanced::Capture & Tuner",
@@ -791,6 +813,11 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEDVD, L"Location of the DVD drive or the \"\"VIDEO_TS\"\" folder | Default | User defined path: | Preferred language for DVD Navigator | Menu | Audio | Subtitles | Additional settings | Allow closed captions in 'Line 21 Decoder' | Start playback from Main Title" },
 		{ IDD_PREF_SPEED, L"Playback speed increments | Do not reset speed for session" },
 		{ IDD_PREF_VOLUME_STEPS, L"Volume | Balance | Amplification | Maximum volume | Allow dangerous levels | Small | Medium | Large | Volume increments" },
+		{ IDD_PREF_REMOTE, L"WinLIRC | Remote control | Server address | Remote command assignments" },
+		{ IDD_PREF_PERF_PLAYBACK, L"Coming in V3 | Playback & Video Switching | Performance" },
+		{ IDD_PREF_PERF_RAM, L"Coming in V3 | RAM Preloading | Memory limit | Delay | Duration" },
+		{ IDD_PREF_PERF_GPU, L"Coming in V3 | GPU Preloading" },
+		{ IDD_PREF_PERF_MEMORY, L"Coming in V3 | Memory & Resource Management" },
 		{ IDD_PREF_SUB_POSITION, L"Override placement | Horizontal | Vertical | Position & Sizing" },
 		{ IDD_PREF_SUB_SYNC, L"Subtitle delay interval | Synchronization | milliseconds | Current delay | Set now" },
 		{ IDD_PREF_OSD_INFO, L"Remaining time | Local time | Media filename | Displayed Information & Notifications" },
@@ -805,7 +832,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEOSD, L"Show OSD | Show name of media file | Show seek time | Font: | Background: | Transparent: | Border Size: | Shadow | Anti-aliasing | Default" },
 		{ IDD_PPAGEWINDOWSIZE, L"Window size at startup | Standard window size | Remember last window size | Set specified window size | Set specified video area | Current size | After starting playback | not change | scale to video size | fit window to screen | Larger only | Return initial window position and size after closing file | Remember last window position | Limit window proportions on resize | Snap to desktop edges" },
 		{ IDD_PPAGEEXTERNALFILTERS, L"Add Filter... | Remove | Prefer | Block | Set merit: | Down | Add Media Type... | Add Sub Type... | Delete | Reset List" },
-		{ IDD_PPAGEACCELTBL, L"Filter: | WinLIRC: | uICE: | Global Media Keys | Select All | Reset Selected" },
+		{ IDD_PPAGEACCELTBL, L"Filter: | Remote command assignments | Global Media Keys | Select All | Reset Selected" },
 		{ IDD_PPAGESUBSTYLE, L"Font | Spacing | Angle (z,°) | Scale (x,%) | Scale (y,%) | Border Style | Outline | Opaque box | Border width | Shadow depth | Screen Alignment && Margins | Left | Right | Top | Bottom | Position subtitles relative to the video frame | Colors && Transparency | Primary | PRI | Secondary | SEC | OUTL | Shadow | SHAD | Link alpha channels | Reset" },
 		{ IDD_PPAGEMOUSE, L"Left button | Click | If nothing is loaded, open recent file | Double click | Move window by the video area | Enable long press speed-up | Long press speed | Long press delay | Right click | Default" },
 		{ IDD_PPAGEINTERNALFILTERS, L"Source filters | Buffer length | Splitter configuration | AC3 | AIFF | AMR | AVI | APE | Bink Video | CDDA (Audio CD) | CDXA (VCD/SVCD/XCD) | DirectShow Media | DSD (DSF/DFF) | DTS/DTS-HD | DVD Video Title Set | FLAC | FLIC animation | FLV | Matroska/WebM | MP4/MOV | MPEG Audio | MPEG PS/TS/PVA | MusePack | Ogg/Opus/Speex | RAW Video | RealMedia | RoQ | SHOUTcast | Std input | TAK | TTA | WAV/Wave64/RF64 | WavPack | UDP/HTTP | DVR Video" },
@@ -950,7 +977,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_subPositionPrefs || GetActivePage() == &m_subSyncPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_remotePrefs || GetActivePage() == &m_subPositionPrefs || GetActivePage() == &m_subSyncPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -971,6 +998,7 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				else if (GetActivePage() == &m_repeatPrefs) m_repeatPrefs.RevertPending();
 				else if (GetActivePage() == &m_videoSizingPrefs) m_videoSizingPrefs.RevertPending();
 				else if (GetActivePage() == &m_transformPrefs) m_transformPrefs.RevertPending();
+				else if (GetActivePage() == &m_remotePrefs) m_remotePrefs.RevertPending();
 				else if (GetActivePage() == &m_subPositionPrefs) m_subPositionPrefs.RevertPending();
 				else if (GetActivePage() == &m_subSyncPrefs) m_subSyncPrefs.RevertPending();
 				else if (GetActivePage() == &m_audioTrackPrefs) m_audioTrackPrefs.RevertPending();

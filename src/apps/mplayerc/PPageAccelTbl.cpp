@@ -564,6 +564,9 @@ BOOL CPPageAccelTbl::OnInitDialog()
 	UpdateData(FALSE);
 
 	{
+		GetDlgItem(IDC_CHECK1)->ShowWindow(SW_HIDE);
+		GetDlgItem(IDC_STATICLINK)->ShowWindow(SW_HIDE);
+		GetDlgItem(IDC_EDIT1)->ShowWindow(SW_HIDE);
 		GetDlgItem(IDC_CHECK9)->ShowWindow(SW_HIDE);
 		GetDlgItem(IDC_STATICLINK2)->ShowWindow(SW_HIDE);
 		GetDlgItem(IDC_EDIT2)->ShowWindow(SW_HIDE);
@@ -638,11 +641,6 @@ BOOL CPPageAccelTbl::OnApply()
 
 	GetParentFrame()->m_hAccelTable = s.hAccel;
 
-	s.bWinLirc = !!m_bWinLirc;
-	s.strWinLircAddr = m_WinLircAddr;
-	if (s.bWinLirc) {
-		s.WinLircClient.Connect(m_WinLircAddr);
-	}
 	s.bGlobalMedia = !!m_bGlobalMedia;
 
 	AfxGetMyApp()->RegisterHotkeys();
@@ -915,7 +913,6 @@ HBRUSH CPPageAccelTbl::OnCtlColor(CDC* pDC, CWnd* pWnd, UINT nCtlColor)
 
 BOOL CPPageAccelTbl::OnSetActive()
 {
-	m_nStatusTimerID = SetTimer(1, 1000, nullptr);
 
 	return CPPageBase::OnSetActive();
 }
@@ -929,12 +926,6 @@ BOOL CPPageAccelTbl::OnKillActive()
 
 void CPPageAccelTbl::OnCancel()
 {
-	CAppSettings& s = AfxGetAppSettings();
-
-	if (!s.bWinLirc) {
-		s.WinLircClient.DisConnect();
-	}
-
 	__super::OnCancel();
 }
 

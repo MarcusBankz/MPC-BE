@@ -549,6 +549,67 @@ BEGIN
     LTEXT "These controls use the same immediate actions as the playback menu.",IDC_STATIC,10,74,276,20
 END
 
+IDD_PREF_REMOTE DIALOGEX 0, 0, 296, 264
+STYLE DS_SETFONT | WS_CHILD
+CAPTION "Remote Control"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    GROUPBOX "WinLIRC",IDC_STATIC,5,5,286,60
+    CONTROL "Enable WinLIRC",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,17,270,10
+    LTEXT "Server address:",IDC_STATIC,10,35,100,10
+    EDITTEXT IDC_EDIT1,115,33,169,14,ES_AUTOHSCROLL
+    LTEXT "Per-command remote assignments remain in Keyboard & Hotkeys.",IDC_STATIC,10,75,276,25
+    LTEXT "uICE is not available in the current native implementation.",IDC_STATIC,10,105,276,20
+END
+
+IDD_PREF_PERF_PLAYBACK DIALOGEX 0, 0, 296, 264
+STYLE DS_SETFONT | WS_CHILD
+CAPTION "Playback & Video Switching"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    LTEXT "Coming in V3 - not yet implemented",IDC_STATIC,10,10,276,14
+    GROUPBOX "Illustrative controls only",IDC_STATIC,5,30,286,105
+    CONTROL "Optimize playback transitions",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_DISABLED,10,45,270,10
+    LTEXT "These controls are disabled. No settings are stored or applied in V2.",IDC_STATIC,10,145,276,24
+END
+
+IDD_PREF_PERF_RAM DIALOGEX 0, 0, 296, 264
+STYLE DS_SETFONT | WS_CHILD
+CAPTION "RAM Preloading"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    LTEXT "Coming in V3 - not yet implemented",IDC_STATIC,10,10,276,14
+    GROUPBOX "Illustrative controls only",IDC_STATIC,5,30,286,105
+    CONTROL "Enable RAM preloading",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_DISABLED,10,45,270,10
+    LTEXT "Delay: 5 seconds",IDC_STATIC,10,63,270,10
+    LTEXT "Duration: 4 seconds",IDC_STATIC,10,79,270,10
+    LTEXT "Memory limit: 128 MB",IDC_STATIC,10,95,270,10
+    LTEXT "These controls are disabled. No settings are stored or applied in V2.",IDC_STATIC,10,145,276,24
+END
+
+IDD_PREF_PERF_GPU DIALOGEX 0, 0, 296, 264
+STYLE DS_SETFONT | WS_CHILD
+CAPTION "GPU Preloading"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    LTEXT "Coming in V3 - not yet implemented",IDC_STATIC,10,10,276,14
+    GROUPBOX "Illustrative controls only",IDC_STATIC,5,30,286,105
+    CONTROL "Enable GPU preloading",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_DISABLED,10,45,270,10
+    LTEXT "GPU limits to be determined after RAM evaluation.",IDC_STATIC,10,65,270,22
+    LTEXT "These controls are disabled. No settings are stored or applied in V2.",IDC_STATIC,10,145,276,24
+END
+
+IDD_PREF_PERF_MEMORY DIALOGEX 0, 0, 296, 264
+STYLE DS_SETFONT | WS_CHILD
+CAPTION "Memory & Resource Management"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    LTEXT "Coming in V3 - not yet implemented",IDC_STATIC,10,10,276,14
+    GROUPBOX "Illustrative controls only",IDC_STATIC,5,30,286,105
+    CONTROL "Enable resource management",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_DISABLED,10,45,270,10
+    LTEXT "These controls are disabled. No settings are stored or applied in V2.",IDC_STATIC,10,145,276,24
+END
+
 IDD_PREF_AUDIO_TRACKS DIALOGEX 0, 0, 296, 264
 STYLE DS_SETFONT | WS_CHILD
 CAPTION "Track Selection & Synchronization"

@@ -182,6 +182,11 @@ private:
 	CCompactSettingPrefs m_subPositionPrefs{IDD_PREF_SUB_POSITION};
 	CCompactSettingPrefs m_subSyncPrefs{IDD_PREF_SUB_SYNC};
 	CCompactSettingPrefs m_osdInfoPrefs{IDD_PREF_OSD_INFO};
+	CCompactSettingPrefs m_remotePrefs{IDD_PREF_REMOTE};
+	CPPageBase m_perfPlayback{IDD_PREF_PERF_PLAYBACK};
+	CPPageBase m_perfRAM{IDD_PREF_PERF_RAM};
+	CPPageBase m_perfGPU{IDD_PREF_PERF_GPU};
+	CPPageBase m_perfMemory{IDD_PREF_PERF_MEMORY};
 	CPPageSubtitles       m_subtitles;
 	CPPageSubRend         m_subMisc;
 	CPPageSubStyle        m_substyle;
