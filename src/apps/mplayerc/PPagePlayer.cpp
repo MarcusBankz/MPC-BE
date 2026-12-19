@@ -58,7 +58,6 @@ void CPPagePlayer::DoDataExchange(CDataExchange* pDX)
 	} else {
 		DDX_Radio(pDX, IDC_RADIO1,   m_iMultipleInst);
 		DDX_Check(pDX, IDC_CHECK10,  m_bHideCDROMsSubMenu);
-		DDX_Check(pDX, IDC_CHECK9,   m_bPriority);
 		DDX_Control(pDX, IDC_EDIT2,  m_edtNetworkTimeout);
 		DDX_Control(pDX, IDC_SPIN2,  m_spnNetworkTimeout);
 		DDX_Control(pDX, IDC_EDIT4,  m_edtNetworkReceiveTimeout);
@@ -141,7 +140,7 @@ BOOL CPPagePlayer::OnInitDialog()
 	} else {
 		// Keep legacy localized resources, but hide migrated sections.
 		const UINT ids[] = {IDC_RADIO4, IDC_RADIO5, IDC_RADIO6, IDC_COMBO1, IDC_COMBO2,
-			IDC_CHECK11, IDC_CHECK1, IDC_DVD_POS, IDC_FILE_POS, IDC_CHECK2, IDC_CHECK4,
+			IDC_CHECK9, IDC_CHECK11, IDC_CHECK1, IDC_DVD_POS, IDC_FILE_POS, IDC_CHECK2, IDC_CHECK4,
 			IDC_EDIT3, IDC_SPIN3, IDC_EDIT1, IDC_SPIN1, IDC_EDIT2, IDC_EDIT4, IDC_SPIN2, IDC_SPIN4, IDC_CHECK3};
 		for (UINT id : ids) if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
 		CRect left(0, 77, 122, 191), history(123, 0, 296, 134);
@@ -183,7 +182,6 @@ void CPPagePlayer::RevertPending()
 	} else {
 		m_iMultipleInst = s.iMultipleInst;
 		m_bHideCDROMsSubMenu = s.bHideCDROMsSubMenu;
-		m_bPriority = s.dwPriority != NORMAL_PRIORITY_CLASS;
 		m_edtNetworkTimeout = s.iNetworkTimeout;
 		m_edtNetworkTimeout.SetRange(APP_NETTIMEOUT_MIN, APP_NETTIMEOUT_MAX);
 		m_spnNetworkTimeout.SetRange(APP_NETTIMEOUT_MIN, APP_NETTIMEOUT_MAX);
@@ -284,8 +282,6 @@ BOOL CPPagePlayer::OnApply()
 	
 		s.iMultipleInst = m_iMultipleInst;
 		s.bHideCDROMsSubMenu = !!m_bHideCDROMsSubMenu;
-		s.dwPriority = !m_bPriority ? NORMAL_PRIORITY_CLASS : ABOVE_NORMAL_PRIORITY_CLASS;
-		::SetPriorityClass(::GetCurrentProcess(), s.dwPriority);
 	}
 	return CPPageBase::OnApply();
 }

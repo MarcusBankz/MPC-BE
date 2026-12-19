@@ -31,9 +31,11 @@ CPPageBase::CPPageBase(UINT nIDTemplate, UINT nIDCaption)
 	: CCmdUIPropertyPage(nIDTemplate, nIDCaption)
 {
 	// Revised Preferences templates live in the executable. Older language DLLs
-	// lack the new pages and the new controls in these two legacy dialogs.
+	// lack new pages and revised controls in the legacy dialogs below.
 	// Keep the numeric template ID intact for navigation and saved page selection.
-	if ((nIDTemplate >= IDD_PREF_SPEED && nIDTemplate <= IDD_PREF_SHADERS)
+	if ((nIDTemplate >= IDD_PREF_SPEED && nIDTemplate <= IDD_PREF_VIDEO_NAV)
+			|| nIDTemplate == IDD_PPAGEPLAYBACK
+			|| nIDTemplate == IDD_PPAGEMISC
 			|| nIDTemplate == IDD_PPAGESUBRENDERING
 			|| nIDTemplate == IDD_PPAGEYOUTUBE) {
 		if (::FindResourceW(AfxGetInstanceHandle(), MAKEINTRESOURCEW(nIDTemplate), RT_DIALOG)) {

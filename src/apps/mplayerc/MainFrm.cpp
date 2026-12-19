@@ -18678,6 +18678,7 @@ bool CMainFrame::StopCapture()
 
 void CMainFrame::ShowOptions(int idPage)
 {
+	idPage = CPPageSheet::ResolvePageId(idPage);
 	if(m_optionsWindow && m_optionsWindow->GetSafeHwnd()) {
 		if(idPage) for(int i=0;i<m_optionsWindow->GetPageCount();++i)
 			if(m_optionsWindow->GetPage(i)->m_pPSP->pszTemplate==MAKEINTRESOURCEW(idPage)) { m_optionsWindow->SetActivePage(i); break; }

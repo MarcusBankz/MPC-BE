@@ -147,8 +147,8 @@ const dvdlangs[] = {
 // CPPageDVD dialog
 
 IMPLEMENT_DYNAMIC(CPPageDVD, CPPageBase)
-CPPageDVD::CPPageDVD()
-	: CPPageBase(CPPageDVD::IDD, CPPageDVD::IDD)
+CPPageDVD::CPPageDVD(UINT templateId)
+	: CPPageBase(templateId, templateId)
 {
 }
 
@@ -279,6 +279,8 @@ BOOL CPPageDVD::OnApply()
 
 void CPPageDVD::OnBnClickedButton1()
 {
+	// Preserve pending values in the combined page before replacing the path.
+	if (!UpdateData()) return;
 	CString path;
 	CString strTitle = ResStr(IDS_MAINFRM_46);
 

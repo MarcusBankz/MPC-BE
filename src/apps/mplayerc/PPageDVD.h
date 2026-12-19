@@ -34,7 +34,7 @@ private:
 	void UpdateLCIDList();
 
 public:
-	CPPageDVD();
+	explicit CPPageDVD(UINT templateId = IDD_PPAGEDVD);
 	void RevertPending();
 	virtual ~CPPageDVD();
 

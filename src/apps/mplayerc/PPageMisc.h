@@ -29,11 +29,9 @@ class CPPageMisc : public CPPageBase
 	DECLARE_DYNAMIC(CPPageMisc)
 
 private:
-	BOOL m_fDontUseSearchInFolder    = FALSE;
+	BOOL m_bPriority = FALSE;
 	BOOL m_fPreventMinimize          = FALSE;
 	BOOL m_bHideWindowedMousePointer = FALSE;
-	int  m_nMinMPlsDuration          = 3;
-	CSpinButtonCtrl m_spnMinMPlsDuration;
 	BOOL m_fLCDSupport       = FALSE;
 	BOOL m_bWinMediaControls = FALSE;
 	BOOL m_fMiniDump         = FALSE;

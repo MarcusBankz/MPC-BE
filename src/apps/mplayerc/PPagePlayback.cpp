@@ -25,9 +25,9 @@
 
 // CPPagePlayback dialog
 
-IMPLEMENT_DYNAMIC(CPPagePlayback, CPPageBase)
+IMPLEMENT_DYNAMIC(CPPagePlayback, CPPageDVD)
 CPPagePlayback::CPPagePlayback()
-	: CPPageBase(CPPagePlayback::IDD, CPPagePlayback::IDD)
+	: CPPageDVD(CPPagePlayback::IDD)
 {
 }
 
@@ -39,10 +39,6 @@ void CPPagePlayback::DoDataExchange(CDataExchange* pDX)
 {
 	__super::DoDataExchange(pDX);
 
-
-
-
-
 	DDX_Control(pDX, IDC_COMBO4, m_cbAudioWindowMode);
 	DDX_Check(pDX, IDC_CHECK7, m_fEnableWorkerThreadForOpening);
 	DDX_Check(pDX, IDC_CHECK6, m_fReportFailedPins);
@@ -50,9 +46,7 @@ void CPPagePlayback::DoDataExchange(CDataExchange* pDX)
 	DDX_Check(pDX, IDC_CHECK5, m_bPauseMinimizedVideo);
 }
 
-BEGIN_MESSAGE_MAP(CPPagePlayback, CPPageBase)
-	ON_UPDATE_COMMAND_UI(IDC_EDIT2, OnUpdateTrackOrder)
-	ON_UPDATE_COMMAND_UI(IDC_EDIT3, OnUpdateTrackOrder)
+BEGIN_MESSAGE_MAP(CPPagePlayback, CPPageDVD)
 END_MESSAGE_MAP()
 
 // CPPagePlayback message handlers
@@ -65,38 +59,15 @@ BOOL CPPagePlayback::OnInitDialog()
 
 	CAppSettings& s = AfxGetAppSettings();
 
-
-	if (auto* wnd = GetDlgItem(IDC_CHECK8)) wnd->ShowWindow(SW_HIDE);
-	// Dedicated pages own these settings. Keep localized legacy templates compatible.
-	for (UINT id : {IDC_COMBOVOLUME, IDC_COMBOSPEEDSTEP, IDC_STATIC2, IDC_STATIC3, IDC_CHECK9, IDC_CHECK3, IDC_REMEMBER_ROTATION, IDC_COMBO5, IDC_RADIO1, IDC_RADIO2, IDC_EDIT1, IDC_STATIC1, IDC_CHECK1, IDC_CHECK4, IDC_EDIT2, IDC_EDIT3}) {
-		if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
-	}
-	CRect band(4, 66, 292, 122); MapDialogRect(&band);
-	for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
-		if (child->GetDlgCtrlID() != IDC_STATIC) continue;
-		CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
-		CRect repeatGroup(0, 0, 136, 66); MapDialogRect(&repeatGroup);
-		if (repeatGroup.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
-		CRect trackGroup(137, 5, 296, 66); MapDialogRect(&trackGroup);
-		if (trackGroup.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
-		CRect playlistLabel(5, 150, 149, 166); MapDialogRect(&playlistLabel);
-		if ((band.PtInRect(rect.TopLeft()) && rect.bottom <= band.bottom) || playlistLabel.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
-	}
-
-
-
 	m_cbAudioWindowMode.AddString(ResStr(IDS_AUDIOWINDOW_NONE));
 	m_cbAudioWindowMode.AddString(ResStr(IDS_AUDIOWINDOW_COVER));
 	m_cbAudioWindowMode.AddString(ResStr(IDS_AUDIOWINDOW_HIDE));
 	m_cbAudioWindowMode.SetCurSel(s.nAudioWindowMode);
 
-
 	m_fEnableWorkerThreadForOpening = s.fEnableWorkerThreadForOpening;
 	m_fReportFailedPins = s.fReportFailedPins;
 
 	m_bPauseMinimizedVideo = s.bPauseMinimizedVideo;
-
-	CorrectCWndWidth(GetDlgItem(IDC_CHECK4));
 
 	UpdateData(FALSE);
 
@@ -106,6 +77,7 @@ BOOL CPPagePlayback::OnInitDialog()
 void CPPagePlayback::RevertPending()
 {
 	if (!GetSafeHwnd()) return;
+	CPPageDVD::RevertPending();
 	const auto& s = AfxGetAppSettings();
 
 	m_cbAudioWindowMode.SetCurSel(s.nAudioWindowMode);
@@ -126,22 +98,7 @@ BOOL CPPagePlayback::OnApply()
 	s.fEnableWorkerThreadForOpening = !!m_fEnableWorkerThreadForOpening;
 	s.fReportFailedPins = !!m_fReportFailedPins;
 
-
-
-
-
-
 	s.bPauseMinimizedVideo = !!m_bPauseMinimizedVideo;
 
 	return __super::OnApply();
-}
-
-void CPPagePlayback::OnVolumeStepChanged()
-{
-	SetModified();
-}
-
-void CPPagePlayback::OnUpdateTrackOrder(CCmdUI* pCmdUI)
-{
-	pCmdUI->Enable(!!IsDlgButtonChecked(IDC_CHECK4));
 }

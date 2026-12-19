@@ -50,7 +50,7 @@ public:
 	BOOL m_bRememberSelectedTracks = FALSE;
 
 	BOOL m_bHideCDROMsSubMenu = FALSE;
-	BOOL m_bPriority = FALSE;
+
 
 	CComboBox m_cbTitleBarPrefix;
 	CComboBox m_cbSeekBarText;

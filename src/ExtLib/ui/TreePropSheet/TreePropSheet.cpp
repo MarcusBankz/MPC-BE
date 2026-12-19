@@ -404,7 +404,7 @@ HTREEITEM CTreePropSheet::CreatePageTreeItem(LPCTSTR lpszPath, HTREEITEM hParent
 	// If item with that text does not already exist, create a new one
 	if (!hItem)
 	{
-		hItem = m_pwndPageTree->InsertItem(strTopMostItem, hParent);
+		hItem = m_pwndPageTree->InsertItem(strTopMostItem, hParent, TVI_LAST);
 		m_pwndPageTree->SetItemData(hItem, (DWORD_PTR)-1);
 		if (!strPath.IsEmpty() && m_bTreeImages && m_DefaultImages.GetSafeHandle())
 			// set folder image

@@ -21,12 +21,12 @@
 
 #pragma once
 
-#include "PPageBase.h"
+#include "PPageDVD.h"
 
 
 // CPPagePlayback dialog
 
-class CPPagePlayback : public CPPageBase
+class CPPagePlayback : public CPPageDVD
 {
 	DECLARE_DYNAMIC(CPPagePlayback)
 
@@ -64,7 +64,4 @@ protected:
 
 	DECLARE_MESSAGE_MAP()
 
-public:
-	afx_msg void OnVolumeStepChanged();
-	afx_msg void OnUpdateTrackOrder(CCmdUI* pCmdUI);
 };

@@ -169,9 +169,10 @@ private:
 	CCompactSettingPrefs m_speedPrefs{IDD_PREF_SPEED};
 	CPPageAudio m_volumePrefs{IDD_PREF_VOLUME_STEPS};
 	CCompactSettingPrefs m_seekingPrefs{IDD_PREF_SEEKING};
+	CCompactSettingPrefs m_videoNavPrefs{IDD_PREF_VIDEO_NAV};
 	CCompactSettingPrefs m_playlistNavPrefs{IDD_PREF_PLAYLIST_NAV};
 	CCompactPlaylistDockPrefs m_playlistDockPrefs;
-	CPPageDVD             m_dvd;
+
 	CPPageCapture         m_tuner;
 	CPPageYoutube         m_youtube;
 	CPPageVideo           m_video;
@@ -206,6 +207,7 @@ private:
 public:
 	CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage = 0);
 	virtual ~CPPageSheet();
+	static UINT ResolvePageId(UINT idPage);
 	afx_msg void OnContextMenu(CWnd *pWnd, CPoint point);
 
 	void LockPage() {m_bLockPage = true;};

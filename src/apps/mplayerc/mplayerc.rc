@@ -294,7 +294,6 @@ BEGIN
                     "Button",BS_AUTOCHECKBOX | BS_TOP | BS_MULTILINE | WS_TABSTOP,129,112,156,17
     GROUPBOX        "Other",IDC_STATIC,124,135,167,55,WS_GROUP
     CONTROL         "Disable 'Open Disc' menu",IDC_CHECK10,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,129,160,156,9
-    CONTROL         "Process priority above normal",IDC_CHECK9,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,129,172,156,9
     GROUPBOX        "Network timeouts",IDC_STATIC,124,191,167,41,WS_GROUP
     LTEXT           "Connection:",IDC_STATIC,129,202,96,8
     EDITTEXT        IDC_EDIT2,230,200,29,13,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
@@ -442,10 +441,23 @@ BEGIN
     LTEXT "Additionally add to playlist:",IDC_STATIC,12,21,155,10
     COMBOBOX IDC_COMBO5,170,18,110,75,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     GROUPBOX "Navigation",IDC_STATIC,5,57,286,125
-    CONTROL "Disable folder search on Previous/Next when playlist has only one item",IDC_CHECK7,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,12,72,270,28
     CONTROL "Play next item on error",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,104,270,12
     CONTROL "Skip invalid files",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,122,270,12
     CONTROL "Determine file duration",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,140,270,12
+END
+
+IDD_PREF_VIDEO_NAV DIALOGEX 0, 0, 296, 264
+STYLE DS_SETFONT | WS_CHILD
+CAPTION "Video Navigation"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    GROUPBOX "Folder navigation",IDC_STATIC,5,5,286,50
+    CONTROL "Disable folder search on Previous/Next when playlist has only one item",IDC_CHECK7,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,12,17,270,28
+    GROUPBOX "Blu-ray navigation",IDC_STATIC,5,62,286,40
+    LTEXT "Minimum Blu-ray Playlist Duration:",IDC_STATIC,12,77,174,10
+    EDITTEXT IDC_EDIT5,190,74,45,14,ES_CENTER | ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL "",IDC_SPIN2,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,225,74,10,14
+    LTEXT "min",IDC_STATIC,240,77,30,10
 END
 
 IDD_PREF_TOOLBAR DIALOGEX 0, 0, 296, 264
@@ -837,40 +849,26 @@ IDD_PPAGEPLAYBACK DIALOGEX 0, 0, 296, 264
 STYLE DS_SETFONT | WS_CHILD
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    GROUPBOX        "Playback",IDC_STATIC,5,5,129,60
-    CONTROL         "Play",IDC_RADIO1,"Button",BS_AUTORADIOBUTTON | WS_GROUP,10,17,55,10
-    CONTROL         "Repeat forever",IDC_RADIO2,"Button",BS_AUTORADIOBUTTON,10,32,116,8
-    EDITTEXT        IDC_EDIT1,65,17,20,13,ES_AUTOHSCROLL | ES_NUMBER | WS_GROUP
-    LTEXT           "time(s)",IDC_STATIC1,90,18,40,8
-    CONTROL         "Rewind when done playing",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | BS_TOP | BS_MULTILINE | WS_TABSTOP,10,45,116,18
-    GROUPBOX        "Control",IDC_STATIC,5,67,286,54
-    LTEXT           "Volume step:",IDC_STATIC,10,79,108,8
-    COMBOBOX        IDC_COMBOVOLUME,120,76,60,47,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "%",IDC_STATIC2,183,79,8,8
-    LTEXT           "Speed step:",IDC_STATIC,10,95,108,8
-    COMBOBOX        IDC_COMBOSPEEDSTEP,120,92,60,47,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "%",IDC_STATIC3,183,95,8,8
-    CONTROL         "Do not reset speed for session",IDC_CHECK9,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,109,178,9
-    GROUPBOX        "",IDC_STATIC,137,9,154,56
-    CONTROL         "Default track preference",IDC_CHECK4,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,142,8,120,9
-    LTEXT           "Subtitles:",IDC_STATIC,142,23,44,8
-    EDITTEXT        IDC_EDIT2,190,21,94,13,ES_AUTOHSCROLL
-    LTEXT           "Audio:",IDC_STATIC,142,39,44,8
-    EDITTEXT        IDC_EDIT3,190,37,94,13,ES_AUTOHSCROLL
-    LTEXT           "(Example: eng jap swe)",IDC_STATIC,147,53,132,8
-    GROUPBOX        "Open settings",IDC_STATIC,5,124,286,79
-    LTEXT           "When opening an audio file,",IDC_STATIC,10,137,99,8
-    COMBOBOX        IDC_COMBO4,113,134,172,47,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "Additionally add to playlist:",IDC_STATIC,10,153,139,8
-    COMBOBOX        IDC_COMBO5,150,150,135,47,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    CONTROL         "Use worker thread to construct the filter graph",IDC_CHECK7,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,167,276,9
-    CONTROL         "Report pins which fail to render",IDC_CHECK6,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,179,276,9
-    CONTROL         "Remember selected tracks in playlist",IDC_CHECK8,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,191,276,9
-    CONTROL         "Fast seek (on keyframe)",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,209,264,9
-    CONTROL         "Pause the video playback when minimized",IDC_CHECK5,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,221,280,9
-    CONTROL "Remember video rotation between videos",IDC_REMEMBER_ROTATION,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,233,280,12
+    GROUPBOX "Open settings",IDC_STATIC,5,5,286,51,WS_GROUP
+    LTEXT "When opening an audio file,",IDC_STATIC,10,18,99,8
+    COMBOBOX IDC_COMBO4,113,15,172,47,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL "Use worker thread to construct the filter graph",IDC_CHECK7,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,31,276,9
+    CONTROL "Report pins which fail to render",IDC_CHECK6,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,43,276,9
+    CONTROL "Pause the video playback when minimized",IDC_CHECK5,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,63,280,9
+    GROUPBOX        "Location of the DVD drive or the ""VIDEO_TS"" folder",IDC_STATIC,5,82,286,53
+    CONTROL         "Default",IDC_RADIO1,"Button",BS_AUTORADIOBUTTON | WS_GROUP,10,94,280,8
+    CONTROL         "User defined path:",IDC_RADIO2,"Button",BS_AUTORADIOBUTTON,10,106,280,8
+    EDITTEXT        IDC_DVDPATH,20,118,249,13,ES_AUTOHSCROLL | WS_GROUP
+    PUSHBUTTON      "...",IDC_BUTTON1,273,118,13,13
+    GROUPBOX        "Preferred language for DVD Navigator",IDC_STATIC,5,139,286,76
+    CONTROL         "Menu",IDC_RADIO3,"Button",BS_AUTORADIOBUTTON | WS_GROUP,10,151,65,8
+    CONTROL         "Audio",IDC_RADIO4,"Button",BS_AUTORADIOBUTTON,10,163,65,8
+    CONTROL         "Subtitles",IDC_RADIO5,"Button",BS_AUTORADIOBUTTON,10,175,65,8
+    LISTBOX         IDC_LIST1,79,151,208,60,WS_VSCROLL | WS_GROUP | WS_TABSTOP
+    GROUPBOX        "Additional settings",IDC_STATIC,5,217,286,37
+    CONTROL         "Allow closed captions in 'Line 21 Decoder'",IDC_CHECK2,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,229,278,9
+    CONTROL         "Start playback from Main Title",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,241,220,9
 END
 
 IDD_PPAGESUBRENDERING DIALOGEX 0, 0, 296, 264
@@ -1633,16 +1631,11 @@ BEGIN
     EDITTEXT        IDC_EDIT2,64,17,40,14,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
     EDITTEXT        IDC_EDIT3,110,17,40,14,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
     PUSHBUTTON      "Default",IDC_BUTTON1,158,17,56,14
-    CONTROL         "Disable 'search in folder' on 'Previous/Next' when playlist has only one item",IDC_CHECK7,
-                    "Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,7,41,282,18
     CONTROL         "Prevent from MINIMIZE when Fullscreen on non default monitor",IDC_CHECK6,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,61,282,9
     CONTROL         "Auto-hide the pointer during playback in windowed mode",IDC_CHECK5,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,73,282,9
-    LTEXT           "Do not show 000xx.mpls shorter than",IDC_STATIC,7,99,153,8
-    EDITTEXT        IDC_EDIT5,163,97,30,13,ES_CENTER | ES_AUTOHSCROLL | ES_NUMBER
-    CONTROL         "",IDC_SPIN2,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS | UDS_HOTTRACK,183,97,11,14
-    LTEXT           "min",IDC_STATIC,199,99,30,8
+    CONTROL         "Process priority above normal",IDC_CHECK8,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,97,282,9
     CONTROL         "Enable Logitech LCD support",IDC_CHECK_LCD,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,113,264,9
     CONTROL         "Use Window Media Controls",IDC_CHECK9,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,125,220,9
     CONTROL         "Enable MiniDump",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,137,184,9
