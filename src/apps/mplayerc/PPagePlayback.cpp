@@ -44,9 +44,6 @@ void CPPagePlayback::DoDataExchange(CDataExchange* pDX)
 	DDX_Text(pDX, IDC_EDIT1, m_nLoops);
 	DDX_Check(pDX, IDC_CHECK1, m_fRewind);
 
-	DDX_Control(pDX, IDC_COMBOVOLUME, m_nVolumeStepCtrl);
-	DDX_Control(pDX, IDC_COMBOSPEEDSTEP, m_nSpeedStepCtrl);
-	DDX_Check(pDX, IDC_CHECK9, m_bSpeedNotReset);
 	DDX_Check(pDX, IDC_REMEMBER_ROTATION, m_bRememberRotation);
 
 	DDX_Check(pDX, IDC_CHECK4, m_fUseInternalSelectTrackLogic);
@@ -59,15 +56,11 @@ void CPPagePlayback::DoDataExchange(CDataExchange* pDX)
 	DDX_Check(pDX, IDC_CHECK6, m_fReportFailedPins);
 	DDX_Check(pDX, IDC_CHECK8, m_bRememberSelectedTracks);
 
-	DDX_Check(pDX, IDC_CHECK3, m_bFastSeek);
 	DDX_Check(pDX, IDC_CHECK5, m_bPauseMinimizedVideo);
 }
 
 BEGIN_MESSAGE_MAP(CPPagePlayback, CPPageBase)
 	ON_CONTROL_RANGE(BN_CLICKED, IDC_RADIO1, IDC_RADIO2, OnBnClickedRadio12)
-	ON_CBN_SELCHANGE(IDC_COMBOVOLUME, OnVolumeStepChanged)
-	ON_CBN_SELCHANGE(IDC_VOLUME_SMALL, OnVolumeStepChanged)
-	ON_CBN_SELCHANGE(IDC_VOLUME_LARGE, OnVolumeStepChanged)
 	ON_UPDATE_COMMAND_UI(IDC_EDIT1, OnUpdateLoopNum)
 	ON_UPDATE_COMMAND_UI(IDC_STATIC1, OnUpdateLoopNum)
 	ON_UPDATE_COMMAND_UI(IDC_EDIT2, OnUpdateTrackOrder)
@@ -88,43 +81,16 @@ BOOL CPPagePlayback::OnInitDialog()
 	m_nLoops		= s.nLoops;
 	m_fRewind		= s.fRewind;
 
-	CStringW str;
-	// Extra dropdowns also work with localized legacy dialog templates.
-	CRect original;
-	m_nVolumeStepCtrl.GetWindowRect(&original);
-	ScreenToClient(&original);
-	if (auto* percent = GetDlgItem(IDC_STATIC2)) percent->ShowWindow(SW_HIDE);
-	CRect bounds(120, 76, 290, 155);
-	MapDialogRect(&bounds);
-	const int width = bounds.Width() / 3;
-	const DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST;
-	CRect smallRect(bounds.left, original.top, bounds.left + width - 2, original.top + bounds.Height());
-	CRect mediumRect(smallRect); mediumRect.OffsetRect(width, 0);
-	CRect largeRect(mediumRect); largeRect.OffsetRect(width, 0);
-	m_volumeSmallCtrl.Create(style, smallRect, this, IDC_VOLUME_SMALL);
-	m_nVolumeStepCtrl.MoveWindow(mediumRect);
-	m_volumeLargeCtrl.Create(style, largeRect, this, IDC_VOLUME_LARGE);
-	m_volumeSmallCtrl.SetFont(GetFont());
-	m_volumeLargeCtrl.SetFont(GetFont());
-	const auto fill = [&](CComboBox& combo, LPCWSTR label, int current) {
-		for (int step = 1; step <= 50; ++step) {
-			if (step > 10 && step != 15 && step != 20 && step != 25 && step != 50 && step != current) continue;
-			str.Format(L"%s: %d%%", label, step);
-			AddStringData(combo, str, step);
-		}
-		SelectByItemData(combo, current);
-	};
-	fill(m_volumeSmallCtrl, L"Small", s.nVolumeStepSmall);
-	fill(m_nVolumeStepCtrl, L"Medium", s.nVolumeStep);
-	fill(m_volumeLargeCtrl, L"Large", s.nVolumeStepLarge);
-
-	AddStringData(m_nSpeedStepCtrl, ResStr(IDS_AG_AUTO), 0);
-	for (const auto step : g_SpeedSteps) {
-		str.Format(L"%d", step);
-		AddStringData(m_nSpeedStepCtrl, str, step);
+	// Dedicated pages own these settings. Keep localized legacy templates compatible.
+	for (UINT id : {IDC_COMBOVOLUME, IDC_COMBOSPEEDSTEP, IDC_STATIC2, IDC_STATIC3, IDC_CHECK9, IDC_CHECK3}) {
+		if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
 	}
-	SelectByItemData(m_nSpeedStepCtrl, s.nSpeedStep);
-	m_bSpeedNotReset = s.bSpeedNotReset;
+	CRect band(4, 66, 292, 122); MapDialogRect(&band);
+	for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
+		if (child->GetDlgCtrlID() != IDC_STATIC) continue;
+		CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
+		if (band.PtInRect(rect.TopLeft()) && rect.bottom <= band.bottom) child->ShowWindow(SW_HIDE);
+	}
 	m_bRememberRotation = s.bRememberRotation;
 
 	m_fUseInternalSelectTrackLogic	= s.fUseInternalSelectTrackLogic;
@@ -145,7 +111,6 @@ BOOL CPPagePlayback::OnInitDialog()
 	m_fReportFailedPins = s.fReportFailedPins;
 	m_bRememberSelectedTracks = s.bRememberSelectedTracks;
 
-	m_bFastSeek = s.fFastSeek;
 	m_bPauseMinimizedVideo = s.bPauseMinimizedVideo;
 
 	CorrectCWndWidth(GetDlgItem(IDC_CHECK4));
@@ -162,11 +127,6 @@ void CPPagePlayback::RevertPending()
 	m_iLoopForever = s.fLoopForever ? 1 : 0;
 	m_nLoops = s.nLoops;
 	m_fRewind = s.fRewind;
-	SelectByItemData(m_volumeSmallCtrl, s.nVolumeStepSmall);
-	SelectByItemData(m_nVolumeStepCtrl, s.nVolumeStep);
-	SelectByItemData(m_volumeLargeCtrl, s.nVolumeStepLarge);
-	SelectByItemData(m_nSpeedStepCtrl, s.nSpeedStep);
-	m_bSpeedNotReset = s.bSpeedNotReset;
 	m_bRememberRotation = s.bRememberRotation;
 	m_fUseInternalSelectTrackLogic = s.fUseInternalSelectTrackLogic;
 	m_subtitlesLanguageOrder = s.strSubtitlesLanguageOrder;
@@ -176,7 +136,6 @@ void CPPagePlayback::RevertPending()
 	m_fEnableWorkerThreadForOpening = s.fEnableWorkerThreadForOpening;
 	m_fReportFailedPins = s.fReportFailedPins;
 	m_bRememberSelectedTracks = s.bRememberSelectedTracks;
-	m_bFastSeek = s.fFastSeek;
 	m_bPauseMinimizedVideo = s.bPauseMinimizedVideo;
 	UpdateData(FALSE);
 	SetModified(FALSE);
@@ -197,20 +156,13 @@ BOOL CPPagePlayback::OnApply()
 	s.fReportFailedPins = !!m_fReportFailedPins;
 	s.strSubtitlesLanguageOrder = m_subtitlesLanguageOrder;
 	s.strAudiosLanguageOrder = m_audiosLanguageOrder;
-	if (m_volumeSmallCtrl.GetCurSel() != CB_ERR) s.nVolumeStepSmall = GetCurItemData(m_volumeSmallCtrl);
-	if (m_nVolumeStepCtrl.GetCurSel() != CB_ERR) s.nVolumeStep = GetCurItemData(m_nVolumeStepCtrl);
-	if (m_volumeLargeCtrl.GetCurSel() != CB_ERR) s.nVolumeStepLarge = GetCurItemData(m_volumeLargeCtrl);
-	AfxGetMainFrame()->m_wndToolBar.m_volctrl.SetPageSize(s.nVolumeStep);
 
-	s.nSpeedStep = GetCurItemData(m_nSpeedStepCtrl);
-	s.bSpeedNotReset = !!m_bSpeedNotReset;
 	s.bRememberRotation = !!m_bRememberRotation;
 
 	s.fUseInternalSelectTrackLogic = !!m_fUseInternalSelectTrackLogic;
 
 	s.bRememberSelectedTracks = !!m_bRememberSelectedTracks;
 
-	s.fFastSeek = !!m_bFastSeek;
 	s.bPauseMinimizedVideo = !!m_bPauseMinimizedVideo;
 
 	return __super::OnApply();

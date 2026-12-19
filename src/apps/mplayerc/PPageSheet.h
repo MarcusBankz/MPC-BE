@@ -53,6 +53,20 @@ protected:
 	BOOL OnInitDialog() override;
 	BOOL OnCommand(WPARAM w, LPARAM l) override;
 };
+class CCompactSettingPrefs : public CPPageBase {
+public:
+	explicit CCompactSettingPrefs(UINT id) : CPPageBase(id), m_id(id) {}
+	void RevertPending();
+protected:
+	BOOL OnInitDialog() override;
+	BOOL OnApply() override;
+	BOOL OnCommand(WPARAM w, LPARAM l) override;
+private:
+	UINT m_id;
+	bool m_loading = false;
+	void FillCombo(UINT id, int current, bool speed);
+	int ReadCombo(UINT id, int fallback);
+};
 #include "PPageDVD.h"
 #include "PPageVideo.h"
 #include "PPageColor.h"
@@ -111,6 +125,9 @@ private:
 	CPPagePlayback        m_playback;
 	CCompactABPrefs       m_abPrefs;
 	CCompactRepeatPrefs   m_repeatPrefs;
+	CCompactSettingPrefs m_speedPrefs{IDD_PREF_SPEED};
+	CCompactSettingPrefs m_volumePrefs{IDD_PREF_VOLUME_STEPS};
+	CCompactSettingPrefs m_seekingPrefs{IDD_PREF_SEEKING};
 	CPPageDVD             m_dvd;
 	CPPageCapture         m_tuner;
 	CPPageYoutube         m_youtube;

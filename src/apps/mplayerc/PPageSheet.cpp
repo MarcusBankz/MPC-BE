@@ -141,6 +141,90 @@ BOOL CCompactRepeatPrefs::OnCommand(WPARAM w, LPARAM l)
 	return CPPageBase::OnCommand(w, l);
 }
 
+void CCompactSettingPrefs::FillCombo(UINT id, int current, bool speed)
+{
+	auto* combo = static_cast<CComboBox*>(GetDlgItem(id));
+	if (!combo) return;
+	combo->ResetContent();
+	const auto add = [&](int value) {
+		CString label;
+		if (speed && value == 0) label = ResStr(IDS_AG_AUTO);
+		else label.Format(L"%d%%", value);
+		const int row = combo->AddString(label);
+		if (row >= 0) combo->SetItemData(row, value);
+	};
+	if (speed) {
+		add(0);
+		for (auto step : g_SpeedSteps) add(step);
+	} else {
+		for (int step = 1; step <= 50; ++step)
+			if (step <= 10 || step == 15 || step == 20 || step == 25 || step == 50 || step == current) add(step);
+	}
+	for (int row = 0; row < combo->GetCount(); ++row) {
+		if (combo->GetItemData(row) == static_cast<DWORD_PTR>(current)) {
+			combo->SetCurSel(row); return;
+		}
+	}
+	add(current);
+	combo->SetCurSel(combo->GetCount() - 1);
+}
+
+int CCompactSettingPrefs::ReadCombo(UINT id, int fallback)
+{
+	auto* combo = static_cast<CComboBox*>(GetDlgItem(id));
+	if (!combo || combo->GetCurSel() == CB_ERR) return fallback;
+	return static_cast<int>(combo->GetItemData(combo->GetCurSel()));
+}
+
+BOOL CCompactSettingPrefs::OnInitDialog()
+{
+	CPPageBase::OnInitDialog();
+	RevertPending();
+	return TRUE;
+}
+
+void CCompactSettingPrefs::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	m_loading = true;
+	const auto& s = AfxGetAppSettings();
+	if (m_id == IDD_PREF_SPEED) {
+		FillCombo(IDC_COMBOSPEEDSTEP, s.nSpeedStep, true);
+		CheckDlgButton(IDC_CHECK9, s.bSpeedNotReset ? BST_CHECKED : BST_UNCHECKED);
+	} else if (m_id == IDD_PREF_VOLUME_STEPS) {
+		FillCombo(IDC_VOLUME_SMALL, s.nVolumeStepSmall, false);
+		FillCombo(IDC_COMBOVOLUME, s.nVolumeStep, false);
+		FillCombo(IDC_VOLUME_LARGE, s.nVolumeStepLarge, false);
+	} else if (m_id == IDD_PREF_SEEKING) {
+		CheckDlgButton(IDC_CHECK3, s.fFastSeek ? BST_CHECKED : BST_UNCHECKED);
+	}
+	m_loading = false;
+	SetModified(FALSE);
+}
+
+BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
+{
+	if (!m_loading && l && (HIWORD(w) == BN_CLICKED || HIWORD(w) == CBN_SELCHANGE)) SetModified();
+	return CPPageBase::OnCommand(w, l);
+}
+
+BOOL CCompactSettingPrefs::OnApply()
+{
+	auto& s = AfxGetAppSettings();
+	if (m_id == IDD_PREF_SPEED) {
+		s.nSpeedStep = ReadCombo(IDC_COMBOSPEEDSTEP, s.nSpeedStep);
+		s.bSpeedNotReset = IsDlgButtonChecked(IDC_CHECK9) == BST_CHECKED;
+	} else if (m_id == IDD_PREF_VOLUME_STEPS) {
+		s.nVolumeStepSmall = ReadCombo(IDC_VOLUME_SMALL, s.nVolumeStepSmall);
+		s.nVolumeStep = ReadCombo(IDC_COMBOVOLUME, s.nVolumeStep);
+		s.nVolumeStepLarge = ReadCombo(IDC_VOLUME_LARGE, s.nVolumeStepLarge);
+		AfxGetMainFrame()->m_wndToolBar.m_volctrl.SetPageSize(s.nVolumeStep);
+	} else if (m_id == IDD_PREF_SEEKING) {
+		s.fFastSeek = IsDlgButtonChecked(IDC_CHECK3) == BST_CHECKED;
+	}
+	return CPPageBase::OnApply();
+}
+
 // CPPageSheet
 
 IMPLEMENT_DYNAMIC(CPPageSheet, CTreePropSheet)
@@ -168,12 +252,15 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_windowsize);
 	AddPage(&m_fullscreen);
 	AddPage(&m_playback);
+	AddPage(&m_speedPrefs);
+	AddPage(&m_seekingPrefs);
 	AddPage(&m_repeatPrefs);
 	AddPage(&m_abPrefs);
 	AddPage(&m_dvd);
 	AddPage(&m_video);
 	AddPage(&m_color);
 	AddPage(&m_sync);
+	AddPage(&m_volumePrefs);
 	AddPage(&m_audio);
 	AddPage(&m_soundprocessing);
 	AddPage(&m_subtitles);
@@ -246,13 +333,16 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Interface::Logo",
 			L"Interface::Window Sizing & Behavior",
 			L"Interface::Fullscreen",
-			L"Playback::General Playback & Increments",
+			L"Playback::General Playback",
+			L"Playback::Playback Speed & Increments",
+			L"Playback::Seeking & Frame Stepping",
 			L"Playback::Repeat & Shuffle",
 			L"Playback::A/B Segments",
 			L"Playback::DVD & Blu-ray",
 			L"Video::Video Rendering & Sizing",
 			L"Video::Color Adjustments",
 			L"Video::Synchronization",
+			L"Audio::Volume & Amplification (Increments)",
 			L"Audio::Audio Output",
 			L"Audio::Audio Processing",
 			L"Subtitles::General Behavior & Selection",
@@ -377,9 +467,12 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Output sample format: | Int16 | Int24 | Int32 | Float | Audio time shift (ms): | Small stereo speakers | Default" },
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Title bar text | Seek bar text | Location of settings | Windows registry | User profile | Player folder | History | Keep history of recently opened files | Maximum number of entries: | Number of recent files: | Remember DVD position | Remember File position | Remember last Pan-n-Scan Zoom | Remember main playlist | Display title for URL in recent files | Other | Tray icon | Disable 'Open Disc' menu | Process priority above normal | Network timeouts | Connection: | sec. | Receiving data:" },
 		{ IDD_PPAGEDVD, L"Location of the DVD drive or the \"\"VIDEO_TS\"\" folder | Default | User defined path: | Preferred language for DVD Navigator | Menu | Audio | Subtitles | Additional settings | Allow closed captions in 'Line 21 Decoder' | Start playback from Main Title" },
+		{ IDD_PREF_SPEED, L"Playback speed increments | Do not reset speed for session" },
+		{ IDD_PREF_VOLUME_STEPS, L"Volume increments | Small | Medium | Large" },
+		{ IDD_PREF_SEEKING, L"Fast seek on keyframe" },
 		{ IDD_COMPACT_REPEAT_PREFS, L"Repeat mode | Off | All | One | Shuffle playlist items" },
 		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Seek Across Saved A/B Segments | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
-		{ IDD_PPAGEPLAYBACK, L"Playback | Play | Repeat forever | time(s) | Rewind when done playing | Control | Volume step: | Speed step: | Do not reset speed for session | Default track preference | Subtitles: | Audio: | (Example: eng jap swe) | Open settings | When opening an audio file, | Additionally add to playlist: | Use worker thread to construct the filter graph | Report pins which fail to render | Remember selected tracks in playlist | Fast seek (on keyframe) | Pause the video playback when minimized | Remember video rotation between videos" },
+		{ IDD_PPAGEPLAYBACK, L"Playback | Play | Repeat forever | time(s) | Rewind when done playing | Default track preference | Subtitles: | Audio: | (Example: eng jap swe) | Open settings | When opening an audio file, | Additionally add to playlist: | Use worker thread to construct the filter graph | Report pins which fail to render | Remember selected tracks in playlist | Pause the video playback when minimized | Remember video rotation between videos" },
 		{ IDD_PPAGESUBRENDERING, L"Override placement | Horizontal: | Vertical: | Delay interval | Texture settings (open the video again to see the changes) | Sub pictures to buffer: | Maximum texture resolution: | Allow animation when buffering | Allow dropping some subpictures if the queue is running late | Warning | If you override and enable full-screen antialiasing somewhere at your videocard's settings, subtitles aren't going to look any better but it will surely eat your cpu." },
 		{ IDD_PPAGEFORMATS, L"File extensions | Default | Set | Association | &Video | A&udio | &Modify | A&ll | &None | With icons | Autoplay | Video | Music | DVD | Audio CD | Explorer Context Menu | Directory | Files" },
 		{ IDD_PPAGEINTERFACE, L"Use \"\"dark\"\" theme (default) | Brightness: | Volume indicator colors: | Fill: | Background: | Default | Enable dark menu | Enable dark title (Windows 10 or later) | Controls size: | Enable dark dialogs (Windows 10 or later) | Use time tooltips: | Use the preview in the search | Size relative to screen width: | Online | Use chapter markers | Use flybar | Playlist font size: | Use Windows 7 (or later) Taskbar features" },
@@ -532,7 +625,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_playback && m_playback.IsWindowVisible()) {
+		if (GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_volumePrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -546,7 +639,12 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 	if(modelessOptions && GetSafeHwnd()) {
 		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F02 && reinterpret_cast<HWND>(lParam) == m_revertPage.GetSafeHwnd()) {
 			if (GetActivePage() == &m_abPrefs && m_abPrefs.HasPending()) m_abPrefs.RevertPending();
-			else if (GetActivePage() == &m_playback && m_revertPage.IsWindowEnabled()) m_playback.RevertPending();
+			else if (m_revertPage.IsWindowEnabled()) {
+				if (GetActivePage() == &m_playback) m_playback.RevertPending();
+				else if (GetActivePage() == &m_speedPrefs) m_speedPrefs.RevertPending();
+				else if (GetActivePage() == &m_volumePrefs) m_volumePrefs.RevertPending();
+				else if (GetActivePage() == &m_seekingPrefs) m_seekingPrefs.RevertPending();
+			}
 			UpdateRevertPage();
 			return 0;
 		}
