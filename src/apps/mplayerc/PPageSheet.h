@@ -136,6 +136,9 @@ private:
 	void UpdateModifiedPage(HWND page, bool modified);
 	void ClearModifiedPages();
 	void FindPreferencesPage();
+	void HighlightPreference(CPropertyPage* page, const CString& query);
+	void ClearPreferenceHighlight();
+	CWnd m_searchOutline;
 protected:
 	LRESULT WindowProc(UINT message, WPARAM wParam, LPARAM lParam) override;
 public:

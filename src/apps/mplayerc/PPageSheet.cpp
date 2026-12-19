@@ -367,12 +367,47 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 	return CString();
 }
 
+void CPPageSheet::ClearPreferenceHighlight()
+{
+	if (m_searchOutline.GetSafeHwnd()) m_searchOutline.DestroyWindow();
+}
+
+void CPPageSheet::HighlightPreference(CPropertyPage* page, const CString& query)
+{
+	ClearPreferenceHighlight();
+	if (!page || !page->GetSafeHwnd() || !page->IsWindowVisible()) return;
+	for (CWnd* child = page->GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
+		if (!child->IsWindowVisible()) continue;
+		CString label;
+		child->GetWindowText(label);
+		label.Remove(L'&');
+		label.MakeLower();
+		if (label.IsEmpty() || label.Find(query) < 0) continue;
+		// A transparent, non-interactive border highlights the existing control
+		// without modifying its text, focus, value or enabled state.
+		CRect rect, bounds;
+		child->GetWindowRect(&rect);
+		page->ScreenToClient(&rect);
+		page->GetClientRect(&bounds);
+		rect.InflateRect(2, 2);
+		rect.IntersectRect(&rect, &bounds);
+		if (rect.IsRectEmpty()) return;
+		if (m_searchOutline.CreateEx(WS_EX_TRANSPARENT | WS_EX_NOPARENTNOTIFY, L"STATIC", nullptr,
+			WS_CHILD | WS_VISIBLE | SS_ETCHEDFRAME, rect, page, 0x7F03)) {
+			m_searchOutline.SetWindowPos(&CWnd::wndTop, 0, 0, 0, 0,
+				SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+		}
+		return;
+	}
+}
+
 void CPPageSheet::FindPreferencesPage()
 {
 	CString query;
 	m_preferencesSearch.GetWindowText(query);
 	query.Trim();
 	query.MakeLower();
+	ClearPreferenceHighlight();
 	if (query.IsEmpty()) return;
 	auto* tabs = GetTabControl();
 	if (!tabs) return;
@@ -397,6 +432,7 @@ void CPPageSheet::FindPreferencesPage()
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(index)) tree->EnsureVisible(node);
 			}
+			if (GetActivePage() == GetPage(index)) HighlightPreference(GetPage(index), query);
 			m_preferencesSearch.SetFocus();
 			return;
 		}
@@ -474,6 +510,10 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 	}
 	const LRESULT result = __super::WindowProc(message,wParam,lParam);
 	if (modelessOptions && GetSafeHwnd()) {
+		if (message == WM_NOTIFY && lParam) {
+			const auto* notification = reinterpret_cast<const NMHDR*>(lParam);
+			if (notification->code == TVN_SELCHANGING && GetPageTreeControl() && notification->hwndFrom == GetPageTreeControl()->GetSafeHwnd()) ClearPreferenceHighlight();
+		}
 		if (message == PSM_CHANGED || message == PSM_UNCHANGED) {
 			UpdateModifiedPage(reinterpret_cast<HWND>(wParam), message == PSM_CHANGED);
 		}
