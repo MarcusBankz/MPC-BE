@@ -54,7 +54,6 @@ void CPPagePlayback::DoDataExchange(CDataExchange* pDX)
 	DDX_Control(pDX, IDC_COMBO5, m_cbAddSimilarFiles);
 	DDX_Check(pDX, IDC_CHECK7, m_fEnableWorkerThreadForOpening);
 	DDX_Check(pDX, IDC_CHECK6, m_fReportFailedPins);
-	DDX_Check(pDX, IDC_CHECK8, m_bRememberSelectedTracks);
 
 	DDX_Check(pDX, IDC_CHECK5, m_bPauseMinimizedVideo);
 }
@@ -81,6 +80,7 @@ BOOL CPPagePlayback::OnInitDialog()
 	m_nLoops		= s.nLoops;
 	m_fRewind		= s.fRewind;
 
+	if (auto* wnd = GetDlgItem(IDC_CHECK8)) wnd->ShowWindow(SW_HIDE);
 	// Dedicated pages own these settings. Keep localized legacy templates compatible.
 	for (UINT id : {IDC_COMBOVOLUME, IDC_COMBOSPEEDSTEP, IDC_STATIC2, IDC_STATIC3, IDC_CHECK9, IDC_CHECK3}) {
 		if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
@@ -109,7 +109,6 @@ BOOL CPPagePlayback::OnInitDialog()
 
 	m_fEnableWorkerThreadForOpening = s.fEnableWorkerThreadForOpening;
 	m_fReportFailedPins = s.fReportFailedPins;
-	m_bRememberSelectedTracks = s.bRememberSelectedTracks;
 
 	m_bPauseMinimizedVideo = s.bPauseMinimizedVideo;
 
@@ -135,7 +134,6 @@ void CPPagePlayback::RevertPending()
 	m_cbAddSimilarFiles.SetCurSel(s.nAddSimilarFiles);
 	m_fEnableWorkerThreadForOpening = s.fEnableWorkerThreadForOpening;
 	m_fReportFailedPins = s.fReportFailedPins;
-	m_bRememberSelectedTracks = s.bRememberSelectedTracks;
 	m_bPauseMinimizedVideo = s.bPauseMinimizedVideo;
 	UpdateData(FALSE);
 	SetModified(FALSE);
@@ -161,7 +159,6 @@ BOOL CPPagePlayback::OnApply()
 
 	s.fUseInternalSelectTrackLogic = !!m_fUseInternalSelectTrackLogic;
 
-	s.bRememberSelectedTracks = !!m_bRememberSelectedTracks;
 
 	s.bPauseMinimizedVideo = !!m_bPauseMinimizedVideo;
 

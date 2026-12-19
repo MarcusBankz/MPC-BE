@@ -57,8 +57,6 @@ void CPPageMisc::DoDataExchange(CDataExchange* pDX)
 }
 
 BEGIN_MESSAGE_MAP(CPPageMisc, CPPageBase)
-	ON_BN_CLICKED(IDC_RESET_SETTINGS, OnResetSettings)
-	ON_BN_CLICKED(IDC_EXPORT_SETTINGS, OnExportSettings)
 	ON_UPDATE_COMMAND_UI(IDC_EDIT4, OnUpdateDelayEditBox)
 	ON_UPDATE_COMMAND_UI(IDC_SPIN1, OnUpdateDelayEditBox)
 	ON_UPDATE_COMMAND_UI(IDC_STATIC5, OnUpdateDelayEditBox)
@@ -104,6 +102,8 @@ BOOL CPPageMisc::OnInitDialog()
 	m_updaterAutoCheckCtrl.SetCheck(s.bUpdaterAutoCheck);
 	m_nUpdaterDelay = s.nUpdaterDelay;
 	m_updaterDelaySpin.SetRange32(1, 365);
+	// Settings management moved to General.
+	for (UINT id : {IDC_RESET_SETTINGS, IDC_EXPORT_SETTINGS}) if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
 	// Manual ZIP updates only; hide updater controls even in translated dialogs.
 	for (const int id : {IDC_CHECK3, IDC_EDIT4, IDC_SPIN1, IDC_STATIC5, IDC_STATIC6}) {
 		if (CWnd* ctrl = GetDlgItem(id)) {
@@ -147,27 +147,3 @@ void CPPageMisc::OnUpdateDelayEditBox(CCmdUI* pCmdUI)
 	pCmdUI->Enable(FALSE);
 }
 
-void CPPageMisc::OnResetSettings()
-{
-	if (MessageBoxW(ResStr(IDS_RESET_SETTINGS_WARNING), ResStr(IDS_RESET_SETTINGS), MB_ICONEXCLAMATION | MB_YESNO | MB_DEFBUTTON2) == IDYES) {
-		AfxGetAppSettings().bResetSettings = true;
-		AfxGetMainFrame()->m_wndPlaylistBar.TDeleteAllPlaylists();
-		GetParent()->PostMessageW(WM_CLOSE);
-	}
-}
-
-void CPPageMisc::OnExportSettings()
-{
-	if (GetParent()->GetDlgItem(ID_APPLY_NOW)->IsWindowEnabled()) {
-		int ret = MessageBoxW(ResStr(IDS_EXPORT_SETTINGS_WARNING), ResStr(IDS_EXPORT_SETTINGS), MB_ICONEXCLAMATION | MB_YESNOCANCEL);
-
-		if (ret == IDCANCEL) {
-			return;
-		} else if (ret == IDYES) {
-			GetParent()->PostMessageW(PSM_APPLY);
-		}
-	}
-
-	AfxGetMyApp()->ExportSettings();
-	SetFocus();
-}

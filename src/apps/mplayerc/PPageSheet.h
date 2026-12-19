@@ -114,6 +114,10 @@ private:
 	bool m_bLockPage = false;
 
 	CPPagePlayer          m_player;
+	CPPagePlayer m_historyPrefs{IDD_PREF_HISTORY};
+	CPPagePlayer m_storagePrefs{IDD_PREF_STORAGE};
+	CPPagePlayer m_menuPrefs{IDD_PREF_MENUS};
+	CPPagePlayer m_timelinePrefs{IDD_PREF_TIMELINE};
 	CPPageFormats         m_formats;
 	CPPageAccelTbl        m_acceltbl;
 	CPPageMouse           m_mouse;

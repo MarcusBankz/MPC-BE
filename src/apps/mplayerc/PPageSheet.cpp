@@ -270,7 +270,11 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 
 	AddPage(&m_player);
 	AddPage(&m_formats);
+	AddPage(&m_historyPrefs);
+	AddPage(&m_storagePrefs);
 	AddPage(&m_interface);
+	AddPage(&m_menuPrefs);
+	AddPage(&m_timelinePrefs);
 	AddPage(&m_logo);
 	AddPage(&m_windowsize);
 	AddPage(&m_fullscreen);
@@ -350,9 +354,13 @@ BOOL CPPageSheet::OnInitDialog()
 		// Transitional navigation: retain every native page and its existing bindings.
 		// Full control migration and control-level search remain separate steps.
 		const wchar_t* paths[] = {
-			L"General::Startup, History & Memory",
+			L"General::Startup & File Opening",
 			L"General::File Associations",
+			L"General::History & Playback Memory",
+			L"General::Settings Storage & Management",
 			L"Interface::Theme & Appearance",
+			L"Interface::Menus & Title Bar",
+			L"Interface::Timeline & Seek Bar",
 			L"Interface::Logo",
 			L"Interface::Window Sizing & Behavior",
 			L"Interface::Fullscreen",
@@ -380,7 +388,7 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Advanced::Online Video",
 			L"Advanced::Web Server",
 			L"Advanced::Capture & Tuner",
-			L"Advanced::Miscellaneous & Settings Management",
+			L"Advanced::Compatibility & Diagnostics",
 		};
 		if (auto* tabs = GetTabControl(); tabs && tabs->GetItemCount() == static_cast<int>(sizeof(paths) / sizeof(paths[0]))) {
 			const int active = tabs->GetCurSel();
@@ -488,14 +496,18 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 	static const struct { UINT id; const wchar_t* labels; } index[] = {
 		{ IDD_PPAGEAUDIO, L"Audio renderer | Properties | Dual output | Audio | Volume | Min | Max | Balance | Amplification | Maximum volume | Allow dangerous levels | Audio open settings | Auto-load audio files | Reset | Prefer external audio files over embedded audio track" },
 		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Output sample format: | Int16 | Int24 | Int32 | Float | Audio time shift (ms): | Small stereo speakers | Default" },
-		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Title bar text | Seek bar text | Location of settings | Windows registry | User profile | Player folder | History | Keep history of recently opened files | Maximum number of entries: | Number of recent files: | Remember DVD position | Remember File position | Remember last Pan-n-Scan Zoom | Remember main playlist | Display title for URL in recent files | Other | Tray icon | Disable 'Open Disc' menu | Process priority above normal | Network timeouts | Connection: | sec. | Receiving data:" },
+		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Tray icon | Process priority above normal | Network timeouts | Connection | Receiving data" },
+		{ IDD_PREF_HISTORY, L"History | Keep history | Maximum number of entries | Number of recent files | Remember DVD position | Remember file position | Remember last Pan-n-Scan Zoom | Remember main playlist | Remember selected tracks in playlist | Display title for URL in recent files" },
+		{ IDD_PREF_STORAGE, L"Location of settings | Windows registry | User profile | Player folder | Reset All Settings | Export Settings" },
+		{ IDD_PREF_MENUS, L"Title bar text | Disable Open Disc menu" },
+		{ IDD_PREF_TIMELINE, L"Seek bar text" },
 		{ IDD_PPAGEDVD, L"Location of the DVD drive or the \"\"VIDEO_TS\"\" folder | Default | User defined path: | Preferred language for DVD Navigator | Menu | Audio | Subtitles | Additional settings | Allow closed captions in 'Line 21 Decoder' | Start playback from Main Title" },
 		{ IDD_PREF_SPEED, L"Playback speed increments | Do not reset speed for session" },
 		{ IDD_PREF_VOLUME_STEPS, L"Volume increments | Small | Medium | Large" },
 		{ IDD_PREF_SEEKING, L"Fast seek on keyframe | Jump distances | Small jump | Medium jump | Large jump | milliseconds | Default" },
 		{ IDD_COMPACT_REPEAT_PREFS, L"Repeat mode | Off | All | One | Shuffle playlist items" },
 		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Seek Across Saved A/B Segments | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
-		{ IDD_PPAGEPLAYBACK, L"Playback | Play | Repeat forever | time(s) | Rewind when done playing | Default track preference | Subtitles: | Audio: | (Example: eng jap swe) | Open settings | When opening an audio file, | Additionally add to playlist: | Use worker thread to construct the filter graph | Report pins which fail to render | Remember selected tracks in playlist | Pause the video playback when minimized | Remember video rotation between videos" },
+		{ IDD_PPAGEPLAYBACK, L"Playback | Play | Repeat forever | time(s) | Rewind when done playing | Default track preference | Subtitles: | Audio: | (Example: eng jap swe) | Open settings | When opening an audio file, | Additionally add to playlist: | Use worker thread to construct the filter graph | Report pins which fail to render | Pause the video playback when minimized | Remember video rotation between videos" },
 		{ IDD_PPAGESUBRENDERING, L"Override placement | Horizontal: | Vertical: | Delay interval | Texture settings (open the video again to see the changes) | Sub pictures to buffer: | Maximum texture resolution: | Allow animation when buffering | Allow dropping some subpictures if the queue is running late | Warning | If you override and enable full-screen antialiasing somewhere at your videocard's settings, subtitles aren't going to look any better but it will surely eat your cpu." },
 		{ IDD_PPAGEFORMATS, L"File extensions | Default | Set | Association | &Video | A&udio | &Modify | A&ll | &None | With icons | Autoplay | Video | Music | DVD | Audio CD | Explorer Context Menu | Directory | Files" },
 		{ IDD_PPAGEINTERFACE, L"Use \"\"dark\"\" theme (default) | Brightness: | Volume indicator colors: | Fill: | Background: | Default | Enable dark menu | Enable dark title (Windows 10 or later) | Controls size: | Enable dark dialogs (Windows 10 or later) | Use time tooltips: | Use the preview in the search | Size relative to screen width: | Online | Use chapter markers | Use flybar | Playlist font size: | Use Windows 7 (or later) Taskbar features" },
@@ -648,7 +660,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_volumePrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_volumePrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -663,7 +675,12 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F02 && reinterpret_cast<HWND>(lParam) == m_revertPage.GetSafeHwnd()) {
 			if (GetActivePage() == &m_abPrefs && m_abPrefs.HasPending()) m_abPrefs.RevertPending();
 			else if (m_revertPage.IsWindowEnabled()) {
-				if (GetActivePage() == &m_playback) m_playback.RevertPending();
+				if (GetActivePage() == &m_player) m_player.RevertPending();
+				else if (GetActivePage() == &m_historyPrefs) m_historyPrefs.RevertPending();
+				else if (GetActivePage() == &m_storagePrefs) m_storagePrefs.RevertPending();
+				else if (GetActivePage() == &m_menuPrefs) m_menuPrefs.RevertPending();
+				else if (GetActivePage() == &m_timelinePrefs) m_timelinePrefs.RevertPending();
+				else if (GetActivePage() == &m_playback) m_playback.RevertPending();
 				else if (GetActivePage() == &m_speedPrefs) m_speedPrefs.RevertPending();
 				else if (GetActivePage() == &m_volumePrefs) m_volumePrefs.RevertPending();
 				else if (GetActivePage() == &m_seekingPrefs) m_seekingPrefs.RevertPending();

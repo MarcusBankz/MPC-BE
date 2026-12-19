@@ -60,6 +60,4 @@ protected:
 
 public:
 	afx_msg void OnUpdateDelayEditBox(CCmdUI* pCmdUI);
-	afx_msg void OnResetSettings();
-	afx_msg void OnExportSettings();
 };

@@ -31,7 +31,8 @@ class CPPagePlayer : public CPPageBase
 	DECLARE_DYNAMIC(CPPagePlayer)
 
 public:
-	CPPagePlayer();
+	explicit CPPagePlayer(UINT id = IDD_PPAGEPLAYER);
+	void RevertPending();
 	virtual ~CPPagePlayer() = default;
 
 	int  m_iCurSetsLocation = 0;
@@ -45,6 +46,7 @@ public:
 	BOOL m_bSavePnSZoom     = FALSE;
 	BOOL m_bRememberPlaylistItems = FALSE;
 	BOOL m_bRecentFilesShowUrlTitle = FALSE;
+	BOOL m_bRememberSelectedTracks = FALSE;
 
 	BOOL m_bTrayIcon    = FALSE;
 	BOOL m_bHideCDROMsSubMenu = FALSE;
@@ -65,7 +67,11 @@ public:
 
 	enum { IDD = IDD_PPAGEPLAYER };
 
+private:
+	UINT m_id;
+	bool m_loading = false;
 protected:
+	BOOL OnCommand(WPARAM w, LPARAM l) override;
 	virtual void DoDataExchange(CDataExchange* pDX);
 	virtual BOOL OnInitDialog();
 	virtual BOOL OnApply();
@@ -74,4 +80,6 @@ protected:
 
 public:
 	afx_msg void OnUpdateKeepHistory(CCmdUI* pCmdUI);
+	afx_msg void OnResetSettings();
+	afx_msg void OnExportSettings();
 };

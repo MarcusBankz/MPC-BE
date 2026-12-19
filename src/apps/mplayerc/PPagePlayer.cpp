@@ -27,8 +27,8 @@
 // CPPagePlayer dialog
 
 IMPLEMENT_DYNAMIC(CPPagePlayer, CPPageBase)
-CPPagePlayer::CPPagePlayer()
-	: CPPageBase(CPPagePlayer::IDD, CPPagePlayer::IDD)
+CPPagePlayer::CPPagePlayer(UINT id)
+	: CPPageBase(id), m_id(id)
 {
 }
 
@@ -36,30 +36,39 @@ void CPPagePlayer::DoDataExchange(CDataExchange* pDX)
 {
 	__super::DoDataExchange(pDX);
 
-	DDX_Radio(pDX, IDC_RADIO1,   m_iMultipleInst);
-	DDX_Radio(pDX, IDC_RADIO4,   m_iSetsLocation);
-	DDX_Control(pDX, IDC_COMBO1, m_cbTitleBarPrefix);
-	DDX_Control(pDX, IDC_COMBO2, m_cbSeekBarText);
-	DDX_Check(pDX, IDC_CHECK3,   m_bTrayIcon);
-	DDX_Check(pDX, IDC_CHECK11,  m_bSavePnSZoom);
-	DDX_Check(pDX, IDC_CHECK1,   m_bKeepHistory);
-	DDX_Check(pDX, IDC_CHECK10,  m_bHideCDROMsSubMenu);
-	DDX_Check(pDX, IDC_CHECK9,   m_bPriority);
-	DDX_Check(pDX, IDC_DVD_POS,  m_bRememberDVDPos);
-	DDX_Check(pDX, IDC_FILE_POS, m_bRememberFilePos);
-	DDX_Check(pDX, IDC_CHECK2,   m_bRememberPlaylistItems);
-	DDX_Check(pDX, IDC_CHECK4,   m_bRecentFilesShowUrlTitle);
-	DDX_Control(pDX, IDC_EDIT3,  m_edtHistoryEntriesMax);
-	DDX_Control(pDX, IDC_SPIN3,  m_spnHistoryEntriesMax);
-	DDX_Control(pDX, IDC_EDIT1,  m_edtRecentFiles);
-	DDX_Control(pDX, IDC_SPIN1,  m_spnRecentFiles);
-	DDX_Control(pDX, IDC_EDIT2,  m_edtNetworkTimeout);
-	DDX_Control(pDX, IDC_SPIN2,  m_spnNetworkTimeout);
-	DDX_Control(pDX, IDC_EDIT4,  m_edtNetworkReceiveTimeout);
-	DDX_Control(pDX, IDC_SPIN4,  m_spnNetworkReceiveTimeout);
+	if (m_id == IDD_PREF_HISTORY) {
+		DDX_Check(pDX, IDC_CHECK11,  m_bSavePnSZoom);
+		DDX_Check(pDX, IDC_CHECK1,   m_bKeepHistory);
+		DDX_Check(pDX, IDC_DVD_POS,  m_bRememberDVDPos);
+		DDX_Check(pDX, IDC_FILE_POS, m_bRememberFilePos);
+		DDX_Check(pDX, IDC_CHECK2,   m_bRememberPlaylistItems);
+		DDX_Check(pDX, IDC_CHECK4,   m_bRecentFilesShowUrlTitle);
+		DDX_Control(pDX, IDC_EDIT3,  m_edtHistoryEntriesMax);
+		DDX_Control(pDX, IDC_SPIN3,  m_spnHistoryEntriesMax);
+		DDX_Control(pDX, IDC_EDIT1,  m_edtRecentFiles);
+		DDX_Control(pDX, IDC_SPIN1,  m_spnRecentFiles);
+		DDX_Check(pDX, IDC_CHECK8, m_bRememberSelectedTracks);
+	} else if (m_id == IDD_PREF_STORAGE) {
+		DDX_Radio(pDX, IDC_RADIO4,   m_iSetsLocation);
+	} else if (m_id == IDD_PREF_MENUS) {
+		DDX_Control(pDX, IDC_COMBO1, m_cbTitleBarPrefix);
+		DDX_Check(pDX, IDC_CHECK10,  m_bHideCDROMsSubMenu);
+	} else if (m_id == IDD_PREF_TIMELINE) {
+		DDX_Control(pDX, IDC_COMBO2, m_cbSeekBarText);
+	} else {
+		DDX_Radio(pDX, IDC_RADIO1,   m_iMultipleInst);
+		DDX_Check(pDX, IDC_CHECK3,   m_bTrayIcon);
+		DDX_Check(pDX, IDC_CHECK9,   m_bPriority);
+		DDX_Control(pDX, IDC_EDIT2,  m_edtNetworkTimeout);
+		DDX_Control(pDX, IDC_SPIN2,  m_spnNetworkTimeout);
+		DDX_Control(pDX, IDC_EDIT4,  m_edtNetworkReceiveTimeout);
+		DDX_Control(pDX, IDC_SPIN4,  m_spnNetworkReceiveTimeout);
+	}
 }
 
 BEGIN_MESSAGE_MAP(CPPagePlayer, CPPageBase)
+	ON_BN_CLICKED(IDC_RESET_SETTINGS, OnResetSettings)
+	ON_BN_CLICKED(IDC_EXPORT_SETTINGS, OnExportSettings)
 	ON_UPDATE_COMMAND_UI(IDC_DVD_POS, OnUpdateKeepHistory)
 	ON_UPDATE_COMMAND_UI(IDC_FILE_POS, OnUpdateKeepHistory)
 END_MESSAGE_MAP()
@@ -69,200 +78,246 @@ END_MESSAGE_MAP()
 BOOL CPPagePlayer::OnInitDialog()
 {
 	__super::OnInitDialog();
-
-	SetCursor(m_hWnd, IDC_COMBO1, IDC_HAND);
-
-	CAppSettings& s = AfxGetAppSettings();
-
-	m_cbTitleBarPrefix.AddString(ResStr(IDS_TEXTBAR_NOTHING));
-	m_cbTitleBarPrefix.AddString(ResStr(IDS_TEXTBAR_FILENANE));
-	m_cbTitleBarPrefix.AddString(ResStr(IDS_TEXTBAR_TITLE));
-	m_cbTitleBarPrefix.AddString(ResStr(IDS_TEXTBAR_FULLPATH));
-	CorrectComboListWidth(m_cbTitleBarPrefix);
-	if (CB_ERR == m_cbTitleBarPrefix.SetCurSel(s.iTitleBarTextStyle)) {
-		m_cbTitleBarPrefix.SetCurSel(TEXTBAR_FILENAME);
-	}
-
-	m_cbSeekBarText.AddString(ResStr(IDS_TEXTBAR_NOTHING));
-	m_cbSeekBarText.AddString(ResStr(IDS_TEXTBAR_FILENANE));
-	m_cbSeekBarText.AddString(ResStr(IDS_TEXTBAR_TITLE));
-	m_cbSeekBarText.AddString(ResStr(IDS_TEXTBAR_FULLPATH));
-	CorrectComboListWidth(m_cbSeekBarText);
-	if (CB_ERR == m_cbSeekBarText.SetCurSel(s.iSeekBarTextStyle)) {
-		m_cbSeekBarText.SetCurSel(TEXTBAR_TITLE);
-	}
-
-	CProfile& profile = AfxGetProfile();
-	m_iCurSetsLocation = profile.GetSettingsLocation();
-	m_iSetsLocation = m_iCurSetsLocation;
-
-	m_iMultipleInst				= s.iMultipleInst;
-	m_bTrayIcon					= s.bTrayIcon;
-	m_bSavePnSZoom				= s.bSavePnSZoom;
-	m_bKeepHistory				= s.bKeepHistory;
-	m_bHideCDROMsSubMenu		= s.bHideCDROMsSubMenu;
-	m_bPriority					= s.dwPriority != NORMAL_PRIORITY_CLASS;
-	m_bRememberDVDPos			= s.bRememberDVDPos;
-	m_bRememberFilePos			= s.bRememberFilePos;
-	m_bRememberPlaylistItems	= s.bRememberPlaylistItems;
-	m_bRecentFilesShowUrlTitle	= s.bRecentFilesShowUrlTitle;
-
-	UDACCEL acc;
-	m_edtHistoryEntriesMax.SetRange(100, 900);
-	m_spnHistoryEntriesMax.SetRange(100, 900);
-	m_spnHistoryEntriesMax.SetPos(s.nHistoryEntriesMax);
-	acc = { 0, 100 };
-	m_spnHistoryEntriesMax.SetAccel(1, &acc);
-	m_edtRecentFiles.SetRange(APP_RECENTFILES_MIN, APP_RECENTFILES_MAX);
-	m_spnRecentFiles.SetRange(APP_RECENTFILES_MIN, APP_RECENTFILES_MAX);
-	m_spnRecentFiles.SetPos(s.iRecentFilesNumber);
-	acc = {0, 5};
-	m_spnRecentFiles.SetAccel(1, &acc);
-
-	m_edtNetworkTimeout = s.iNetworkTimeout;
-	m_edtNetworkTimeout.SetRange(APP_NETTIMEOUT_MIN, APP_NETTIMEOUT_MAX);
-	m_spnNetworkTimeout.SetRange(APP_NETTIMEOUT_MIN, APP_NETTIMEOUT_MAX);
-
-	m_edtNetworkReceiveTimeout = s.iNetworkReceiveTimeout;
-	m_edtNetworkReceiveTimeout.SetRange(APP_NETRECEIVETIMEOUT_MIN, APP_NETRECEIVETIMEOUT_MAX);
-	m_spnNetworkReceiveTimeout.SetRange(APP_NETRECEIVETIMEOUT_MIN, APP_NETRECEIVETIMEOUT_MAX);
-
-	UpdateData(FALSE);
-
-	GetDlgItem(IDC_FILE_POS)->EnableWindow(s.bKeepHistory);
-	GetDlgItem(IDC_DVD_POS)->EnableWindow(s.bKeepHistory);
-	m_spnRecentFiles.EnableWindow(s.bKeepHistory);
-
-	if (m_iSetsLocation != SETS_REGISTRY && ::PathFileExistsW(profile.GetIniPath())) {
-		HANDLE hDir = CreateFileW(profile.GetIniPath(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-			OPEN_EXISTING, 0, nullptr);
-		if (hDir == INVALID_HANDLE_VALUE) {
-			GetDlgItem(IDC_RADIO4)->EnableWindow(FALSE);
-			if (m_iSetsLocation == SETS_PROGRAMDIR) {
-				GetDlgItem(IDC_RADIO5)->EnableWindow(FALSE);
+	const auto& s = AfxGetAppSettings();
+	if (m_id == IDD_PREF_HISTORY) {
+		UDACCEL acc;
+		m_edtHistoryEntriesMax.SetRange(100, 900);
+		m_spnHistoryEntriesMax.SetRange(100, 900);
+		m_spnHistoryEntriesMax.SetPos(s.nHistoryEntriesMax);
+		acc = { 0, 100 };
+		m_spnHistoryEntriesMax.SetAccel(1, &acc);
+		m_edtRecentFiles.SetRange(APP_RECENTFILES_MIN, APP_RECENTFILES_MAX);
+		m_spnRecentFiles.SetRange(APP_RECENTFILES_MIN, APP_RECENTFILES_MAX);
+		m_spnRecentFiles.SetPos(s.iRecentFilesNumber);
+		acc = {0, 5};
+		m_spnRecentFiles.SetAccel(1, &acc);
+	} else if (m_id == IDD_PREF_STORAGE) {
+		CProfile& profile = AfxGetProfile();
+		m_iCurSetsLocation = profile.GetSettingsLocation();
+		m_iSetsLocation = m_iCurSetsLocation;
+		UpdateData(FALSE);
+		if (m_iSetsLocation != SETS_REGISTRY && ::PathFileExistsW(profile.GetIniPath())) {
+			HANDLE hDir = CreateFileW(profile.GetIniPath(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+				OPEN_EXISTING, 0, nullptr);
+			if (hDir == INVALID_HANDLE_VALUE) {
+				GetDlgItem(IDC_RADIO4)->EnableWindow(FALSE);
+				if (m_iSetsLocation == SETS_PROGRAMDIR) {
+					GetDlgItem(IDC_RADIO5)->EnableWindow(FALSE);
+					GetDlgItem(IDC_RADIO6)->EnableWindow(FALSE);
+				}
+				return TRUE;
+			}
+			CloseHandle(hDir);
+		}
+	
+		{
+			CString iniDirPath = GetProgramDir();
+			HANDLE hDir = CreateFileW(iniDirPath, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+				OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+			if (hDir == INVALID_HANDLE_VALUE) {
 				GetDlgItem(IDC_RADIO6)->EnableWindow(FALSE);
 			}
-			return TRUE;
+			CloseHandle(hDir);
 		}
-		CloseHandle(hDir);
-	}
-
-	{
-		CString iniDirPath = GetProgramDir();
-		HANDLE hDir = CreateFileW(iniDirPath, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-			OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-		if (hDir == INVALID_HANDLE_VALUE) {
-			GetDlgItem(IDC_RADIO6)->EnableWindow(FALSE);
+		return TRUE;
+	} else if (m_id == IDD_PREF_MENUS) {
+		m_cbTitleBarPrefix.AddString(ResStr(IDS_TEXTBAR_NOTHING));
+		m_cbTitleBarPrefix.AddString(ResStr(IDS_TEXTBAR_FILENANE));
+		m_cbTitleBarPrefix.AddString(ResStr(IDS_TEXTBAR_TITLE));
+		m_cbTitleBarPrefix.AddString(ResStr(IDS_TEXTBAR_FULLPATH));
+		CorrectComboListWidth(m_cbTitleBarPrefix);
+		if (CB_ERR == m_cbTitleBarPrefix.SetCurSel(s.iTitleBarTextStyle)) {
+			m_cbTitleBarPrefix.SetCurSel(TEXTBAR_FILENAME);
 		}
-		CloseHandle(hDir);
+	} else if (m_id == IDD_PREF_TIMELINE) {
+		m_cbSeekBarText.AddString(ResStr(IDS_TEXTBAR_NOTHING));
+		m_cbSeekBarText.AddString(ResStr(IDS_TEXTBAR_FILENANE));
+		m_cbSeekBarText.AddString(ResStr(IDS_TEXTBAR_TITLE));
+		m_cbSeekBarText.AddString(ResStr(IDS_TEXTBAR_FULLPATH));
+		CorrectComboListWidth(m_cbSeekBarText);
+		if (CB_ERR == m_cbSeekBarText.SetCurSel(s.iSeekBarTextStyle)) {
+			m_cbSeekBarText.SetCurSel(TEXTBAR_TITLE);
+		}
+	} else {
+		// Keep legacy localized resources, but hide migrated sections.
+		const UINT ids[] = {IDC_RADIO4, IDC_RADIO5, IDC_RADIO6, IDC_COMBO1, IDC_COMBO2,
+			IDC_CHECK11, IDC_CHECK1, IDC_DVD_POS, IDC_FILE_POS, IDC_CHECK2, IDC_CHECK4,
+			IDC_EDIT3, IDC_SPIN3, IDC_EDIT1, IDC_SPIN1, IDC_CHECK10};
+		for (UINT id : ids) if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
+		CRect left(0, 77, 122, 191), history(123, 0, 296, 134);
+		MapDialogRect(&left); MapDialogRect(&history);
+		for (CWnd* child = GetWindow(GW_CHILD); child; child = child->GetWindow(GW_HWNDNEXT)) {
+			if (child->GetDlgCtrlID() != IDC_STATIC) continue;
+			CRect rect; child->GetWindowRect(&rect); ScreenToClient(&rect);
+			if (left.PtInRect(rect.TopLeft()) || history.PtInRect(rect.TopLeft())) child->ShowWindow(SW_HIDE);
+		}
 	}
-
-
+	RevertPending();
 	return TRUE;
+}
+
+void CPPagePlayer::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	m_loading = true;
+	const auto& s = AfxGetAppSettings();
+	if (m_id == IDD_PREF_HISTORY) {
+		m_bKeepHistory = s.bKeepHistory;
+		m_bRememberDVDPos = s.bRememberDVDPos;
+		m_bRememberFilePos = s.bRememberFilePos;
+		m_bSavePnSZoom = s.bSavePnSZoom;
+		m_bRememberPlaylistItems = s.bRememberPlaylistItems;
+		m_bRecentFilesShowUrlTitle = s.bRecentFilesShowUrlTitle;
+		m_bRememberSelectedTracks = s.bRememberSelectedTracks;
+		m_spnHistoryEntriesMax.SetPos(s.nHistoryEntriesMax);
+		m_spnRecentFiles.SetPos(s.iRecentFilesNumber);
+	} else if (m_id == IDD_PREF_STORAGE) {
+		m_iCurSetsLocation = AfxGetProfile().GetSettingsLocation();
+		m_iSetsLocation = m_iCurSetsLocation;
+	} else if (m_id == IDD_PREF_MENUS) {
+		m_cbTitleBarPrefix.SetCurSel(s.iTitleBarTextStyle);
+		m_bHideCDROMsSubMenu = s.bHideCDROMsSubMenu;
+	} else if (m_id == IDD_PREF_TIMELINE) {
+		m_cbSeekBarText.SetCurSel(s.iSeekBarTextStyle);
+	} else {
+		m_iMultipleInst = s.iMultipleInst;
+		m_bTrayIcon = s.bTrayIcon;
+		m_bPriority = s.dwPriority != NORMAL_PRIORITY_CLASS;
+		m_edtNetworkTimeout = s.iNetworkTimeout;
+		m_edtNetworkTimeout.SetRange(APP_NETTIMEOUT_MIN, APP_NETTIMEOUT_MAX);
+		m_spnNetworkTimeout.SetRange(APP_NETTIMEOUT_MIN, APP_NETTIMEOUT_MAX);
+	
+		m_edtNetworkReceiveTimeout = s.iNetworkReceiveTimeout;
+		m_edtNetworkReceiveTimeout.SetRange(APP_NETRECEIVETIMEOUT_MIN, APP_NETRECEIVETIMEOUT_MAX);
+		m_spnNetworkReceiveTimeout.SetRange(APP_NETRECEIVETIMEOUT_MIN, APP_NETRECEIVETIMEOUT_MAX);
+	}
+	UpdateData(FALSE);
+	m_loading = false;
+	SetModified(FALSE);
+}
+
+BOOL CPPagePlayer::OnCommand(WPARAM w, LPARAM l)
+{
+	if (!m_loading && l && (HIWORD(w) == BN_CLICKED || HIWORD(w) == CBN_SELCHANGE || HIWORD(w) == EN_CHANGE)) SetModified();
+	return CPPageBase::OnCommand(w, l);
 }
 
 BOOL CPPagePlayer::OnApply()
 {
-	UpdateData();
-
-	CAppSettings& s = AfxGetAppSettings();
+	if (!UpdateData()) return FALSE;
+	auto& s = AfxGetAppSettings();
 	auto pFrame = AfxGetMainFrame();
-
-	if (s.iMultipleInst != m_iMultipleInst && CPPageFormats::ShellExtExists()) {
-		CRegKey key;
-		if (ERROR_SUCCESS == key.Create(HKEY_CURRENT_USER, shellExtKeyName)) {
-			key.SetDWORDValue(IDS_RS_MULTIINST, m_iMultipleInst);
-			key.Close();
+	if (m_id == IDD_PREF_HISTORY) {
+		s.bKeepHistory = !!m_bKeepHistory;
+		s.bRememberDVDPos = !!m_bRememberDVDPos;
+		s.bRememberFilePos = !!m_bRememberFilePos;
+		s.bSavePnSZoom = !!m_bSavePnSZoom;
+		s.bRememberPlaylistItems = !!m_bRememberPlaylistItems;
+		s.bRecentFilesShowUrlTitle = !!m_bRecentFilesShowUrlTitle;
+		s.bRememberSelectedTracks = !!m_bRememberSelectedTracks;
+		if (!m_bKeepHistory) {
+			// Empty the "Recent" jump list
+			CComPtr<IApplicationDestinations> pDests;
+			HRESULT hr = pDests.CoCreateInstance(CLSID_ApplicationDestinations, nullptr, CLSCTX_INPROC_SERVER);
+			if (SUCCEEDED(hr)) {
+				hr = pDests->RemoveAllDestinations();
+			}
+	
+			// Don't clear AfxGetAppSettings().strLastOpenFile here.
+			// Don't clear AfxGetMyApp()->m_HistoryFile here.
 		}
-
-		if (ERROR_SUCCESS == key.Create(HKEY_LOCAL_MACHINE, shellExtKeyName)) {
-			key.SetDWORDValue(IDS_RS_MULTIINST, m_iMultipleInst);
-			key.Close();
-		}
-	}
-
-	s.iMultipleInst = m_iMultipleInst;
-
-	int i = m_cbTitleBarPrefix.GetCurSel();
-	if (s.iTitleBarTextStyle != i) {
-		s.iTitleBarTextStyle = i;
-		pFrame->UpdateWindowTitle();
-	}
-
-	s.iSeekBarTextStyle = m_cbSeekBarText.GetCurSel();
-
-	s.bTrayIcon = !!m_bTrayIcon;
-	s.bSavePnSZoom = !!m_bSavePnSZoom;
-	s.bKeepHistory = !!m_bKeepHistory;
-	s.bHideCDROMsSubMenu = !!m_bHideCDROMsSubMenu;
-	s.dwPriority = !m_bPriority ? NORMAL_PRIORITY_CLASS : ABOVE_NORMAL_PRIORITY_CLASS;
-
-	s.bRememberDVDPos          = !!m_bRememberDVDPos;
-	s.bRememberFilePos         = !!m_bRememberFilePos;
-	s.bRememberPlaylistItems   = !!m_bRememberPlaylistItems;
-	s.bRecentFilesShowUrlTitle = !!m_bRecentFilesShowUrlTitle;
-
-	if (!m_bKeepHistory) {
-		// Empty the "Recent" jump list
-		CComPtr<IApplicationDestinations> pDests;
-		HRESULT hr = pDests.CoCreateInstance(CLSID_ApplicationDestinations, nullptr, CLSCTX_INPROC_SERVER);
-		if (SUCCEEDED(hr)) {
-			hr = pDests->RemoveAllDestinations();
-		}
-
-		// Don't clear AfxGetAppSettings().strLastOpenFile here.
-		// Don't clear AfxGetMyApp()->m_HistoryFile here.
-	}
-
-	const unsigned hemax = std::clamp(RoundUp(m_edtHistoryEntriesMax, 100), 100u, 900u);
-	if (s.nHistoryEntriesMax != hemax) {
-		auto& historyFile = AfxGetMyApp()->m_HistoryFile;
-		const unsigned n = historyFile.GetSessionsCount();
-		if (hemax < n) {
-			CStringW message;
-			message.Format(IDS_HISTORY_REDUCE_QUESTION, n, hemax);
-			if (IDYES == AfxMessageBox(message, MB_ICONQUESTION | MB_YESNO)) {
-				s.nHistoryEntriesMax = hemax;
-				historyFile.TrunkFile(hemax);
+	
+		const unsigned hemax = std::clamp(RoundUp(m_edtHistoryEntriesMax, 100), 100u, 900u);
+		if (s.nHistoryEntriesMax != hemax) {
+			auto& historyFile = AfxGetMyApp()->m_HistoryFile;
+			const unsigned n = historyFile.GetSessionsCount();
+			if (hemax < n) {
+				CStringW message;
+				message.Format(IDS_HISTORY_REDUCE_QUESTION, n, hemax);
+				if (IDYES == AfxMessageBox(message, MB_ICONQUESTION | MB_YESNO)) {
+					s.nHistoryEntriesMax = hemax;
+					historyFile.TrunkFile(hemax);
+				}
+				else {
+					m_spnHistoryEntriesMax.SetPos(s.nHistoryEntriesMax);
+				}
 			}
 			else {
-				m_spnHistoryEntriesMax.SetPos(s.nHistoryEntriesMax);
+				s.nHistoryEntriesMax = hemax;
+				historyFile.SetMaxCount(hemax);
 			}
 		}
-		else {
-			s.nHistoryEntriesMax = hemax;
-			historyFile.SetMaxCount(hemax);
+	
+		s.iRecentFilesNumber = m_edtRecentFiles;
+	} else if (m_id == IDD_PREF_STORAGE) {
+		// Check if the settings location needs to be changed
+		CProfile& profile = AfxGetProfile();
+		if (m_iSetsLocation != m_iCurSetsLocation) {
+			pFrame->m_wndPlaylistBar.TDeleteAllPlaylists();
+			AfxGetMyApp()->ChangeSettingsLocation((SettingsLocation)m_iSetsLocation);
+			pFrame->m_wndPlaylistBar.TSaveAllPlaylists();
+			m_iCurSetsLocation = m_iSetsLocation;
 		}
+	} else if (m_id == IDD_PREF_MENUS) {
+		int i = m_cbTitleBarPrefix.GetCurSel();
+		if (s.iTitleBarTextStyle != i) {
+			s.iTitleBarTextStyle = i;
+			pFrame->UpdateWindowTitle();
+		}
+		s.bHideCDROMsSubMenu = !!m_bHideCDROMsSubMenu;
+	} else if (m_id == IDD_PREF_TIMELINE) {
+		s.iSeekBarTextStyle = m_cbSeekBarText.GetCurSel();
+	} else {
+		if (s.iMultipleInst != m_iMultipleInst && CPPageFormats::ShellExtExists()) {
+			CRegKey key;
+			if (ERROR_SUCCESS == key.Create(HKEY_CURRENT_USER, shellExtKeyName)) {
+				key.SetDWORDValue(IDS_RS_MULTIINST, m_iMultipleInst);
+				key.Close();
+			}
+	
+			if (ERROR_SUCCESS == key.Create(HKEY_LOCAL_MACHINE, shellExtKeyName)) {
+				key.SetDWORDValue(IDS_RS_MULTIINST, m_iMultipleInst);
+				key.Close();
+			}
+		}
+	
+		s.iMultipleInst = m_iMultipleInst;
+		s.bTrayIcon = !!m_bTrayIcon;
+		s.dwPriority = !m_bPriority ? NORMAL_PRIORITY_CLASS : ABOVE_NORMAL_PRIORITY_CLASS;
+		s.iNetworkTimeout = m_edtNetworkTimeout;
+		s.iNetworkReceiveTimeout = m_edtNetworkReceiveTimeout;
+		pFrame->ShowTrayIcon(s.bTrayIcon);
+		::SetPriorityClass(::GetCurrentProcess(), s.dwPriority);
 	}
-
-	s.iRecentFilesNumber = m_edtRecentFiles;
-
-	s.iNetworkTimeout = m_edtNetworkTimeout;
-	s.iNetworkReceiveTimeout = m_edtNetworkReceiveTimeout;
-
-	// Check if the settings location needs to be changed
-	CProfile& profile = AfxGetProfile();
-	if (m_iSetsLocation != m_iCurSetsLocation) {
-		pFrame->m_wndPlaylistBar.TDeleteAllPlaylists();
-		AfxGetMyApp()->ChangeSettingsLocation((SettingsLocation)m_iSetsLocation);
-		pFrame->m_wndPlaylistBar.TSaveAllPlaylists();
-		m_iCurSetsLocation = m_iSetsLocation;
-	}
-
-	AfxGetMainFrame()->ShowTrayIcon(s.bTrayIcon);
-
-	::SetPriorityClass(::GetCurrentProcess(), s.dwPriority);
-
-	GetDlgItem(IDC_FILE_POS)->EnableWindow(s.bKeepHistory);
-	GetDlgItem(IDC_DVD_POS)->EnableWindow(s.bKeepHistory);
-	m_spnRecentFiles.EnableWindow(s.bKeepHistory);
-
-	return __super::OnApply();
+	return CPPageBase::OnApply();
 }
 
 void CPPagePlayer::OnUpdateKeepHistory(CCmdUI* pCmdUI)
 {
-	UpdateData();
+	pCmdUI->Enable(IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED);
+}
 
-	pCmdUI->Enable(!!m_bKeepHistory);
+void CPPagePlayer::OnResetSettings()
+{
+	if (MessageBoxW(ResStr(IDS_RESET_SETTINGS_WARNING), ResStr(IDS_RESET_SETTINGS), MB_ICONEXCLAMATION | MB_YESNO | MB_DEFBUTTON2) == IDYES) {
+		AfxGetAppSettings().bResetSettings = true;
+		AfxGetMainFrame()->m_wndPlaylistBar.TDeleteAllPlaylists();
+		GetParent()->PostMessageW(WM_CLOSE);
+	}
+}
+
+void CPPagePlayer::OnExportSettings()
+{
+	if (GetParent()->GetDlgItem(ID_APPLY_NOW)->IsWindowEnabled()) {
+		int ret = MessageBoxW(ResStr(IDS_EXPORT_SETTINGS_WARNING), ResStr(IDS_EXPORT_SETTINGS), MB_ICONEXCLAMATION | MB_YESNOCANCEL);
+
+		if (ret == IDCANCEL) {
+			return;
+		} else if (ret == IDYES) {
+			if (!GetParent()->SendMessage(PSM_APPLY)) return;
+		}
+	}
+
+	AfxGetMyApp()->ExportSettings();
+	SetFocus();
 }
