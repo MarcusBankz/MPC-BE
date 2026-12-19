@@ -3976,7 +3976,7 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 		}
 		break;
 		case M_SHUFFLE:
-			s.bShufflePlaylistItems = !s.bShufflePlaylistItems;
+			AfxGetMainFrame()->SetPlaylistShuffle(!s.bShufflePlaylistItems);
 			break;
 		case M_REFRESH:
 			if (curTab.type == PL_EXPLORER) {

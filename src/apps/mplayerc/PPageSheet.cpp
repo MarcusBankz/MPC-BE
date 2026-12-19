@@ -109,6 +109,38 @@ BOOL CCompactABPrefs::OnApply()
 	return CPPageBase::OnApply();
 }
 
+int CompactRepeatMode();
+
+void CCompactRepeatPrefs::SyncModes()
+{
+	if (!GetSafeHwnd()) return;
+	CheckRadioButton(IDC_PREF_REPEAT_OFF, IDC_PREF_REPEAT_ONE, IDC_PREF_REPEAT_OFF + CompactRepeatMode());
+	CheckDlgButton(IDC_PREF_SHUFFLE, AfxGetAppSettings().bShufflePlaylistItems ? BST_CHECKED : BST_UNCHECKED);
+}
+
+BOOL CCompactRepeatPrefs::OnInitDialog()
+{
+	CPPageBase::OnInitDialog();
+	SyncModes();
+	return TRUE;
+}
+
+BOOL CCompactRepeatPrefs::OnCommand(WPARAM w, LPARAM l)
+{
+	if (l && HIWORD(w) == BN_CLICKED) {
+		const UINT id = LOWORD(w);
+		if (id >= IDC_PREF_REPEAT_OFF && id <= IDC_PREF_REPEAT_ONE) {
+			AfxGetMainFrame()->SendMessage(WM_COMMAND, ID_REPEAT_OFF + id - IDC_PREF_REPEAT_OFF);
+			return TRUE;
+		}
+		if (id == IDC_PREF_SHUFFLE) {
+			AfxGetMainFrame()->SetPlaylistShuffle(IsDlgButtonChecked(id) == BST_CHECKED);
+			return TRUE;
+		}
+	}
+	return CPPageBase::OnCommand(w, l);
+}
+
 // CPPageSheet
 
 IMPLEMENT_DYNAMIC(CPPageSheet, CTreePropSheet)
@@ -136,6 +168,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_windowsize);
 	AddPage(&m_fullscreen);
 	AddPage(&m_playback);
+	AddPage(&m_repeatPrefs);
 	AddPage(&m_abPrefs);
 	AddPage(&m_dvd);
 	AddPage(&m_video);
@@ -214,6 +247,7 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Interface::Window Sizing & Behavior",
 			L"Interface::Fullscreen",
 			L"Playback::General Playback & Increments",
+			L"Playback::Repeat & Shuffle",
 			L"Playback::A/B Segments",
 			L"Playback::DVD & Blu-ray",
 			L"Video::Video Rendering & Sizing",
@@ -343,6 +377,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Output sample format: | Int16 | Int24 | Int32 | Float | Audio time shift (ms): | Small stereo speakers | Default" },
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Title bar text | Seek bar text | Location of settings | Windows registry | User profile | Player folder | History | Keep history of recently opened files | Maximum number of entries: | Number of recent files: | Remember DVD position | Remember File position | Remember last Pan-n-Scan Zoom | Remember main playlist | Display title for URL in recent files | Other | Tray icon | Disable 'Open Disc' menu | Process priority above normal | Network timeouts | Connection: | sec. | Receiving data:" },
 		{ IDD_PPAGEDVD, L"Location of the DVD drive or the \"\"VIDEO_TS\"\" folder | Default | User defined path: | Preferred language for DVD Navigator | Menu | Audio | Subtitles | Additional settings | Allow closed captions in 'Line 21 Decoder' | Start playback from Main Title" },
+		{ IDD_COMPACT_REPEAT_PREFS, L"Repeat mode | Off | All | One | Shuffle playlist items" },
 		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Seek Across Saved A/B Segments | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
 		{ IDD_PPAGEPLAYBACK, L"Playback | Play | Repeat forever | time(s) | Rewind when done playing | Control | Volume step: | Speed step: | Do not reset speed for session | Default track preference | Subtitles: | Audio: | (Example: eng jap swe) | Open settings | When opening an audio file, | Additionally add to playlist: | Use worker thread to construct the filter graph | Report pins which fail to render | Remember selected tracks in playlist | Fast seek (on keyframe) | Pause the video playback when minimized | Remember video rotation between videos" },
 		{ IDD_PPAGESUBRENDERING, L"Override placement | Horizontal: | Vertical: | Delay interval | Texture settings (open the video again to see the changes) | Sub pictures to buffer: | Maximum texture resolution: | Allow animation when buffering | Allow dropping some subpictures if the queue is running late | Warning | If you override and enable full-screen antialiasing somewhere at your videocard's settings, subtitles aren't going to look any better but it will surely eat your cpu." },
@@ -466,6 +501,7 @@ BOOL CPPageSheet::PreTranslateMessage(MSG* msg)
 
 void CPPageSheet::SyncRepeatMode()
 {
+	m_repeatPrefs.SyncModes();
 	if (!m_playback.GetSafeHwnd()) return;
 	const BOOL forever = AfxGetAppSettings().fLoopForever ? 1 : 0;
 	m_playback.m_iLoopForever = forever;

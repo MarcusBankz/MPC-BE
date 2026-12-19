@@ -45,6 +45,14 @@ protected:
 	BOOL OnApply() override;
 	BOOL OnCommand(WPARAM w, LPARAM l) override;
 };
+class CCompactRepeatPrefs : public CPPageBase {
+public:
+	CCompactRepeatPrefs() : CPPageBase(IDD_COMPACT_REPEAT_PREFS) {}
+	void SyncModes();
+protected:
+	BOOL OnInitDialog() override;
+	BOOL OnCommand(WPARAM w, LPARAM l) override;
+};
 #include "PPageDVD.h"
 #include "PPageVideo.h"
 #include "PPageColor.h"
@@ -102,6 +110,7 @@ private:
 	CPPageWebServer       m_webserver;
 	CPPagePlayback        m_playback;
 	CCompactABPrefs       m_abPrefs;
+	CCompactRepeatPrefs   m_repeatPrefs;
 	CPPageDVD             m_dvd;
 	CPPageCapture         m_tuner;
 	CPPageYoutube         m_youtube;
