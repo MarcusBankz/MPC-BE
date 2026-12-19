@@ -32,7 +32,6 @@ private:
 	BOOL m_fDontUseSearchInFolder    = FALSE;
 	BOOL m_fPreventMinimize          = FALSE;
 	BOOL m_bHideWindowedMousePointer = FALSE;
-	BOOL m_bShowZeroHours            = FALSE;
 	int  m_nMinMPlsDuration          = 3;
 	CSpinButtonCtrl m_spnMinMPlsDuration;
 	BOOL m_fLCDSupport       = FALSE;

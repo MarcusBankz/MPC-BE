@@ -61,6 +61,16 @@ BOOL CPPageWindowSize::OnInitDialog()
 
 	CAppSettings& s = AfxGetAppSettings();
 
+	// Older localized templates lack the relocated checkbox. Keep their other controls.
+	if (!GetDlgItem(IDC_CHECK6)) {
+		CRect rect(5, 188, 285, 198);
+		MapDialogRect(&rect);
+		if (m_trayIconFallback.Create(L"Tray icon", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, rect, this, IDC_CHECK6)) {
+			m_trayIconFallback.SetFont(GetFont());
+		}
+	}
+	if (GetDlgItem(IDC_CHECK6)) CheckDlgButton(IDC_CHECK6, s.bTrayIcon ? BST_CHECKED : BST_UNCHECKED);
+
 	m_nRadioStartup = s.nStartupWindowMode;
 	m_iWindowWidth  = s.szSpecifiedWndSize.cx;
 	m_iWindowHeigth = s.szSpecifiedWndSize.cy;
@@ -101,6 +111,7 @@ void CPPageWindowSize::RevertPending()
 {
 	if (!GetSafeHwnd()) return;
 	const auto& s = AfxGetAppSettings();
+	if (GetDlgItem(IDC_CHECK6)) CheckDlgButton(IDC_CHECK6, s.bTrayIcon ? BST_CHECKED : BST_UNCHECKED);
 	m_nRadioStartup = s.nStartupWindowMode;
 	m_iWindowWidth = s.szSpecifiedWndSize.cx;
 	m_iWindowHeigth = s.szSpecifiedWndSize.cy;
@@ -142,6 +153,10 @@ BOOL CPPageWindowSize::OnApply()
 	s.bRememberWindowPos      = !!m_chkRememberWindowPos.GetCheck();
 	s.bLimitWindowProportions = !!m_chkLimitWindowProportions.GetCheck();
 	s.bSnapToDesktopEdges     = !!m_chkSnapToDesktopEdges.GetCheck();
+	if (GetDlgItem(IDC_CHECK6)) {
+		s.bTrayIcon = IsDlgButtonChecked(IDC_CHECK6) == BST_CHECKED;
+		AfxGetMainFrame()->ShowTrayIcon(s.bTrayIcon);
+	}
 
 	return __super::OnApply();
 }

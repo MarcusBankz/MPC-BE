@@ -42,7 +42,6 @@ void CPPageMisc::DoDataExchange(CDataExchange* pDX)
 
 	DDX_Check(pDX, IDC_CHECK6, m_fPreventMinimize);
 	DDX_Check(pDX, IDC_CHECK5, m_bHideWindowedMousePointer);
-	DDX_Check(pDX, IDC_CHECK8, m_bShowZeroHours);
 	DDX_Text(pDX, IDC_EDIT5, m_nMinMPlsDuration);
 	DDX_Control(pDX, IDC_SPIN2, m_spnMinMPlsDuration);
 	DDX_Check(pDX, IDC_CHECK_LCD, m_fLCDSupport);
@@ -70,7 +69,7 @@ BOOL CPPageMisc::OnInitDialog()
 
 	SetCursor(m_hWnd, IDC_COMBO1, IDC_HAND);
 	// Hide migrated controls in legacy translated templates as well.
-	for (UINT id : {IDC_EDIT1, IDC_EDIT2, IDC_EDIT3, IDC_BUTTON1, IDC_CHECK7}) {
+	for (UINT id : {IDC_EDIT1, IDC_EDIT2, IDC_EDIT3, IDC_BUTTON1, IDC_CHECK7, IDC_CHECK8}) {
 		if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
 	}
 	CRect band(0, 0, 296, 40); MapDialogRect(&band);
@@ -84,7 +83,6 @@ BOOL CPPageMisc::OnInitDialog()
 
 	m_fPreventMinimize = s.fPreventMinimize;
 	m_bHideWindowedMousePointer = s.bHideWindowedMousePointer;
-	m_bShowZeroHours = s.bShowZeroHours;
 	m_nMinMPlsDuration = s.nMinMPlsDuration;
 	m_spnMinMPlsDuration.SetRange32(0, 20);
 	m_fLCDSupport = s.fLCDSupport;
@@ -121,7 +119,6 @@ void CPPageMisc::RevertPending()
 	const auto& s = AfxGetAppSettings();
 	m_fPreventMinimize = s.fPreventMinimize;
 	m_bHideWindowedMousePointer = s.bHideWindowedMousePointer;
-	m_bShowZeroHours = s.bShowZeroHours;
 	m_nMinMPlsDuration = s.nMinMPlsDuration;
 	m_fLCDSupport = s.fLCDSupport;
 	m_bWinMediaControls = s.bWinMediaControls;
@@ -145,7 +142,6 @@ BOOL CPPageMisc::OnApply()
 
 	s.fPreventMinimize          = !!m_fPreventMinimize;
 	s.bHideWindowedMousePointer = !!m_bHideWindowedMousePointer;
-	s.bShowZeroHours            = !!m_bShowZeroHours;
 	s.nMinMPlsDuration          = (m_nMinMPlsDuration = std::clamp(m_nMinMPlsDuration, 0, 20));
 	s.fLCDSupport               = !!m_fLCDSupport;
 	s.bWinMediaControls         = !!m_bWinMediaControls;

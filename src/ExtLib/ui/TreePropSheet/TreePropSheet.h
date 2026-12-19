@@ -313,8 +313,9 @@ protected:
 
 	/**
 	Refills the tree that contains the entries for the several pages.
+	An optional complete permutation specifies tree insertion order without changing page indices.
 	*/
-	void RefillPageTree();
+	void RefillPageTree(const int* pageOrder = nullptr, int pageOrderCount = 0);
 
 	/**
 	Creates the specified path in the page tree and returns the handle

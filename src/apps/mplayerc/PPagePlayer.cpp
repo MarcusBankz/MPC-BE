@@ -38,6 +38,7 @@ void CPPagePlayer::DoDataExchange(CDataExchange* pDX)
 
 	if (m_id == IDD_PREF_HISTORY) {
 		DDX_Check(pDX, IDC_CHECK11,  m_bSavePnSZoom);
+		DDX_Check(pDX, IDC_REMEMBER_ROTATION, m_bRememberRotation);
 		DDX_Check(pDX, IDC_CHECK1,   m_bKeepHistory);
 		DDX_Check(pDX, IDC_DVD_POS,  m_bRememberDVDPos);
 		DDX_Check(pDX, IDC_FILE_POS, m_bRememberFilePos);
@@ -52,12 +53,11 @@ void CPPagePlayer::DoDataExchange(CDataExchange* pDX)
 		DDX_Radio(pDX, IDC_RADIO4,   m_iSetsLocation);
 	} else if (m_id == IDD_PREF_MENUS) {
 		DDX_Control(pDX, IDC_COMBO1, m_cbTitleBarPrefix);
-		DDX_Check(pDX, IDC_CHECK10,  m_bHideCDROMsSubMenu);
 	} else if (m_id == IDD_PREF_TIMELINE) {
 		DDX_Control(pDX, IDC_COMBO2, m_cbSeekBarText);
 	} else {
 		DDX_Radio(pDX, IDC_RADIO1,   m_iMultipleInst);
-		DDX_Check(pDX, IDC_CHECK3,   m_bTrayIcon);
+		DDX_Check(pDX, IDC_CHECK10,  m_bHideCDROMsSubMenu);
 		DDX_Check(pDX, IDC_CHECK9,   m_bPriority);
 		DDX_Control(pDX, IDC_EDIT2,  m_edtNetworkTimeout);
 		DDX_Control(pDX, IDC_SPIN2,  m_spnNetworkTimeout);
@@ -142,7 +142,7 @@ BOOL CPPagePlayer::OnInitDialog()
 		// Keep legacy localized resources, but hide migrated sections.
 		const UINT ids[] = {IDC_RADIO4, IDC_RADIO5, IDC_RADIO6, IDC_COMBO1, IDC_COMBO2,
 			IDC_CHECK11, IDC_CHECK1, IDC_DVD_POS, IDC_FILE_POS, IDC_CHECK2, IDC_CHECK4,
-			IDC_EDIT3, IDC_SPIN3, IDC_EDIT1, IDC_SPIN1, IDC_CHECK10, IDC_EDIT2, IDC_EDIT4, IDC_SPIN2, IDC_SPIN4};
+			IDC_EDIT3, IDC_SPIN3, IDC_EDIT1, IDC_SPIN1, IDC_EDIT2, IDC_EDIT4, IDC_SPIN2, IDC_SPIN4, IDC_CHECK3};
 		for (UINT id : ids) if (auto* wnd = GetDlgItem(id)) wnd->ShowWindow(SW_HIDE);
 		CRect left(0, 77, 122, 191), history(123, 0, 296, 134);
 		CRect network(123, 191, 296, 264);
@@ -167,6 +167,7 @@ void CPPagePlayer::RevertPending()
 		m_bRememberDVDPos = s.bRememberDVDPos;
 		m_bRememberFilePos = s.bRememberFilePos;
 		m_bSavePnSZoom = s.bSavePnSZoom;
+		m_bRememberRotation = s.bRememberRotation;
 		m_bRememberPlaylistItems = s.bRememberPlaylistItems;
 		m_bRecentFilesShowUrlTitle = s.bRecentFilesShowUrlTitle;
 		m_bRememberSelectedTracks = s.bRememberSelectedTracks;
@@ -177,12 +178,11 @@ void CPPagePlayer::RevertPending()
 		m_iSetsLocation = m_iCurSetsLocation;
 	} else if (m_id == IDD_PREF_MENUS) {
 		m_cbTitleBarPrefix.SetCurSel(s.iTitleBarTextStyle);
-		m_bHideCDROMsSubMenu = s.bHideCDROMsSubMenu;
 	} else if (m_id == IDD_PREF_TIMELINE) {
 		m_cbSeekBarText.SetCurSel(s.iSeekBarTextStyle);
 	} else {
 		m_iMultipleInst = s.iMultipleInst;
-		m_bTrayIcon = s.bTrayIcon;
+		m_bHideCDROMsSubMenu = s.bHideCDROMsSubMenu;
 		m_bPriority = s.dwPriority != NORMAL_PRIORITY_CLASS;
 		m_edtNetworkTimeout = s.iNetworkTimeout;
 		m_edtNetworkTimeout.SetRange(APP_NETTIMEOUT_MIN, APP_NETTIMEOUT_MAX);
@@ -213,6 +213,7 @@ BOOL CPPagePlayer::OnApply()
 		s.bRememberDVDPos = !!m_bRememberDVDPos;
 		s.bRememberFilePos = !!m_bRememberFilePos;
 		s.bSavePnSZoom = !!m_bSavePnSZoom;
+		s.bRememberRotation = !!m_bRememberRotation;
 		s.bRememberPlaylistItems = !!m_bRememberPlaylistItems;
 		s.bRecentFilesShowUrlTitle = !!m_bRecentFilesShowUrlTitle;
 		s.bRememberSelectedTracks = !!m_bRememberSelectedTracks;
@@ -265,7 +266,6 @@ BOOL CPPagePlayer::OnApply()
 			s.iTitleBarTextStyle = i;
 			pFrame->UpdateWindowTitle();
 		}
-		s.bHideCDROMsSubMenu = !!m_bHideCDROMsSubMenu;
 	} else if (m_id == IDD_PREF_TIMELINE) {
 		s.iSeekBarTextStyle = m_cbSeekBarText.GetCurSel();
 	} else {
@@ -283,9 +283,8 @@ BOOL CPPagePlayer::OnApply()
 		}
 	
 		s.iMultipleInst = m_iMultipleInst;
-		s.bTrayIcon = !!m_bTrayIcon;
+		s.bHideCDROMsSubMenu = !!m_bHideCDROMsSubMenu;
 		s.dwPriority = !m_bPriority ? NORMAL_PRIORITY_CLASS : ABOVE_NORMAL_PRIORITY_CLASS;
-		pFrame->ShowTrayIcon(s.bTrayIcon);
 		::SetPriorityClass(::GetCurrentProcess(), s.dwPriority);
 	}
 	return CPPageBase::OnApply();

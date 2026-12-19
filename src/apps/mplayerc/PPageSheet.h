@@ -89,6 +89,7 @@ public:
 	void RevertPending();
 	void SyncPlaylistNavigation();
 	void SyncSubtitleDelay();
+	void SyncOSDInfo();
 	BOOL OnSetActive() override;
 protected:
 	BOOL OnInitDialog() override;
@@ -97,6 +98,7 @@ protected:
 private:
 	UINT m_id;
 	bool m_loading = false;
+	bool m_initialShowZeroHours = false;
 	void FillCombo(UINT id, int current, bool speed);
 	int ReadCombo(UINT id, int fallback);
 };
@@ -167,7 +169,6 @@ private:
 	CCompactSettingPrefs m_speedPrefs{IDD_PREF_SPEED};
 	CPPageAudio m_volumePrefs{IDD_PREF_VOLUME_STEPS};
 	CCompactSettingPrefs m_seekingPrefs{IDD_PREF_SEEKING};
-	CCompactSettingPrefs m_transformPrefs{IDD_PREF_TRANSFORM};
 	CCompactSettingPrefs m_playlistNavPrefs{IDD_PREF_PLAYLIST_NAV};
 	CCompactPlaylistDockPrefs m_playlistDockPrefs;
 	CPPageDVD             m_dvd;
@@ -212,7 +213,7 @@ public:
 	void SyncABModes() { m_abPrefs.SyncModes(); }
 	void SyncRepeatMode();
 	void SyncPlaylistDock();
-	void SyncOSDInfo() { m_osdInfoPrefs.RevertPending(); }
+	void SyncOSDInfo() { m_osdInfoPrefs.SyncOSDInfo(); }
 	void SyncAudioShift() { m_audioTrackPrefs.SyncAudioShift(); }
 	void SyncLiveVolume() { m_volumePrefs.SyncLiveVolume(); }
 	void SyncShaderPrefs() { m_shaderPrefs.RevertPending(); }

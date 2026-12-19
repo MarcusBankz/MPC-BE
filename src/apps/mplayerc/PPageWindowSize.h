@@ -44,6 +44,7 @@ class CPPageWindowSize : public CPPageBase
 	CButton m_chkRememberWindowPos;
 	CButton m_chkLimitWindowProportions;
 	CButton m_chkSnapToDesktopEdges;
+	CButton m_trayIconFallback;
 
 public:
 	CPPageWindowSize();

@@ -277,7 +277,7 @@ void CTreePropSheet::MoveChildWindows(int nDx, int nDy)
 }
 
 
-void CTreePropSheet::RefillPageTree()
+void CTreePropSheet::RefillPageTree(const int* pageOrder, int pageOrderCount)
 {
 	if (!IsWindow(m_hWnd))
 		return;
@@ -292,6 +292,17 @@ void CTreePropSheet::RefillPageTree()
 	}
 
 	const int	nPageCount = pTabCtrl->GetItemCount();
+
+	// An invalid or incomplete order must never hide or duplicate a native page.
+	bool usePageOrder = pageOrder && pageOrderCount == nPageCount;
+	for (int i = 0; i < nPageCount && usePageOrder; ++i)
+	{
+		if (pageOrder[i] < 0 || pageOrder[i] >= nPageCount)
+			usePageOrder = false;
+		for (int j = 0; j < i; ++j)
+			if (pageOrder[j] == pageOrder[i])
+				usePageOrder = false;
+	}
 
 	// rebuild image list
 	if (m_bTreeImages)
@@ -332,8 +343,9 @@ void CTreePropSheet::RefillPageTree()
 	}
 
 	// insert tree items
-	for (int nPage = 0; nPage < nPageCount; ++nPage)
+	for (int position = 0; position < nPageCount; ++position)
 	{
+		const int nPage = usePageOrder ? pageOrder[position] : position;
 		// Get title and image of the page
 		CString strPagePath;
 

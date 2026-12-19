@@ -44,11 +44,11 @@ public:
 	BOOL m_bRememberDVDPos  = FALSE;
 	BOOL m_bRememberFilePos = FALSE;
 	BOOL m_bSavePnSZoom     = FALSE;
+	BOOL m_bRememberRotation = TRUE;
 	BOOL m_bRememberPlaylistItems = FALSE;
 	BOOL m_bRecentFilesShowUrlTitle = FALSE;
 	BOOL m_bRememberSelectedTracks = FALSE;
 
-	BOOL m_bTrayIcon    = FALSE;
 	BOOL m_bHideCDROMsSubMenu = FALSE;
 	BOOL m_bPriority = FALSE;
 
