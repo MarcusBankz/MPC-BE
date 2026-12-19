@@ -324,6 +324,10 @@ public:
 
 	BOOL Create(CWnd* pParentWnd, UINT defDockBarID);
 	bool ManualDockOnly() const override { return true; }
+	int PreferredDockSide() const { return m_preferredDock; }
+	void SetPreferredDockSide(int side);
+	void SetManualFloating(bool floating);
+	void SetHideInFullscreen(bool enabled);
 
 	virtual void ReloadTranslatableResources();
 

@@ -212,6 +212,36 @@ BOOL CCompactSettingPrefs::OnInitDialog()
 	return TRUE;
 }
 
+void CCompactPlaylistDockPrefs::SyncDock()
+{
+	if (!GetSafeHwnd()) return;
+	auto& bar = AfxGetMainFrame()->m_wndPlaylistBar;
+	CheckRadioButton(IDC_RADIO1, IDC_RADIO2, bar.PreferredDockSide() == AFX_IDW_DOCKBAR_LEFT ? IDC_RADIO1 : IDC_RADIO2);
+	CheckDlgButton(IDC_CHECK1, bar.IsFloating() ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_CHECK2, AfxGetAppSettings().bHidePlaylistFullScreen ? BST_CHECKED : BST_UNCHECKED);
+}
+
+BOOL CCompactPlaylistDockPrefs::OnInitDialog()
+{
+	CPPageBase::OnInitDialog();
+	SyncDock();
+	return TRUE;
+}
+
+BOOL CCompactPlaylistDockPrefs::OnCommand(WPARAM w, LPARAM l)
+{
+	if (l && HIWORD(w) == BN_CLICKED) {
+		auto& bar = AfxGetMainFrame()->m_wndPlaylistBar;
+		switch (LOWORD(w)) {
+		case IDC_RADIO1: bar.SetPreferredDockSide(AFX_IDW_DOCKBAR_LEFT); return TRUE;
+		case IDC_RADIO2: bar.SetPreferredDockSide(AFX_IDW_DOCKBAR_RIGHT); return TRUE;
+		case IDC_CHECK1: bar.SetManualFloating(IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED); return TRUE;
+		case IDC_CHECK2: bar.SetHideInFullscreen(IsDlgButtonChecked(IDC_CHECK2) == BST_CHECKED); return TRUE;
+		}
+	}
+	return CPPageBase::OnCommand(w, l);
+}
+
 void CCompactSettingPrefs::RevertPending()
 {
 	if (!GetSafeHwnd()) return;
@@ -332,6 +362,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_subtitles);
 	AddPage(&m_substyle);
 	AddPage(&m_playlistAppearancePrefs);
+	AddPage(&m_playlistDockPrefs);
 	AddPage(&m_playlistNavPrefs);
 	AddPage(&m_osd);
 	AddPage(&m_acceltbl);
@@ -425,6 +456,7 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Subtitles::General Behavior & Selection",
 			L"Subtitles::Appearance",
 			L"Playlist::Appearance & Thumbnails",
+			L"Playlist::Docking & Window Behavior",
 			L"Playlist::Navigation & File Handling",
 			L"OSD::General Behavior & Layout",
 			L"Controls::Keyboard & Hotkeys",
@@ -549,6 +581,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Output sample format: | Int16 | Int24 | Int32 | Float | Audio time shift (ms): | Small stereo speakers | Default" },
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Tray icon | Process priority above normal | Network timeouts | Connection | Receiving data" },
 		{ IDD_PREF_TRANSFORM, L"Remember video rotation between videos" },
+		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Hide playlist in fullscreen" },
 		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Search in folder | Previous | Next | Similar files" },
 		{ IDD_PREF_TOOLBAR, L"Controls size | Toolbar size" },
 		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size" },

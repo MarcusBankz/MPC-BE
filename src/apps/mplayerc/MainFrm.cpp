@@ -7960,6 +7960,12 @@ void CMainFrame::OnRepeatSelect(UINT id)
 		(mode == 1 ? L"Repeat playlist" : L"Repeat off"));
 }
 
+void CMainFrame::SyncPlaylistDockPreferences()
+{
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncPlaylistDock();
+	PostMessage(WM_SAVESETTINGS);
+}
+
 void CMainFrame::SetPlaylistShuffle(bool enabled)
 {
 	AfxGetAppSettings().bShufflePlaylistItems = enabled;

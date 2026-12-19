@@ -2851,6 +2851,28 @@ void CPlayerPlaylistBar::ResizeListColumn()
 	}
 }
 
+void CPlayerPlaylistBar::SetPreferredDockSide(int side)
+{
+	if (side != AFX_IDW_DOCKBAR_LEFT && side != AFX_IDW_DOCKBAR_RIGHT) return;
+	m_preferredDock = side;
+	if (!IsFloating() && GetParent()->GetDlgCtrlID() != side) {
+		m_pMainFrame->DockControlBar(this, m_preferredDock);
+		m_pMainFrame->RecalcLayout();
+	}
+	m_pMainFrame->SyncPlaylistDockPreferences();
+}
+
+void CPlayerPlaylistBar::SetManualFloating(bool floating)
+{
+	if (!!IsFloating() != floating) ToggleManualDock();
+}
+
+void CPlayerPlaylistBar::SetHideInFullscreen(bool enabled)
+{
+	AfxGetAppSettings().bHidePlaylistFullScreen = enabled;
+	m_pMainFrame->SyncPlaylistDockPreferences();
+}
+
 void CPlayerPlaylistBar::ToggleManualDock()
 {
 	if (IsFloating()) {
@@ -2866,6 +2888,7 @@ void CPlayerPlaylistBar::ToggleManualDock()
 		m_pMainFrame->FloatControlBar(this,p);
 	}
 	m_pMainFrame->RecalcLayout();
+	m_pMainFrame->SyncPlaylistDockPreferences();
 }
 
 void CPlayerPlaylistBar::SelectManualDock(CPoint point)
@@ -2875,8 +2898,7 @@ void CPlayerPlaylistBar::SelectManualDock(CPoint point)
 	menu.AppendMenuW(MF_STRING | (m_preferredDock==AFX_IDW_DOCKBAR_RIGHT?MF_CHECKED:0),2,L"Dock Right");
 	const auto cmd=menu.TrackPopupMenu(TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,this);
 	if(!cmd) return;
-	m_preferredDock=cmd==1?AFX_IDW_DOCKBAR_LEFT:AFX_IDW_DOCKBAR_RIGHT;
-	if(!IsFloating()) { m_pMainFrame->DockControlBar(this,m_preferredDock); m_pMainFrame->RecalcLayout(); }
+	SetPreferredDockSide(cmd == 1 ? AFX_IDW_DOCKBAR_LEFT : AFX_IDW_DOCKBAR_RIGHT);
 }
 
 void CPlayerPlaylistBar::OnWindowPosChanged(WINDOWPOS* lpwndpos)
@@ -4033,7 +4055,7 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 			TDrawSearchBar();
 			break;
 		case M_HIDEFULLSCREEN:
-			s.bHidePlaylistFullScreen = !s.bHidePlaylistFullScreen;
+			SetHideInFullscreen(!s.bHidePlaylistFullScreen);
 			break;
 		case M_NEXTONERROR:
 			s.bPlaylistNextOnError = !s.bPlaylistNextOnError;

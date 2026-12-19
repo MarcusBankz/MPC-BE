@@ -57,6 +57,15 @@ protected:
 private:
 	bool m_loading = false;
 };
+class CCompactPlaylistDockPrefs : public CPPageBase {
+public:
+	CCompactPlaylistDockPrefs() : CPPageBase(IDD_PREF_PLAYLIST_DOCK) {}
+	void SyncDock();
+protected:
+	BOOL OnInitDialog() override;
+	BOOL OnCommand(WPARAM w, LPARAM l) override;
+};
+
 class CCompactSettingPrefs : public CPPageBase {
 public:
 	explicit CCompactSettingPrefs(UINT id) : CPPageBase(id), m_id(id) {}
@@ -140,6 +149,7 @@ private:
 	CCompactSettingPrefs m_seekingPrefs{IDD_PREF_SEEKING};
 	CCompactSettingPrefs m_transformPrefs{IDD_PREF_TRANSFORM};
 	CCompactSettingPrefs m_playlistNavPrefs{IDD_PREF_PLAYLIST_NAV};
+	CCompactPlaylistDockPrefs m_playlistDockPrefs;
 	CPPageDVD             m_dvd;
 	CPPageCapture         m_tuner;
 	CPPageYoutube         m_youtube;
@@ -171,6 +181,7 @@ public:
 	bool modelessOptions = false;
 	void SyncABModes() { m_abPrefs.SyncModes(); }
 	void SyncRepeatMode();
+	void SyncPlaylistDock() { m_playlistDockPrefs.SyncDock(); }
 	BOOL PreTranslateMessage(MSG* msg) override;
 private:
 	CButton m_modelessOK, m_modelessCancel, m_modelessApply;

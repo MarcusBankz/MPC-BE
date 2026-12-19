@@ -394,6 +394,20 @@ BEGIN
     COMBOBOX IDC_COMBO4,207,134,72,64,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 END
 
+IDD_PREF_PLAYLIST_DOCK DIALOGEX 0, 0, 296, 264
+STYLE DS_SETFONT | WS_CHILD
+CAPTION "Playlist Docking & Window Behavior"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    GROUPBOX "Preferred docking side",IDC_STATIC,5,5,286,58
+    CONTROL "Left",IDC_RADIO1,"Button",BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,12,20,270,12
+    CONTROL "Right",IDC_RADIO2,"Button",BS_AUTORADIOBUTTON,12,38,270,12
+    GROUPBOX "Window behavior",IDC_STATIC,5,70,286,65
+    CONTROL "Floating playlist",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP,12,86,270,12
+    CONTROL "Hide playlist in fullscreen",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,106,270,12
+    LTEXT "Changes take effect immediately. The existing floating position and preferred docking side are retained.",IDC_STATIC,12,148,270,32
+END
+
 IDD_PREF_VIDEO_SIZING DIALOGEX 0, 0, 296, 264
 STYLE DS_SETFONT | WS_CHILD
 CAPTION "Video Sizing & Aspect Ratio"
