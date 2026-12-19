@@ -60,9 +60,7 @@ void CPPageAudio::DoDataExchange(CDataExchange* pDX)
 	DDX_Slider(pDX, IDC_SLIDER1, m_nVolume);
 	DDX_Slider(pDX, IDC_SLIDER2, m_nBalance);
 
-	DDX_Check(pDX, IDC_CHECK2, m_fAutoloadAudio);
-	DDX_Text(pDX, IDC_EDIT4, m_sAudioPaths);
-	DDX_Check(pDX, IDC_CHECK3, m_fPrioritizeExternalAudio);
+
 }
 
 BOOL CPPageAudio::PreTranslateMessage(MSG* pMsg)
@@ -237,9 +235,7 @@ BOOL CPPageAudio::OnInitDialog()
 	m_nVolume = m_oldVolume = s.nVolume;
 	m_nBalance = s.nBalance;
 
-	m_fAutoloadAudio           = s.fAutoloadAudio;
-	m_fPrioritizeExternalAudio = s.fPrioritizeExternalAudio;
-	m_sAudioPaths              = s.strAudioPaths;
+
 
 	UpdateData(FALSE);
 
@@ -277,9 +273,7 @@ BOOL CPPageAudio::OnApply()
 	toolbar.m_volctrl.Invalidate(FALSE);
 	s.nBalance = m_nBalance;
 
-	s.fAutoloadAudio = !!m_fAutoloadAudio;
-	s.fPrioritizeExternalAudio = !!m_fPrioritizeExternalAudio;
-	s.strAudioPaths = m_sAudioPaths;
+
 
 	return __super::OnApply();
 }

@@ -66,6 +66,21 @@ protected:
 	BOOL OnCommand(WPARAM w, LPARAM l) override;
 };
 
+class CCompactAudioTrackPrefs : public CPPageBase {
+public:
+	CCompactAudioTrackPrefs() : CPPageBase(IDD_PREF_AUDIO_TRACKS) {}
+	void RevertPending();
+protected:
+	BOOL OnInitDialog() override;
+	BOOL OnApply() override;
+	BOOL OnCommand(WPARAM w, LPARAM l) override;
+private:
+	bool m_loading = false;
+	bool m_initialShiftEnabled = false;
+	int m_initialShift = 0;
+	void UpdateDependencies();
+};
+
 class CCompactSettingPrefs : public CPPageBase {
 public:
 	explicit CCompactSettingPrefs(UINT id) : CPPageBase(id), m_id(id) {}
@@ -161,6 +176,7 @@ private:
 	CPPageFullscreen      m_fullscreen;
 	CPPageAudio           m_audio;
 	CPPageSoundProcessing m_soundprocessing;
+	CCompactAudioTrackPrefs m_audioTrackPrefs;
 	CPPageSubtitles       m_subtitles;
 	CPPageSubRend         m_subMisc;
 	CPPageSubStyle        m_substyle;

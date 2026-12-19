@@ -23,9 +23,92 @@
 #include "PPageSheet.h"
 #include "MainFrm.h"
 #include "RateControl.h"
+#include "filters/switcher/AudioSwitcher/AudioSwitcher.h"
 #include "controls/DarkTheme.h"
 #include <ExtLib/ui/TreePropSheet/PropPageFrameDefault.h>
 #include <HighDPI.h>
+
+BOOL CCompactAudioTrackPrefs::OnInitDialog()
+{
+	CPPageBase::OnInitDialog();
+	RevertPending();
+	return TRUE;
+}
+
+void CCompactAudioTrackPrefs::UpdateDependencies()
+{
+	const bool select = IsDlgButtonChecked(IDC_CHECK4) == BST_CHECKED;
+	GetDlgItem(IDC_EDIT2)->EnableWindow(select);
+	GetDlgItem(IDC_EDIT3)->EnableWindow(select);
+	GetDlgItem(IDC_EDIT1)->EnableWindow(IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED);
+}
+
+void CCompactAudioTrackPrefs::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	m_loading = true;
+	const auto& s = AfxGetAppSettings();
+	CheckDlgButton(IDC_CHECK4, s.fUseInternalSelectTrackLogic ? BST_CHECKED : BST_UNCHECKED);
+	SetDlgItemText(IDC_EDIT2, s.strSubtitlesLanguageOrder);
+	SetDlgItemText(IDC_EDIT3, s.strAudiosLanguageOrder);
+	CheckDlgButton(IDC_CHECK2, s.fAutoloadAudio ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_CHECK3, s.fPrioritizeExternalAudio ? BST_CHECKED : BST_UNCHECKED);
+	SetDlgItemText(IDC_EDIT4, s.strAudioPaths);
+	m_initialShiftEnabled = s.bAudioTimeShift;
+	m_initialShift = s.iAudioTimeShift;
+	CheckDlgButton(IDC_CHECK1, m_initialShiftEnabled ? BST_CHECKED : BST_UNCHECKED);
+	SetDlgItemInt(IDC_EDIT1, m_initialShift, TRUE);
+	UpdateDependencies();
+	m_loading = false;
+	SetModified(FALSE);
+}
+
+BOOL CCompactAudioTrackPrefs::OnCommand(WPARAM w, LPARAM l)
+{
+	if (!m_loading && l) {
+		if (HIWORD(w) == BN_CLICKED && LOWORD(w) == IDC_BUTTON2) {
+			CString paths = DEFAULT_AUDIO_PATHS;
+			paths.Append(ResStr(IDS_ADDITIONAL_AUDIO_PATHS));
+			SetDlgItemText(IDC_EDIT4, paths);
+			SetModified();
+			return TRUE;
+		}
+		if (HIWORD(w) == BN_CLICKED || HIWORD(w) == EN_CHANGE) {
+			UpdateDependencies();
+			SetModified();
+		}
+	}
+	return CPPageBase::OnCommand(w, l);
+}
+
+BOOL CCompactAudioTrackPrefs::OnApply()
+{
+	auto& s = AfxGetAppSettings();
+	BOOL valid = FALSE;
+	const int shift = static_cast<int>(GetDlgItemInt(IDC_EDIT1, &valid, TRUE));
+	if (!valid || shift < APP_AUDIOTIMESHIFT_MIN || shift > APP_AUDIOTIMESHIFT_MAX) {
+		AfxMessageBox(L"Enter an audio time shift between -600000 and 600000 milliseconds.");
+		return FALSE;
+	}
+	const bool enabled = IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED;
+	s.fUseInternalSelectTrackLogic = IsDlgButtonChecked(IDC_CHECK4) == BST_CHECKED;
+	GetDlgItemText(IDC_EDIT2, s.strSubtitlesLanguageOrder);
+	GetDlgItemText(IDC_EDIT3, s.strAudiosLanguageOrder);
+	s.fAutoloadAudio = IsDlgButtonChecked(IDC_CHECK2) == BST_CHECKED;
+	s.fPrioritizeExternalAudio = IsDlgButtonChecked(IDC_CHECK3) == BST_CHECKED;
+	GetDlgItemText(IDC_EDIT4, s.strAudioPaths);
+	// Preserve hotkey/menu changes made while this modeless page is open.
+	const bool shiftChanged = shift != m_initialShift || enabled != m_initialShiftEnabled;
+	if (shiftChanged) {
+		if (shift != m_initialShift) s.iAudioTimeShift = shift;
+		if (enabled != m_initialShiftEnabled) s.bAudioTimeShift = enabled;
+		if (CComQIPtr<IAudioSwitcherFilter> pASF = AfxGetMainFrame()->m_pSwitcherFilter.p) {
+			pASF->SetAudioTimeShift(s.bAudioTimeShift ? 10000i64 * s.iAudioTimeShift : 0);
+		}
+	}
+	RevertPending();
+	return CPPageBase::OnApply();
+}
 
 void CCompactABPrefs::SyncModes()
 {
@@ -383,6 +466,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_volumePrefs);
 	AddPage(&m_audio);
 	AddPage(&m_soundprocessing);
+	AddPage(&m_audioTrackPrefs);
 	AddPage(&m_subtitles);
 	AddPage(&m_substyle);
 	AddPage(&m_playlistAppearancePrefs);
@@ -477,6 +561,7 @@ BOOL CPPageSheet::OnInitDialog()
 			L"Audio::Volume & Amplification",
 			L"Filters & Renderers::Audio Rendering",
 			L"Audio::Audio Processing",
+			L"Audio::Track Selection & Synchronization",
 			L"Subtitles::General Behavior & Selection",
 			L"Subtitles::Appearance",
 			L"Playlist::Appearance & Thumbnails",
@@ -602,7 +687,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 {
 	static const struct { UINT id; const wchar_t* labels; } index[] = {
 		{ IDD_PPAGEAUDIO, L"Audio renderer | Properties | Dual output" },
-		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Output sample format: | Int16 | Int24 | Int32 | Float | Audio time shift (ms): | Small stereo speakers | Default" },
+		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Output sample format: | Int16 | Int24 | Int32 | Float | Small stereo speakers | Default" },
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Tray icon | Process priority above normal | Network timeouts | Connection | Receiving data" },
 		{ IDD_PREF_TRANSFORM, L"Remember video rotation between videos" },
 		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Hide playlist in fullscreen" },
@@ -615,11 +700,12 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_TIMELINE, L"Seek bar text | Time tooltips | Preview | Size relative to screen width | Online | Chapter markers | Preview interval" },
 		{ IDD_PPAGEDVD, L"Location of the DVD drive or the \"\"VIDEO_TS\"\" folder | Default | User defined path: | Preferred language for DVD Navigator | Menu | Audio | Subtitles | Additional settings | Allow closed captions in 'Line 21 Decoder' | Start playback from Main Title" },
 		{ IDD_PREF_SPEED, L"Playback speed increments | Do not reset speed for session" },
-		{ IDD_PREF_VOLUME_STEPS, L"Volume | Balance | Amplification | Maximum volume | Allow dangerous levels | Small | Medium | Large | Volume increments | Auto-load audio files | Prefer external audio files over embedded audio track" },
+		{ IDD_PREF_VOLUME_STEPS, L"Volume | Balance | Amplification | Maximum volume | Allow dangerous levels | Small | Medium | Large | Volume increments" },
+		{ IDD_PREF_AUDIO_TRACKS, L"Default track preference | Audio language | Subtitle language | Auto-load audio files | Search paths | Prefer external audio files over embedded audio track | Audio time shift (ms)" },
 		{ IDD_PREF_SEEKING, L"Fast seek on keyframe | Jump distances | Small jump | Medium jump | Large jump | milliseconds | Default" },
 		{ IDD_COMPACT_REPEAT_PREFS, L"Repeat mode | Off | All | One | Shuffle playlist items | Playback count | Rewind when done playing" },
 		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Seek Across Saved A/B Segments | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
-		{ IDD_PPAGEPLAYBACK, L"Default track preference | Subtitles: | Audio: | (Example: eng jap swe) | Open settings | When opening an audio file, | Use worker thread to construct the filter graph | Report pins which fail to render | Pause the video playback when minimized" },
+		{ IDD_PPAGEPLAYBACK, L"Open settings | When opening an audio file, | Use worker thread to construct the filter graph | Report pins which fail to render | Pause the video playback when minimized" },
 		{ IDD_PPAGESUBRENDERING, L"Override placement | Horizontal: | Vertical: | Delay interval | Texture settings (open the video again to see the changes) | Sub pictures to buffer: | Maximum texture resolution: | Allow animation when buffering | Allow dropping some subpictures if the queue is running late | Warning | If you override and enable full-screen antialiasing somewhere at your videocard's settings, subtitles aren't going to look any better but it will surely eat your cpu." },
 		{ IDD_PPAGEFORMATS, L"File extensions | Default | Set | Association | &Video | A&udio | &Modify | A&ll | &None | With icons | Autoplay | Video | Music | DVD | Audio CD | Explorer Context Menu | Directory | Files" },
 		{ IDD_PPAGEINTERFACE, L"Use \"\"dark\"\" theme (default) | Brightness: | Volume indicator colors: | Fill: | Background: | Default | Enable dark menu | Enable dark title (Windows 10 or later) | Enable dark dialogs (Windows 10 or later) | Use flybar | Use Windows 7 (or later) Taskbar features" },
@@ -771,7 +857,7 @@ void CPPageSheet::UpdateRevertPage()
 {
 	if (m_revertPage.GetSafeHwnd()) {
 		bool enabled = GetActivePage() == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
+		if (GetActivePage() == &m_internalfilters || GetActivePage() == &m_videoDecodingPrefs || GetActivePage() == &m_audioDecodingPrefs || GetActivePage() == &m_repeatPrefs || GetActivePage() == &m_videoSizingPrefs || GetActivePage() == &m_transformPrefs || GetActivePage() == &m_audioTrackPrefs || GetActivePage() == &m_playlistNavPrefs || GetActivePage() == &m_toolbarPrefs || GetActivePage() == &m_playlistAppearancePrefs || GetActivePage() == &m_player || GetActivePage() == &m_historyPrefs || GetActivePage() == &m_storagePrefs || GetActivePage() == &m_menuPrefs || GetActivePage() == &m_timelinePrefs || GetActivePage() == &m_playback || GetActivePage() == &m_speedPrefs || GetActivePage() == &m_seekingPrefs) {
 			if (auto* tree = GetPageTreeControl()) {
 				if (auto node = GetPageTreeItem(GetActiveIndex())) enabled = (tree->GetItemState(node, TVIS_BOLD) & TVIS_BOLD) != 0;
 			}
@@ -792,6 +878,7 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				else if (GetActivePage() == &m_repeatPrefs) m_repeatPrefs.RevertPending();
 				else if (GetActivePage() == &m_videoSizingPrefs) m_videoSizingPrefs.RevertPending();
 				else if (GetActivePage() == &m_transformPrefs) m_transformPrefs.RevertPending();
+				else if (GetActivePage() == &m_audioTrackPrefs) m_audioTrackPrefs.RevertPending();
 				else if (GetActivePage() == &m_playlistNavPrefs) m_playlistNavPrefs.RevertPending();
 				else if (GetActivePage() == &m_toolbarPrefs) m_toolbarPrefs.RevertPending();
 				else if (GetActivePage() == &m_playlistAppearancePrefs) m_playlistAppearancePrefs.RevertPending();

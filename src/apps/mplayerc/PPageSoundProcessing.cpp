@@ -222,6 +222,9 @@ BOOL CPPageSoundProcessing::OnInitDialog()
 	m_edtTimeShift = s.iAudioTimeShift;
 	m_edtTimeShift.SetRange(APP_AUDIOTIMESHIFT_MIN, APP_AUDIOTIMESHIFT_MAX);
 	m_spnTimeShift.SetRange32(APP_AUDIOTIMESHIFT_MIN, APP_AUDIOTIMESHIFT_MAX);
+	m_chkTimeShift.ShowWindow(SW_HIDE);
+	m_edtTimeShift.ShowWindow(SW_HIDE);
+	m_spnTimeShift.ShowWindow(SW_HIDE);
 
 	UpdateCenterInfo();
 	UpdateSurroundInfo();
@@ -274,8 +277,7 @@ BOOL CPPageSoundProcessing::OnApply()
 
 	s.iAudioSampleFormats		= GetSampleFormats();
 
-	s.bAudioTimeShift			= !!m_chkTimeShift.GetCheck();
-	s.iAudioTimeShift			= m_edtTimeShift;
+
 
 	if (IFilterGraph* pFG = AfxGetMainFrame()->m_pGB) {
 		BeginEnumFilters(pFG, pEF, pBF) {
@@ -296,7 +298,7 @@ BOOL CPPageSoundProcessing::OnApply()
 		pASF->SetAudioGain(s.dAudioGain_dB);
 		pASF->SetAutoVolumeControl(s.bAudioAutoVolumeControl, s.bAudioNormBoost, s.iAudioNormLevel, s.iAudioNormRealeaseTime);
 		pASF->SetOutputFormats(s.iAudioSampleFormats);
-		pASF->SetAudioTimeShift(s.bAudioTimeShift ? 10000i64*s.iAudioTimeShift : 0);
+
 		if (s.bAudioFilters) {
 			pASF->SetAudioFilter1(s.strAudioFilter1);
 		} else {
