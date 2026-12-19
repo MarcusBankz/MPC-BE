@@ -1007,12 +1007,12 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_SPEED, L"Playback speed increments | Do not reset speed for session" },
 		{ IDD_PREF_VOLUME_STEPS, L"Volume | Balance | Amplification | Maximum volume | Allow dangerous levels | Small | Medium | Large | Volume increments" },
 		{ IDD_PREF_SHADERS, L"Video Processing | Shaders | Pre-resize | Post-resize | Shader Combiner | Shader Editor" },
-		{ IDD_PREF_REMOTE, L"WinLIRC | Remote control | Server address | Remote command assignments | Enable Logitech LCD support | Use Windows Media Controls | Use Window Media Controls | System integration" },
+		{ IDD_PREF_REMOTE, L"WinLIRC | Remote control | Server address | Enable Logitech LCD support | Use Windows Media Controls | Use Window Media Controls | System integration" },
 		{ IDD_PREF_PERF_PLAYBACK, L"Coming in V3 | Playback & Video Switching | Performance" },
 		{ IDD_PREF_PERF_RAM, L"Coming in V3 | RAM Preloading | Memory limit | Delay | Duration" },
 		{ IDD_PREF_PERF_GPU, L"Coming in V3 | GPU Preloading" },
 		{ IDD_PREF_PERF_MEMORY, L"Coming in V3 | Memory & Resource Management" },
-		{ IDD_PREF_SUB_POSITION, L"Override placement | Horizontal | Vertical | Position & Sizing | Angle | Scale | Alignment | Margins | Relative to video frame | Reset geometry" },
+		{ IDD_PREF_SUB_POSITION, L"Override placement | Horizontal | Vertical | Position & Sizing | Angle (z,°) | Angle (degrees) | Horizontal scale | Vertical scale | Scale (x,%) | Scale (y,%) | Screen alignment | Left / right margin | Top / bottom margin | Position subtitles relative to video frame | Position subtitles relative to the video frame | Reset geometry" },
 		{ IDD_PREF_SUB_SYNC, L"Subtitle delay interval | Synchronization | milliseconds | Current delay | Set now | Use Subresync" },
 		{ IDD_PREF_OSD_INFO, L"Remaining time | Local time | Persistent media filename | Media filename | Show zero hours in status bar and OSD | Displayed Information & Notifications" },
 		{ IDD_PREF_AUDIO_TRACKS, L"Default track preference | Audio language | Subtitle language | Auto-load audio files | Search paths | Prefer external audio files over embedded audio track | Audio time shift (ms)" },
@@ -1028,7 +1028,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEWINDOWSIZE, L"Window size at startup | Standard window size | Remember last window size | Set specified window size | Set specified video area | Current size | After starting playback | not change | scale to video size | fit window to screen | Larger only | Return initial window position and size after closing file | Remember last window position | Limit window proportions on resize | Snap to desktop edges | Tray icon | Prevent minimize when fullscreen on a non-default monitor" },
 		{ IDD_PPAGEEXTERNALFILTERS, L"Add Filter... | Remove | Prefer | Block | Set merit: | Down | Add Media Type... | Add Sub Type... | Delete | Reset List" },
 		{ IDD_PPAGEACCELTBL, L"Filter: | Remote command assignments | Global Media Keys | Select All | Reset Selected" },
-		{ IDD_PPAGESUBSTYLE, L"Font | Spacing | Angle (z,°) | Scale (x,%) | Scale (y,%) | Border Style | Outline | Opaque box | Border width | Shadow depth | Screen Alignment && Margins | Left | Right | Top | Bottom | Position subtitles relative to the video frame | Colors && Transparency | Primary | PRI | Secondary | SEC | OUTL | Shadow | SHAD | Link alpha channels | Reset" },
+		{ IDD_PPAGESUBSTYLE, L"Font | Spacing | Border Style | Outline | Opaque box | Border width | Shadow depth | Colors && Transparency | Primary | PRI | Secondary | SEC | OUTL | Shadow | SHAD | Link alpha channels | Reset appearance" },
 		{ IDD_PPAGEMOUSE, L"Left button | Click | If nothing is loaded, open recent file | Double click | Move window by the video area | Enable long press speed-up | Long press speed | Long press delay | Right click | Auto-hide cursor during windowed playback | Auto-hide the pointer during playback in windowed mode | Default" },
 		{ IDD_PPAGEINTERNALFILTERS, L"Source filters | Buffer length | Splitter configuration | AC3 | AIFF | AMR | AVI | APE | Bink Video | CDDA (Audio CD) | CDXA (VCD/SVCD/XCD) | DirectShow Media | DSD (DSF/DFF) | DTS/DTS-HD | DVD Video Title Set | FLAC | FLIC animation | FLV | Matroska/WebM | MP4/MOV | MPEG Audio | MPEG PS/TS/PVA | MusePack | Ogg/Opus/Speex | RAW Video | RealMedia | RoQ | SHOUTcast | Std input | TAK | TTA | WAV/Wave64/RF64 | WavPack | UDP/HTTP | DVR Video" },
 		{ IDD_PREF_VIDEO_DECODING, L"Video decoder configuration | DVD-Video decoder configuration | Hardware acceleration | AMV Video | Apple ProRes | AOMedia Video 1 (AV1) | AVS3 | Avid DNxHD | Bink Video | Canopus Lossless/HQ/HQX | CineForm | Cinepak | Dirac | DivX | DV Video | FLV1/4 | H.263 | H.264/AVC | H.264 (MVC 3D) | H.265/HEVC | H.266/VVC | Indeo 3/4/5 | Lossless video (HuffYUV, FFV1, Lagarith, MagicYUV) | MJPEG | MPEG-1 Video | MPEG-2 Video | DVD-Video | MS MPEG-4 | PNG | QuickTime video (8BPS, QTRle, rpza) | Screen Recorder (CSCD, MS, TSCC, VMnc, G2M) | SpeedHQ | SVQ1/3 | Theora | Ut Video | VC-1 | Vidvox Hap | VP3/5/6 | VP7/8/9 | WMV1/2/3 | Xvid/MPEG-4 | RealVideo | Uncompressed video (v210, Y8, I420, \x2026)" },
@@ -1095,10 +1095,11 @@ void CPPageSheet::FindPreferencesPage()
 	ClearPreferenceHighlight();
 	if (query.IsEmpty()) return;
 	auto* tabs = GetTabControl();
-	if (!tabs) return;
+	if (!tabs || !tabs->GetSafeHwnd()) return;
 	const int count = tabs->GetItemCount();
-	if (count <= 0) return;
+	if (count <= 0 || count != GetPageCount()) return;
 	const int active = tabs->GetCurSel();
+	if (active < -1 || active >= count) return;
 	// Repeated Enter cycles matching pages; include the active page last.
 	for (int offset = 1; offset <= count; ++offset) {
 		const int index = (active + offset) % count;
@@ -1137,8 +1138,22 @@ BOOL CPPageSheet::PreTranslateMessage(MSG* msg)
 			}
 		}
 	}
-	if (modelessOptions && m_preferencesSearch.GetSafeHwnd() && msg->hwnd == m_preferencesSearch.GetSafeHwnd() && msg->message == WM_KEYDOWN && msg->wParam == VK_RETURN) {
-		FindPreferencesPage();
+	// Keep search editing local: returning FALSE would let the MFC message
+	// walk reach the main frame's accelerator table (including Options).
+	if (modelessOptions && m_preferencesSearch.GetSafeHwnd() &&
+		msg->hwnd == m_preferencesSearch.GetSafeHwnd() &&
+		::GetFocus() == m_preferencesSearch.GetSafeHwnd() &&
+		msg->message >= WM_KEYFIRST && msg->message <= WM_KEYLAST) {
+		if (msg->message == WM_KEYDOWN && msg->wParam == VK_RETURN) {
+			FindPreferencesPage();
+			return TRUE;
+		}
+		// Preserve dialog traversal and Cancel semantics for Tab and Escape.
+		if (msg->message == WM_KEYDOWN &&
+			(msg->wParam == VK_TAB || msg->wParam == VK_ESCAPE) &&
+			__super::PreTranslateMessage(msg)) return TRUE;
+		::TranslateMessage(msg);
+		::DispatchMessageW(msg);
 		return TRUE;
 	}
 	if(modelessOptions && (msg->message==WM_KEYDOWN || msg->message==WM_SYSKEYDOWN)) {

@@ -294,6 +294,11 @@ BOOL CPPageAudio::OnApply()
 	if (m_pageId == IDD_PPAGEAUDIO) {
 		m_iAudioRenderer = m_iAudioRendererCtrl.GetCurSel();
 		m_iSecAudioRenderer = (int)GetCurItemData(m_iSecAudioRendererCtrl);
+		if (m_iAudioRenderer < 0 || m_iSecAudioRenderer < 0 ||
+			static_cast<size_t>(m_iAudioRenderer) >= m_audioDevices.size() ||
+			static_cast<size_t>(m_iSecAudioRenderer) >= m_audioDevices.size()) {
+			return FALSE;
+		}
 	
 		s.strAudioRendererDisplayName  = m_audioDevices[m_iAudioRenderer].displayName;
 		s.strAudioRendererDisplayName2 = m_audioDevices[m_iSecAudioRenderer].displayName;
