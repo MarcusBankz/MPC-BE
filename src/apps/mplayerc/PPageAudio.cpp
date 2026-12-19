@@ -249,7 +249,8 @@ void CPPageAudio::SyncLiveVolume()
 	if (!GetSafeHwnd() || m_pageId != IDD_PREF_VOLUME_STEPS) return;
 	const auto& s = AfxGetAppSettings();
 	m_nVolume = m_oldVolume = s.nVolume;
-	m_volumectrl.SetPos(std::min(m_nVolume, m_ampctrl.GetPos()));
+	m_volumectrl.SetRange(0, s.CompactVolumeLimit());
+	m_volumectrl.SetPos(m_nVolume);
 	m_nBalance = s.nBalance;
 	m_balancectrl.SetPos(m_nBalance);
 	CheckDlgButton(IDC_CHECK5, AfxGetAppSettings().fMute ? BST_CHECKED : BST_UNCHECKED);
@@ -343,9 +344,10 @@ void CPPageAudio::RefreshAmplification()
 	CString label;
 	label.Format(L"%d%%", value);
 	SetDlgItemText(IDC_STATIC4, label);
-	const int volume = m_volumectrl.GetPos();
-	m_volumectrl.SetRange(0, value);
-	m_volumectrl.SetPos(std::min(volume, value));
+	// The proposed amplification ceiling is staged; live volume follows the applied ceiling.
+	const auto& s = AfxGetAppSettings();
+	m_volumectrl.SetRange(0, s.CompactVolumeLimit());
+	m_volumectrl.SetPos(s.nVolume);
 }
 
 void CPPageAudio::OnMuteChanged()
