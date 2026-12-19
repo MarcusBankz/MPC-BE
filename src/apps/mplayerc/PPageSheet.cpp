@@ -34,6 +34,12 @@ BOOL CCompactAudioTrackPrefs::OnInitDialog()
 	return TRUE;
 }
 
+BOOL CCompactAudioTrackPrefs::OnSetActive()
+{
+	SyncAudioShift();
+	return CPPageBase::OnSetActive();
+}
+
 void CCompactAudioTrackPrefs::SyncAudioShift()
 {
 	if (!GetSafeHwnd()) return;
@@ -80,6 +86,7 @@ void CCompactAudioTrackPrefs::RevertPending()
 	m_initialShift = s.iAudioTimeShift;
 	CheckDlgButton(IDC_CHECK1, m_initialShiftEnabled ? BST_CHECKED : BST_UNCHECKED);
 	SetDlgItemInt(IDC_EDIT1, m_initialShift, TRUE);
+	SyncAudioShift();
 	UpdateDependencies();
 	m_loading = false;
 	SetModified(FALSE);
@@ -414,7 +421,8 @@ void CCompactSettingPrefs::RevertPending()
 	} else if (m_id == IDD_PREF_SUB_SYNC) {
 		SetDlgItemInt(IDC_EDIT4, s.nSubDelayInterval, TRUE);
 		CheckDlgButton(IDC_CHECK_SUBRESYNC, s.fUseSybresync ? BST_CHECKED : BST_UNCHECKED);
-		GetDlgItem(IDC_CHECK_SUBRESYNC)->EnableWindow(s.iSubtitleRenderer == SUBRNDT_ISR);
+		auto* sheet = DYNAMIC_DOWNCAST(CPPageSheet, GetParent());
+		GetDlgItem(IDC_CHECK_SUBRESYNC)->EnableWindow((sheet ? sheet->PendingSubtitleRenderer() : s.iSubtitleRenderer) == SUBRNDT_ISR);
 		SyncSubtitleDelay();
 	} else if (m_id == IDD_PREF_OSD_INFO) {
 		CheckDlgButton(IDC_CHECK1, s.bOSDRemainingTime ? BST_CHECKED : BST_UNCHECKED);
@@ -542,7 +550,8 @@ BOOL CCompactSettingPrefs::OnSetActive()
 	if (m_id == IDD_PREF_OSD_INFO || m_id == IDD_PREF_SHADERS) RevertPending();
 	if (m_id == IDD_PREF_SUB_SYNC) {
 		SyncSubtitleDelay();
-		GetDlgItem(IDC_CHECK_SUBRESYNC)->EnableWindow(AfxGetAppSettings().iSubtitleRenderer == SUBRNDT_ISR);
+		auto* sheet = DYNAMIC_DOWNCAST(CPPageSheet, GetParent());
+		GetDlgItem(IDC_CHECK_SUBRESYNC)->EnableWindow((sheet ? sheet->PendingSubtitleRenderer() : AfxGetAppSettings().iSubtitleRenderer) == SUBRNDT_ISR);
 	}
 	return CPPageBase::OnSetActive();
 }
@@ -603,7 +612,8 @@ BOOL CCompactSettingPrefs::OnApply()
 			return FALSE;
 		}
 		s.nSubDelayInterval = interval;
-		if (s.iSubtitleRenderer == SUBRNDT_ISR) s.fUseSybresync = IsDlgButtonChecked(IDC_CHECK_SUBRESYNC) == BST_CHECKED;
+		auto* sheet = DYNAMIC_DOWNCAST(CPPageSheet, GetParent());
+		if ((sheet ? sheet->PendingSubtitleRenderer() : s.iSubtitleRenderer) == SUBRNDT_ISR) s.fUseSybresync = IsDlgButtonChecked(IDC_CHECK_SUBRESYNC) == BST_CHECKED;
 	} else if (m_id == IDD_PREF_TRANSFORM) {
 		s.bRememberRotation = IsDlgButtonChecked(IDC_REMEMBER_ROTATION) == BST_CHECKED;
 	} else if (m_id == IDD_PREF_PLAYLIST_NAV) {
@@ -1085,6 +1095,22 @@ void CPPageSheet::ClearModifiedPages()
 {
 	for (int i = 0; i < GetPageCount(); ++i) {
 		UpdateModifiedPage(GetPage(i)->GetSafeHwnd(), false);
+	}
+}
+
+int CPPageSheet::PendingSubtitleRenderer()
+{
+	if (m_subMisc.GetSafeHwnd()) {
+		const int selected = m_subMisc.m_cbSubtitleRenderer.GetCurSel();
+		if (selected != CB_ERR) return selected;
+	}
+	return AfxGetAppSettings().iSubtitleRenderer;
+}
+
+void CPPageSheet::RefreshSubtitleDependencies()
+{
+	if (m_subSyncPrefs.GetSafeHwnd()) {
+		m_subSyncPrefs.GetDlgItem(IDC_CHECK_SUBRESYNC)->EnableWindow(PendingSubtitleRenderer() == SUBRNDT_ISR);
 	}
 }
 

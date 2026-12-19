@@ -565,7 +565,7 @@ BEGIN
     PUSHBUTTON "Set now",IDC_BUTTON1,220,94,60,13
     LTEXT "Applies immediately to the active subtitle renderer.",IDC_STATIC,10,114,276,9
     CONTROL "Use Subresync (internal subtitle renderer)",IDC_CHECK_SUBRESYNC,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,140,276,10
-    LTEXT "Apply renderer changes before changing renderer-dependent options.",IDC_STATIC,10,154,276,20
+    LTEXT "Renderer-dependent options follow the selected subtitle renderer.",IDC_STATIC,10,154,276,20
 END
 
 IDD_PREF_OSD_INFO DIALOGEX 0, 0, 296, 264

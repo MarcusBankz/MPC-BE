@@ -22,6 +22,7 @@
 #include "stdafx.h"
 #include "MainFrm.h"
 #include "PPageSubRend.h"
+#include "PPageSheet.h"
 #include <clsids.h>
 #include "ComPropertySheet.h"
 
@@ -270,6 +271,7 @@ void CPPageSubRend::OnSubtitleRendererChange()
 	}
 
 	GetDlgItem(IDC_BUTTON2)->EnableWindow(EnablePropButton);
+	if (auto* sheet = DYNAMIC_DOWNCAST(CPPageSheet, GetParent())) sheet->RefreshSubtitleDependencies();
 
 	SetModified();
 }

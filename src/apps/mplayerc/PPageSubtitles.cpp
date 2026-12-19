@@ -22,6 +22,7 @@
 #include <clsids.h>
 #include "MainFrm.h"
 #include "PPageSubtitles.h"
+#include "PPageSheet.h"
 #include "ComPropertySheet.h"
 
 const static uint16_t codepages[] = {
@@ -174,7 +175,8 @@ void CPPageSubtitles::OnBnClickedButton1()
 
 void CPPageSubtitles::OnUpdateISRSelect(CCmdUI* pCmdUI)
 {
-	pCmdUI->Enable(AfxGetAppSettings().iSubtitleRenderer == SUBRNDT_ISR);
+	auto* sheet = DYNAMIC_DOWNCAST(CPPageSheet, GetParent());
+	pCmdUI->Enable((sheet ? sheet->PendingSubtitleRenderer() : AfxGetAppSettings().iSubtitleRenderer) == SUBRNDT_ISR);
 }
 
 BOOL CPPageSubtitles::OnSetActive()

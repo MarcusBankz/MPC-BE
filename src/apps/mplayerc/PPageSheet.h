@@ -72,6 +72,7 @@ public:
 	void RevertPending();
 	void SyncAudioShift();
 protected:
+	BOOL OnSetActive() override;
 	BOOL OnInitDialog() override;
 	BOOL OnApply() override;
 	BOOL OnCommand(WPARAM w, LPARAM l) override;
@@ -216,6 +217,8 @@ public:
 	void SyncLiveVolume() { m_volumePrefs.SyncLiveVolume(); }
 	void SyncShaderPrefs() { m_shaderPrefs.RevertPending(); }
 	void SyncSubtitleDelay() { m_subSyncPrefs.SyncSubtitleDelay(); }
+	int PendingSubtitleRenderer();
+	void RefreshSubtitleDependencies();
 	BOOL PreTranslateMessage(MSG* msg) override;
 private:
 	CButton m_modelessOK, m_modelessCancel, m_modelessApply;
