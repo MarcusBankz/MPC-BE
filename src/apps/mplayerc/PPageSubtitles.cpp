@@ -110,6 +110,22 @@ BOOL CPPageSubtitles::OnInitDialog()
 	return TRUE;
 }
 
+void CPPageSubtitles::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	UpdateSubRenderersList(s.iSubtitleRenderer);
+	m_fPrioritizeExternalSubtitles = s.fPrioritizeExternalSubtitles;
+	m_fDisableInternalSubtitles = s.fDisableInternalSubtitles;
+	m_fAutoReloadExtSubtitles = s.fAutoReloadExtSubtitles;
+	m_szAutoloadPaths = s.strSubtitlePaths;
+	SelectByItemData(m_cbDefaultEncoding, s.iSubtitleDefaultCodePage);
+	m_bAutoDetectCodePage = s.bSubtitleAutoDetectCodePage;
+	UpdateData(FALSE);
+	OnSubtitleRendererChange();
+	SetModified(FALSE);
+}
+
 BOOL CPPageSubtitles::OnApply()
 {
 	UpdateData();

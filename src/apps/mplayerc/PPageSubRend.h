@@ -33,6 +33,7 @@ class CPPageSubRend : public CPPageBase
 
 public:
 	CPPageSubRend();
+	void RevertPending();
 	virtual ~CPPageSubRend();
 
 	BOOL m_fOverridePlacement = FALSE;

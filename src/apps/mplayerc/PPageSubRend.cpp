@@ -149,6 +149,18 @@ BOOL CPPageSubRend::OnInitDialog()
 	return TRUE;
 }
 
+void CPPageSubRend::RevertPending()
+{
+	if (!GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	m_nSPCSize = s.m_VRSettings.SubpicSets.nCount;
+	m_spmaxres.SetCurSel(TexWidth2Index(s.m_VRSettings.SubpicSets.iMaxTexWidth));
+	m_bSPCAllowAnimationWhenBuffering = s.m_VRSettings.SubpicSets.bAnimationWhenBuffering;
+	m_bbSPAllowDropSubPic = s.m_VRSettings.SubpicSets.bAllowDrop;
+	UpdateData(FALSE);
+	SetModified(FALSE);
+}
+
 BOOL CPPageSubRend::OnApply()
 {
 	UpdateData();

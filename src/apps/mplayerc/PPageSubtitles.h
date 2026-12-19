@@ -31,6 +31,7 @@ class CPPageSubtitles : public CPPageBase
 
 public:
 	CPPageSubtitles();
+	void RevertPending();
 	virtual ~CPPageSubtitles();
 
 	enum { IDD = IDD_PPAGESUBTITLES };
