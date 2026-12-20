@@ -99,6 +99,8 @@ BEGIN_MESSAGE_MAP(CPPageVideo, CPPageBase)
 	ON_BN_CLICKED(IDC_EXCLUSIVE_FULLSCREEN_CHECK, OnFullscreenCheck)
 	ON_CBN_SELCHANGE(IDC_COMBO1, OnSurfaceFormatChange)
 	ON_CBN_SELCHANGE(IDC_COMBO8, OnFrameModeChange)
+	ON_BN_CLICKED(IDC_CHECK1, OnKeepAspectChange)
+	ON_CBN_SELCHANGE(IDC_COMBO2, OnAspectRatioChange)
 	ON_BN_CLICKED(IDC_BUTTON3, OnBnClickedDefault)
 	ON_BN_CLICKED(IDC_BUTTON1, OnVideoRenderPropClick)
 END_MESSAGE_MAP()
@@ -120,6 +122,10 @@ BOOL CPPageVideo::OnInitDialog()
 		m_cbFrameMode.AddString(ResStr(IDS_FRAME_ZOOM2));
 		m_frameModeEdited = false;
 		m_cbFrameMode.SetCurSel(AfxGetMainFrame()->m_iVideoSize);
+		if (auto* ratios = static_cast<CComboBox*>(GetDlgItem(IDC_COMBO2))) {
+			for (LPCWSTR label : {L"Default", L"4:3", L"5:4", L"16:9", L"2.35:1", L"1.85:1"}) ratios->AddString(label);
+		}
+		SyncAspectRatio();
 	
 		m_chkNoSmallUpscale.SetCheck(s.bNoSmallUpscale);
 		m_chkNoSmallDownscale.SetCheck(s.bNoSmallDownscale);
@@ -332,6 +338,8 @@ void CPPageVideo::RevertPending()
 		return;
 	}
 	m_frameModeEdited = false;
+	m_keepAspectEdited = m_aspectRatioEdited = false;
+	SyncAspectRatio();
 	m_cbFrameMode.SetCurSel(AfxGetMainFrame()->m_iVideoSize);
 	m_chkNoSmallUpscale.SetCheck(s.bNoSmallUpscale);
 	m_chkNoSmallDownscale.SetCheck(s.bNoSmallDownscale);
@@ -339,9 +347,23 @@ void CPPageVideo::RevertPending()
 	SetModified(FALSE);
 }
 
+void CPPageVideo::SyncAspectRatio()
+{
+	if (m_pageId != IDD_PREF_VIDEO_SIZING || !GetSafeHwnd()) return;
+	const auto& s = AfxGetAppSettings();
+	if (!m_keepAspectEdited) CheckDlgButton(IDC_CHECK1, s.fKeepAspectRatio ? BST_CHECKED : BST_UNCHECKED);
+	if (!m_aspectRatioEdited) {
+		const SIZE ratios[] = {{0,0}, {4,3}, {5,4}, {16,9}, {235,100}, {185,100}};
+		int selected = -1;
+		for (int i = 0; i < _countof(ratios); ++i) if (s.sizeAspectRatio == ratios[i]) { selected = i; break; }
+		if (auto* combo = static_cast<CComboBox*>(GetDlgItem(IDC_COMBO2))) combo->SetCurSel(selected);
+	}
+}
+
 void CPPageVideo::SyncLiveFraming()
 {
 	if (m_pageId != IDD_PREF_VIDEO_SIZING || !m_cbFrameMode.GetSafeHwnd()) return;
+	SyncAspectRatio();
 	// An explicit, unapplied Preferences choice takes precedence until Apply or Revert.
 	if (m_frameModeEdited) return;
 	m_cbFrameMode.SetCurSel(AfxGetMainFrame()->m_iVideoSize);
@@ -368,6 +390,13 @@ BOOL CPPageVideo::OnApply()
 		} else if (scalingChanged) {
 			frame->MoveVideoWindow();
 		}
+		const bool keep = IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED;
+		const int ratio = static_cast<CComboBox*>(GetDlgItem(IDC_COMBO2))->GetCurSel();
+		const bool applyKeep = m_keepAspectEdited && keep != s.fKeepAspectRatio;
+		const bool applyRatio = m_aspectRatioEdited && ratio >= 0 && ratio <= ID_ASPECTRATIO_185_100 - ID_ASPECTRATIO_START;
+		m_keepAspectEdited = m_aspectRatioEdited = false;
+		if (applyKeep) frame->OnViewKeepaspectratio();
+		if (applyRatio) frame->OnViewAspectRatio(ID_ASPECTRATIO_START + ratio);
 		SyncLiveFraming();
 		return CPPageBase::OnApply();
 	}
@@ -602,6 +631,16 @@ void CPPageVideo::OnSurfaceFormatChange()
 	UpdateDownscalerList(GetCurItemData(m_cbDownscaler));
 
 	SetModified();
+}
+
+void CPPageVideo::OnKeepAspectChange()
+{
+	if (m_pageId == IDD_PREF_VIDEO_SIZING) { m_keepAspectEdited = true; SetModified(); }
+}
+
+void CPPageVideo::OnAspectRatioChange()
+{
+	if (m_pageId == IDD_PREF_VIDEO_SIZING) { m_aspectRatioEdited = true; SetModified(); }
 }
 
 void CPPageVideo::OnFrameModeChange()

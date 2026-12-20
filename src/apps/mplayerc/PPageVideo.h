@@ -33,6 +33,9 @@ class CPPageVideo : public CPPageBase
 private:
 	UINT m_pageId;
 	bool m_frameModeEdited = false;
+	bool m_keepAspectEdited = false;
+	bool m_aspectRatioEdited = false;
+	void SyncAspectRatio();
 	void RefreshFrameModeControls();
 	enum { IDD = IDD_PPAGEVIDEO };
 
@@ -85,6 +88,8 @@ public:
 	afx_msg void OnD3D9DeviceCheck();
 	afx_msg void OnSurfaceFormatChange();
 	afx_msg void OnFrameModeChange();
+	afx_msg void OnKeepAspectChange();
+	afx_msg void OnAspectRatioChange();
 	afx_msg void OnBnClickedDefault();
 
 	afx_msg void OnVideoRenderPropClick();

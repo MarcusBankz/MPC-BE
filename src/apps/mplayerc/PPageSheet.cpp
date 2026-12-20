@@ -341,6 +341,7 @@ void CCompactPlaylistDockPrefs::SyncDock()
 	auto& bar = AfxGetMainFrame()->m_wndPlaylistBar;
 	CheckRadioButton(IDC_RADIO1, IDC_RADIO2, bar.PreferredDockSide() == AFX_IDW_DOCKBAR_LEFT ? IDC_RADIO1 : IDC_RADIO2);
 	CheckDlgButton(IDC_CHECK1, bar.IsFloating() ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_CHECK3, bar.ManualDockOnly() ? BST_CHECKED : BST_UNCHECKED);
 	CheckDlgButton(IDC_CHECK2, AfxGetAppSettings().bHidePlaylistFullScreen ? BST_CHECKED : BST_UNCHECKED);
 }
 
@@ -356,9 +357,10 @@ BOOL CCompactPlaylistDockPrefs::OnCommand(WPARAM w, LPARAM l)
 	if (l && HIWORD(w) == BN_CLICKED) {
 		auto& bar = AfxGetMainFrame()->m_wndPlaylistBar;
 		switch (LOWORD(w)) {
-		case IDC_RADIO1: bar.SetPreferredDockSide(AFX_IDW_DOCKBAR_LEFT); return TRUE;
-		case IDC_RADIO2: bar.SetPreferredDockSide(AFX_IDW_DOCKBAR_RIGHT); return TRUE;
+		case IDC_RADIO1: bar.SetPreferredDockSide(AFX_IDW_DOCKBAR_LEFT); bar.SetManualFloating(false); return TRUE;
+		case IDC_RADIO2: bar.SetPreferredDockSide(AFX_IDW_DOCKBAR_RIGHT); bar.SetManualFloating(false); return TRUE;
 		case IDC_CHECK1: bar.SetManualFloating(IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED); return TRUE;
+		case IDC_CHECK3: bar.SetNeverSnap(IsDlgButtonChecked(IDC_CHECK3) == BST_CHECKED); return TRUE;
 		case IDC_CHECK2: bar.SetHideInFullscreen(IsDlgButtonChecked(IDC_CHECK2) == BST_CHECKED); return TRUE;
 		}
 	}
@@ -1006,7 +1008,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEAUDIO, L"Audio renderer | Properties | Dual output" },
 		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Small stereo speakers | Default" },
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Disable Open Disc menu" },
-		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Hide playlist in fullscreen" },
+		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Never Snap | Hide playlist in fullscreen" },
 		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Similar files | Next on error | Skip invalid files | Determine duration" },
 		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size | Show tooltips | Show search bar" },
 		{ IDD_PREF_HISTORY, L"History | Keep history | Maximum number of entries | Number of recent files | Remember DVD position | Remember file position | Remember last Pan-n-Scan Zoom | Remember video rotation between videos | Remember main playlist | Remember selected tracks in playlist | Display title for URL in recent files" },
@@ -1044,7 +1046,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_AUDIO_DECODING, L"Audio decoder configuration | Output sample format: | Int16 | Int24 | Int32 | Float | AAC | AC3/E-AC3/TrueHD/MLP | AC-4 (Experimental) | ALAC | ALS | AMR | APE | Bink Audio | DSP Group TrueSpeech | DTS | DSD/DST | FLAC | Indeo Audio | LPCM | MPEG Audio | MusePack SV7/SV8 | Nellymoser | Opus | PS2 Audio (PCM/ADPCM) | QDesign Music Codec | RealAudio | Shorten | Speex | TAK | TTA | Vorbis | Voxware MetaSound | WavPack lossless audio | WMA v.1/v.2 | WMA v.9 Professional | WMA Lossless | WMA Voice | Other PCM/ADPCM" },
 		{ IDD_PPAGEFILTERSPRIORITY, L"Source Filters | HTTP: | UDP: | AVI: | MKV: | MPEG-TS: | MPEG-PS: | MP4: | FLV: | WMV: | To use this functionality, add the desired source filters to 'External Filters' and click 'Apply'. After that, you can specify the desired source filter for a specific file format." },
 
-		{ IDD_PREF_VIDEO_SIZING, L"Framing | Framing mode | Default mode | Do not scale at small frame size increases | Do not scale at small frame size decreases | Default" },
+		{ IDD_PREF_VIDEO_SIZING, L"Framing | Framing mode | Default mode | Do not scale at small frame size increases | Do not scale at small frame size decreases | Default | Keep aspect ratio | Override aspect ratio | 4:3 | 5:4 | 16:9 | 2.35:1 | 1.85:1" },
 		{ IDD_PPAGEVIDEO, L"Video renderer | Properties | EVR-CP and EVR Sync settings | Select D3D9 Render Device | Exclusive full screen on an additional window | 10-bit RGB output | Reset when changing display | EVR Buffers: | Surface format: | Resizer: | Downscaling <50%: | Output range: | MPC Video Renderer settings | Exclusive full screen on an additional window (experimental) | Default | Presentation mode:" },
 		{ IDD_PPAGEYOUTUBE, L"Network timeouts | Connection | Receiving data | Preferred video format: | 50/60 fps | HDR | Preferred audio format: | Preferred audio track language: | Load playlist | Use the built-in YouTube playlist parser | yt-dlp | Executable file: | Select max bitrate | AceStream address: | MatriX (TorrServer) address: | User agent: | Default" },
 		{ IDD_PPAGEWEBSERVER, L"Listen on port: | Image quality %: | Enable compression | Allow access from localhost only | Enable preview | Print debug information | Launch in web browser... | Serve pages from: | Browse... | Deploy... | Default page: | CGI handlers: (.ext1=path1;.ext2=path2;...)" },

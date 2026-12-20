@@ -403,10 +403,11 @@ BEGIN
     GROUPBOX "Preferred docking side",IDC_STATIC,5,5,286,58
     CONTROL "Left",IDC_RADIO1,"Button",BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,12,20,270,12
     CONTROL "Right",IDC_RADIO2,"Button",BS_AUTORADIOBUTTON,12,38,270,12
-    GROUPBOX "Window behavior",IDC_STATIC,5,70,286,65
+    GROUPBOX "Window behavior",IDC_STATIC,5,70,286,85
     CONTROL "Floating playlist",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP,12,86,270,12
-    CONTROL "Hide playlist in fullscreen",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,106,270,12
-    LTEXT "Changes take effect immediately. The existing floating position and preferred docking side are retained.",IDC_STATIC,12,148,270,32
+    CONTROL "Never Snap (manual docking only)",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,106,270,12
+    CONTROL "Hide playlist in fullscreen",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,126,270,12
+    LTEXT "Changes take effect immediately. The existing floating position and preferred docking side are retained.",IDC_STATIC,12,168,270,32
 END
 
 IDD_PREF_VIDEO_SIZING DIALOGEX 0, 0, 296, 264
@@ -421,6 +422,10 @@ BEGIN
     CONTROL "Do not scale at small frame size decreases",IDC_CHECK8,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,60,270,12
     PUSHBUTTON "Default",IDC_BUTTON3,214,77,66,14
     LTEXT "Changing framing here applies it to the current video and saves the default. Menu and hotkey changes remain session-only.",IDC_STATIC,12,108,270,32
+    GROUPBOX "Aspect Ratio",IDC_STATIC,5,145,286,65
+    CONTROL "Keep aspect ratio",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,160,270,12
+    LTEXT "Override aspect ratio:",IDC_STATIC,12,184,130,10
+    COMBOBOX IDC_COMBO2,148,181,132,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 END
 
 IDD_PREF_TRANSFORM DIALOGEX 0, 0, 296, 264

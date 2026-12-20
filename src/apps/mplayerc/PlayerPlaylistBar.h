@@ -161,6 +161,7 @@ private:
 
 	bool m_bVisible = false;
 	int m_preferredDock = AFX_IDW_DOCKBAR_RIGHT;
+	bool m_neverSnap = true;
 	CPoint m_lastFloatingPoint = CPoint(-1,-1);
 	HWND m_playlistThemedFrame = nullptr;
 	void ToggleManualDock();
@@ -323,7 +324,8 @@ public:
 	~CPlayerPlaylistBar();
 
 	BOOL Create(CWnd* pParentWnd, UINT defDockBarID);
-	bool ManualDockOnly() const override { return true; }
+	bool ManualDockOnly() const override { return m_neverSnap; }
+	void SetNeverSnap(bool enabled);
 	int PreferredDockSide() const { return m_preferredDock; }
 	void SetPreferredDockSide(int side);
 	void SetManualFloating(bool floating);

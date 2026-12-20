@@ -1174,6 +1174,7 @@ void CPlayerPlaylistBar::LoadState(CFrameWnd *pParent)
 	bool visible = false;
 	AfxGetProfile().ReadBool(section, L"Visible", visible);
 	AfxGetProfile().ReadInt(section,L"PreferredDock",m_preferredDock);
+	AfxGetProfile().ReadBool(section,L"NeverSnap",m_neverSnap);
 	if(m_preferredDock!=AFX_IDW_DOCKBAR_LEFT) m_preferredDock=AFX_IDW_DOCKBAR_RIGHT;
 	int side=m_preferredDock;
 	if(AfxGetProfile().ReadInt(section,L"DockState",side) && (side==AFX_IDW_DOCKBAR_TOP || side==AFX_IDW_DOCKBAR_BOTTOM)) AfxGetProfile().WriteInt(section,L"DockState",m_preferredDock);
@@ -1193,6 +1194,7 @@ void CPlayerPlaylistBar::SaveState()
 
 	const CString section = L"ToolBars\\" + m_strSettingName;
 	AfxGetProfile().WriteInt(section,L"PreferredDock",m_preferredDock);
+	AfxGetProfile().WriteBool(section,L"NeverSnap",m_neverSnap);
 	if(!IsFloating() && m_lastFloatingPoint!=CPoint(-1,-1)) { AfxGetProfile().WriteInt(section,L"DockPosX",m_lastFloatingPoint.x); AfxGetProfile().WriteInt(section,L"DockPosY",m_lastFloatingPoint.y); }
 	AfxGetProfile().WriteBool(section, L"Visible", IsWindowVisible() || m_bVisible || (AfxGetAppSettings().bHidePlaylistFullScreen && m_bHiddenDueToFullscreen));
 }
@@ -2859,6 +2861,12 @@ void CPlayerPlaylistBar::SetPreferredDockSide(int side)
 		m_pMainFrame->DockControlBar(this, m_preferredDock);
 		m_pMainFrame->RecalcLayout();
 	}
+	m_pMainFrame->SyncPlaylistDockPreferences();
+}
+
+void CPlayerPlaylistBar::SetNeverSnap(bool enabled)
+{
+	m_neverSnap = enabled;
 	m_pMainFrame->SyncPlaylistDockPreferences();
 }
 

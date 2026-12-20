@@ -8671,6 +8671,7 @@ void CMainFrame::OnViewKeepaspectratio()
 	CAppSettings& s = AfxGetAppSettings();
 	s.fKeepAspectRatio = !s.fKeepAspectRatio;
 	MoveVideoWindow();
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncLiveFraming();
 }
 
 void CMainFrame::OnUpdateViewKeepaspectratio(CCmdUI* pCmdUI)
@@ -8931,6 +8932,7 @@ const static SIZE s_ar[] = { {0, 0}, {4, 3}, {5, 4}, {16, 9}, {235, 100}, {185, 
 
 void CMainFrame::OnViewAspectRatio(UINT nID)
 {
+	if (nID < ID_ASPECTRATIO_START || nID - ID_ASPECTRATIO_START >= std::size(s_ar)) return;
 	CSize& ar = AfxGetAppSettings().sizeAspectRatio;
 
 	ar = s_ar[nID - ID_ASPECTRATIO_START];
@@ -8946,6 +8948,7 @@ void CMainFrame::OnViewAspectRatio(UINT nID)
 	m_OSD.DisplayMessage(OSD_TOPLEFT, info, 3000);
 
 	MoveVideoWindow();
+	if (m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncLiveFraming();
 }
 
 void CMainFrame::OnUpdateViewAspectRatio(CCmdUI* pCmdUI)
