@@ -80,6 +80,7 @@ private:
 public:
 	CPPageFullscreen();
 	void RevertPending();
+	afx_msg void OnPinControls() { SetModified(); }
 	~CPPageFullscreen() = default;
 
 	enum { IDD = IDD_PPAGEFULLSCREEN };
