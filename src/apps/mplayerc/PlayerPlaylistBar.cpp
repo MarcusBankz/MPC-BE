@@ -3280,7 +3280,7 @@ void CPlayerPlaylistBar::ResizeListColumn()
 	if (bounds!=current) {
 		m_list.SetWindowPos(nullptr,bounds.left,bounds.top,bounds.Width(),bounds.Height(),
 			SWP_NOACTIVATE|SWP_NOZORDER|SWP_NOCOPYBITS);
-		Invalidate(FALSE);
+		CWnd::Invalidate(FALSE);
 	}
 	FitColumns();
 	m_list.RedrawWindow(nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_FRAME|RDW_ALLCHILDREN);
