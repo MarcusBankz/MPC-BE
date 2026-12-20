@@ -904,6 +904,7 @@ void CPlayerPlaylistBar::SetPlaylistView(int view)
 	auto& current = AfxGetAppSettings().playlistView;
 	if (view < 0 || view >= int(_countof(ViewNames)) || view == current) return;
 	current = view;
+	ZoomText();
 	ApplyPlaylistView();
 }
 
@@ -914,13 +915,30 @@ int CPlayerPlaylistBar::ViewWidth()
 	return s.playlistView>=1 && s.playlistView<=3 ? preset[s.playlistView] : s.playlistWidth;
 }
 
+void CPlayerPlaylistBar::ZoomText()
+{
+	auto& s=AfxGetAppSettings();
+	if(!s.autoPlaylistText) return;
+	const int width=s.playlistView ? ViewWidth() : 48;
+	// Anchor the smallest thumbnail at the minimum and 1024 px at the maximum.
+	s.iPlsFontPercent=s.zoomMin+MulDiv(width-48,s.zoomMax-s.zoomMin,1024-48);
+}
+
 void CPlayerPlaylistBar::AdjustPlaylistSize(UINT id)
 {
 	auto& s=AfxGetAppSettings();
 	if(id<=ID_NX_THUMB_RESET) {
-		s.playlistWidth=id==ID_NX_THUMB_RESET ? 128 :
-			std::clamp(ViewWidth()+(id==ID_NX_THUMB_UP ? s.thumbnailStep : -s.thumbnailStep),48,1024);
-		s.playlistView=4;
+		if(id==ID_NX_THUMB_RESET) {
+			s.playlistWidth=128; s.playlistView=4;
+		} else if(!s.playlistView && s.zoomToText) {
+			if(id==ID_NX_THUMB_DOWN) return;
+			s.playlistWidth=48; s.playlistView=4;
+		} else {
+			const int target=ViewWidth()+(id==ID_NX_THUMB_UP ? s.thumbnailStep : -s.thumbnailStep);
+			s.playlistWidth=std::clamp(target,48,1024);
+			s.playlistView=(target<48 && s.zoomToText)?0:4;
+		}
+		ZoomText();
 	} else {
 		s.iPlsFontPercent=id==ID_NX_TEXT_RESET ? 100 :
 			std::clamp(s.iPlsFontPercent+(id==ID_NX_TEXT_UP ? s.playlistTextStep : -s.playlistTextStep),50,250);
@@ -2787,6 +2805,10 @@ void CPlayerPlaylistBar::FitColumns()
 	if(target!=fillColumn || current!=fillWidth) fillBase=current;
 	fillColumn=target;
 	fillWidth=columnsActive ? std::max(fillBase,client.Width()-others) : client.Width();
+	if(ThumbnailHeight()) {
+		const int text=AfxGetAppSettings().playlistInfo ? std::max(240,22*m_iTFontSize) : 0;
+		fillWidth=std::max(fillWidth,m_pMainFrame->ScaleX(ViewWidth()+18)+text);
+	}
 	if(current!=fillWidth) m_list.SetColumnWidth(target,fillWidth);
 }
 
@@ -3297,6 +3319,50 @@ void CPlayerPlaylistBar::SetPreferredDockSide(int side)
 	m_pMainFrame->SyncPlaylistDockPreferences();
 }
 
+void CPlayerPlaylistBar::SnapFloatingFrame(HWND wnd,UINT msg,WPARAM wp,LPARAM lp)
+{
+	if(!AfxGetAppSettings().playlistSnap || !IsFloating()) { snapped=false; return; }
+	if(msg==WM_ENTERSIZEMOVE) {
+		::GetWindowRect(wnd,&snapStart);
+		return;
+	}
+	if(msg==WM_EXITSIZEMOVE) {
+		CRect rect;
+		::GetWindowRect(wnd,&rect);
+		MONITORINFO monitor={sizeof(monitor)};
+		if(::GetMonitorInfoW(::MonitorFromWindow(wnd,MONITOR_DEFAULTTONEAREST),&monitor))
+			snapped=snapped && rect.top==monitor.rcWork.top && rect.bottom==monitor.rcWork.bottom;
+		return;
+	}
+	if(!lp || snapStart.IsRectEmpty() || (msg!=WM_MOVING && msg!=WM_SIZING)) return;
+	auto& r=*reinterpret_cast<RECT*>(lp);
+	POINT cursor;
+	if(!::GetCursorPos(&cursor)) return;
+	MONITORINFO mi={sizeof(mi)};
+	if(!::GetMonitorInfoW(::MonitorFromPoint(cursor,MONITOR_DEFAULTTONEAREST),&mi)) return;
+	const auto& work=mi.rcWork;
+	const int gap=m_pMainFrame->ScaleX(12);
+	const bool moving=msg==WM_MOVING;
+	const bool left=moving && (abs(cursor.x-work.left)<=gap || abs(r.left-work.left)<=gap);
+	const bool right=moving && (abs(cursor.x-work.right)<=gap || abs(r.right-work.right)<=gap);
+	const bool top=!moving && (wp==WMSZ_TOP || wp==WMSZ_TOPLEFT || wp==WMSZ_TOPRIGHT) && abs(r.top-work.top)<=gap;
+	const bool bottom=!moving && (wp==WMSZ_BOTTOM || wp==WMSZ_BOTTOMLEFT || wp==WMSZ_BOTTOMRIGHT) && abs(r.bottom-work.bottom)<=gap;
+	if(left || right || top || bottom) {
+		if(!snapped) snapRestore=snapStart;
+		snapped=true;
+		const LONG width=std::min<LONG>(snapStart.Width(),work.right-work.left);
+		r.left=left?work.left:right?work.right-width:std::clamp<LONG>(snapStart.left,work.left,work.right-width);
+		r.right=r.left+width; r.top=work.top; r.bottom=work.bottom;
+	} else if(snapped && moving && !snapRestore.IsRectEmpty()) {
+		const LONG height=std::min<LONG>(snapRestore.Height(),work.bottom-work.top);
+		r.top=std::clamp<LONG>(cursor.y-gap,work.top,work.bottom-height);
+		r.bottom=r.top+height;
+		const LONG width=std::min<LONG>(snapRestore.Width(),work.right-work.left);
+		r.left=std::clamp<LONG>(r.left,work.left,work.right-width);
+		r.right=r.left+width;
+	} else if(!moving) snapped=false;
+}
+
 void CPlayerPlaylistBar::SetNeverSnap(bool enabled)
 {
 	m_neverSnap = enabled;
@@ -3589,8 +3655,7 @@ void CPlayerPlaylistBar::OnDrawItem(int nIDCtl, LPDRAWITEMSTRUCT lpDrawItemStruc
 	const int preview = ThumbnailHeight();
 	if (preview && m_thumbnails) {
 		const int pad = m_pMainFrame->ScaleX(6);
-		const int room=std::max(rcItem.Width()*2/5,rcItem.Width()-m_pMainFrame->ScaleX(104));
-		const int width=std::min(m_pMainFrame->ScaleX(ViewWidth()),room);
+		const int width=m_pMainFrame->ScaleX(ViewWidth());
 		const int mid = rcItem.CenterPoint().y;
 		CRect box(rcItem.left+pad, mid-preview/2, rcItem.left+pad+width, mid-preview/2+preview);
 		const CStringW& path = pli.m_fi.GetPath();

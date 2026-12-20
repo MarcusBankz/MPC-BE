@@ -360,6 +360,9 @@ void CPPageAudio::OnMuteChanged()
 	if (m_pageId != IDD_PREF_VOLUME_STEPS) return;
 	auto* frame = AfxGetMainFrame();
 	if (AfxGetAppSettings().fMute != (IsDlgButtonChecked(IDC_CHECK5) == BST_CHECKED)) {
+		Preview(IDC_CHECK5,[frame,old=AfxGetAppSettings().fMute] {
+			if(AfxGetAppSettings().fMute!=old) frame->SendMessageW(WM_COMMAND,ID_VOLUME_MUTE);
+		});
 		frame->SendMessageW(WM_COMMAND, ID_VOLUME_MUTE);
 	}
 	SyncLiveVolume();
@@ -378,12 +381,16 @@ void CPPageAudio::OnHScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
 	}
 	else if (pScrollBar && *pScrollBar == m_volumectrl) {
 		UpdateData();
+		Preview(IDC_SLIDER1,[old=AfxGetAppSettings().nVolume] { AfxGetMainFrame()->m_wndToolBar.Volume=old; });
 		AfxGetMainFrame()->m_wndToolBar.Volume = m_nVolume;
 		SyncLiveVolume();
 		return;
 	}
 	else if (pScrollBar && *pScrollBar == m_balancectrl) {
 		UpdateData();
+		Preview(IDC_SLIDER2,[old=AfxGetAppSettings().nBalance] {
+			AfxGetAppSettings().nBalance=old; AfxGetMainFrame()->SetBalance(old);
+		});
 		AfxGetAppSettings().nBalance = m_nBalance;
 		AfxGetMainFrame()->SetBalance(m_nBalance);
 		return;
@@ -519,7 +526,10 @@ void CPPageAudio::OnBalanceTextDblClk()
 	m_nBalance = 0;
 	m_balancectrl.SetPos(m_nBalance);
 
-	AfxGetAppSettings().nBalance = m_nBalance;
+	Preview(IDC_SLIDER2,[old=AfxGetAppSettings().nBalance] {
+			AfxGetAppSettings().nBalance=old; AfxGetMainFrame()->SetBalance(old);
+		});
+		AfxGetAppSettings().nBalance = m_nBalance;
 	AfxGetMainFrame()->SetBalance(m_nBalance);
 }
 

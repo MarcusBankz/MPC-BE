@@ -20,6 +20,7 @@
 
 #include "stdafx.h"
 #include "PlayerBar.h"
+#include "MainFrm.h"
 #include "Misc.h" // ThemeRGB
 #include "controls/DarkTheme.h"
 
@@ -129,11 +130,36 @@ void CPlayerBar::OnWindowPosChanged(WINDOWPOS* lpwndpos)
 // directly from their caption, bypassing the bar's mouse handlers.
 static LRESULT CALLBACK ManualDockCaption(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR)
 {
+	if(msg==WM_ENTERSIZEMOVE || msg==WM_EXITSIZEMOVE || msg==WM_MOVING || msg==WM_SIZING) {
+		HWND child=reinterpret_cast<HWND>(id);
+		auto* playlist=DYNAMIC_DOWNCAST(CPlayerPlaylistBar,CWnd::FromHandlePermanent(child));
+		if(playlist && ::IsChild(wnd,child)) {
+			const auto result=::DefSubclassProc(wnd,msg,wp,lp);
+			playlist->SnapFloatingFrame(wnd,msg,wp,lp);
+			return (msg==WM_MOVING || msg==WM_SIZING)?TRUE:result;
+		}
+	}
 	if (msg == WM_NCDESTROY) {
 		::RemoveWindowSubclass(wnd, ManualDockCaption, id);
 	} else if ((msg == WM_NCLBUTTONDOWN || msg == WM_NCLBUTTONDBLCLK) && wp == HTCAPTION) {
 		HWND child = reinterpret_cast<HWND>(id);
 		auto* bar = DYNAMIC_DOWNCAST(CPlayerBar, CWnd::FromHandlePermanent(child));
+		// MFC docking drags can bypass WM_MOVING entirely. Check the
+		// floating frame after the dock loop, leaving successful docks alone.
+		auto* playlist=DYNAMIC_DOWNCAST(CPlayerPlaylistBar,bar);
+		if(playlist && ::IsChild(wnd,child) && msg==WM_NCLBUTTONDOWN && !bar->ManualDockOnly() && AfxGetAppSettings().playlistSnap) {
+			playlist->SnapFloatingFrame(wnd,WM_ENTERSIZEMOVE,0,0);
+			const auto result=::DefSubclassProc(wnd,msg,wp,lp);
+			if(::IsChild(wnd,child) && CWnd::FromHandlePermanent(child)==playlist && playlist->IsFloating()) {
+				CRect rect;
+				::GetWindowRect(wnd,&rect);
+				CRect before=rect;
+				playlist->SnapFloatingFrame(wnd,WM_MOVING,0,reinterpret_cast<LPARAM>(&rect));
+				if(rect!=before) ::SetWindowPos(wnd,nullptr,rect.left,rect.top,rect.Width(),rect.Height(),SWP_NOACTIVATE|SWP_NOZORDER);
+				playlist->SnapFloatingFrame(wnd,WM_EXITSIZEMOVE,0,0);
+			}
+			return result;
+		}
 		if (bar && ::IsChild(wnd, child) && bar->ManualDockOnly()) {
 			if (msg == WM_NCLBUTTONDBLCLK) return 0;
 			return ::DefWindowProcW(wnd, msg, wp, lp);

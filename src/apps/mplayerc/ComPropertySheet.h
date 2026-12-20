@@ -57,6 +57,8 @@ public:
 		}
 	}
 
+	bool frankySettings=false;
+	BOOL PreTranslateMessage(MSG* msg) override;
 	virtual BOOL OnInitDialog();
 
 protected:

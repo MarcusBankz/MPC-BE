@@ -1221,6 +1221,7 @@ public:
 	CPlayerPlaylistBar	m_wndPlaylistBar;
 	void SetPlaylistShuffle(bool enabled);
 	void SyncPlaylistDockPreferences();
+	void RefreshFullscreenControls();
 	void ApplyAudioTimeShiftPreference();
 	void SyncPreferencesVolume();
 	bool GetCurrentAudioDelay(int& delay);

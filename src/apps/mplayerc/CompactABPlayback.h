@@ -13,12 +13,29 @@
 namespace CompactAB {
 
 using Time = std::int64_t;
+// Retain the v2 disk convention for older MPC-NX installations.
+// The same involution converts in either direction. Legacy zero meant infinite.
+constexpr int swapPassCodes(int value) {
+    return value == 0 ? -1 : value == -1 ? 0 : value;
+}
+constexpr int readPasses(int value, bool legacy) {
+    return legacy && value == 0 ? 0 : swapPassCodes(value);
+}
 struct Segment {
     Time start = 0;
     Time end = 0;
     double rate = 1.0;
-    int repeats = 1; // -1 infinite, zero skips playback
+    int repeats = 1; // 0 infinite, -1 skips playback
     std::wstring name;
+    int beforeSkip = 1;
+    void adjustPasses(int delta) {
+        if (!delta) {
+            if (repeats == -1) repeats = beforeSkip;
+            else { beforeSkip = repeats; repeats = -1; }
+        } else if (repeats >= 0) {
+            repeats = std::clamp(repeats + delta, 0, 100000);
+        }
+    }
     bool valid() const {
         return start >= 0 && end > start && std::isfinite(rate) && rate > 0 && repeats >= -1 && repeats <= 100000;
     }
@@ -30,7 +47,7 @@ struct SavedList {
     std::vector<std::size_t> order(bool continuous) const {
         std::vector<std::size_t> result;
         for (std::size_t i = 0; i < segments.size(); ++i)
-            if (segments[i].valid() && segments[i].repeats != 0) result.push_back(i);
+            if (segments[i].valid() && segments[i].repeats != -1) result.push_back(i);
         if (continuous || chronological)
             std::stable_sort(result.begin(), result.end(), [&](auto a, auto b) {
                 return segments[a].start < segments[b].start;
@@ -89,8 +106,8 @@ struct PassState {
     void finish() { finishCurrent = true; }
     Boundary atEnd(const Segment& segment) {
         if (finishCurrent) { reset(); return Boundary::advance; }
-        if (segment.repeats == 0) { reset(); return Boundary::advance; }
-        if (infiniteOverride || segment.repeats == -1) return Boundary::repeat;
+        if (segment.repeats < 0) { reset(); return Boundary::advance; }
+        if (infiniteOverride || segment.repeats == 0) return Boundary::repeat;
         if (completed < std::numeric_limits<int>::max()) ++completed;
         if (completed < segment.repeats) return Boundary::repeat;
         reset();
@@ -143,7 +160,7 @@ struct Playback {
         return true;
     }
     bool activate(std::size_t index) {
-        if (index >= saved.segments.size() || !saved.segments[index].valid() || saved.segments[index].repeats == 0) return false;
+        if (index >= saved.segments.size() || !saved.segments[index].valid() || saved.segments[index].repeats < 0) return false;
         active = navigationIndex = index; pass.reset(); return true;
     }
     Boundary boundary(Time position) {

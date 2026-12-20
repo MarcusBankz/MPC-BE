@@ -84,6 +84,8 @@ BEGIN_MESSAGE_MAP(CPPageFullscreen, CPPageBase)
 	ON_UPDATE_COMMAND_UI(IDC_EDIT2, OnUpdateFullscreenRes)
 	ON_UPDATE_COMMAND_UI(IDC_SPIN2, OnUpdateFullscreenRes)
 
+	ON_BN_CLICKED(IDC_NX_PIN_CONTROLS, OnPinControls)
+	ON_UPDATE_COMMAND_UI(IDC_NX_PIN_CONTROLS, OnUpdateShowBarsWhenFullScreen)
 	ON_UPDATE_COMMAND_UI(IDC_CHECK4, OnUpdateShowBarsWhenFullScreen)
 	ON_UPDATE_COMMAND_UI(IDC_EDIT1, OnUpdateShowBarsWhenFullScreenTimeOut)
 
@@ -122,6 +124,7 @@ BOOL CPPageFullscreen::OnInitDialog()
 	m_bShowBarsWhenFullScreen			= s.fShowBarsWhenFullScreen;
 	m_edtTimeOut						= s.nShowBarsWhenFullScreenTimeOut;
 	m_edtTimeOut.SetRange(-1, 10);
+	CheckDlgButton(IDC_NX_PIN_CONTROLS,s.pinControls);
 	m_nTimeOutCtrl.SetRange(-1, 10);
 	m_bExitFullScreenAtTheEnd			= s.fExitFullScreenAtTheEnd;
 	m_bExitFullScreenAtFocusLost		= s.fExitFullScreenAtFocusLost;
@@ -322,6 +325,7 @@ void CPPageFullscreen::RevertPending()
 	m_bSetDefault = m_fullScreenModes.bApplyDefault;
 	m_bShowBarsWhenFullScreen = s.fShowBarsWhenFullScreen;
 	m_edtTimeOut = s.nShowBarsWhenFullScreenTimeOut;
+	CheckDlgButton(IDC_NX_PIN_CONTROLS,s.pinControls);
 	m_bExitFullScreenAtTheEnd = s.fExitFullScreenAtTheEnd;
 	m_bExitFullScreenAtFocusLost = s.fExitFullScreenAtFocusLost;
 	m_edDMChangeDelay = s.iDMChangeDelay;
@@ -363,6 +367,8 @@ BOOL CPPageFullscreen::OnApply()
 
 	s.fShowBarsWhenFullScreen			= !!m_bShowBarsWhenFullScreen;
 	s.nShowBarsWhenFullScreenTimeOut	= m_edtTimeOut;
+	s.pinControls=IsDlgButtonChecked(IDC_NX_PIN_CONTROLS)==BST_CHECKED;
+	AfxGetMainFrame()->RefreshFullscreenControls();
 	s.fExitFullScreenAtTheEnd			= !!m_bExitFullScreenAtTheEnd;
 	s.fExitFullScreenAtFocusLost		= !!m_bExitFullScreenAtFocusLost;
 	s.fRestoreResAfterExit				= !!m_bRestoreResAfterExit;

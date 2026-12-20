@@ -36,6 +36,7 @@ public:
 	explicit CPPageInterface(UINT id = IDD_PPAGEINTERFACE);
 	void RevertPending();
 	void SyncPlaylistDisplay();
+	void PreviewPlaylist();
 	BOOL OnCommand(WPARAM w, LPARAM l) override;
 	virtual ~CPPageInterface();
 

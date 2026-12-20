@@ -218,6 +218,9 @@ public:
 	bool modelessOptions = false;
 	void SyncABModes() { m_abPrefs.SyncModes(); }
 	void SyncRepeatMode();
+	void SyncPinnedControls();
+	bool HasPreviews();
+	void FinishPreviews(bool commit);
 	void SyncPlaylistDock();
 	void SyncOSDInfo() { m_osdInfoPrefs.SyncOSDInfo(); }
 	void SyncAudioShift() { m_audioTrackPrefs.SyncAudioShift(); }

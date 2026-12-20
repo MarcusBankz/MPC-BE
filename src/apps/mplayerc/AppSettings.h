@@ -749,6 +749,13 @@ public:
 	int playlistHeader = 1;
 	int ignoreTransform = 0;
 	int abOpacity = 100;
+	int pinControls = 0;
+	int autoPlaylistText = 1;
+	int zoomToText = 1;
+	int zoomMin = 100;
+	int zoomMax = 200;
+	int playlistSnap = 1;
+
 
 	int				iToolbarSize;
 	bool			fFlybarOnTop;

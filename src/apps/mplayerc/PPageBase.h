@@ -20,6 +20,8 @@
  */
 
 #pragma once
+#include <functional>
+#include <map>
 
 #include <ExtLib/ui/ResizableLib/ResizableDialog.h>
 
@@ -31,6 +33,13 @@ class CPPageBase : public CCmdUIPropertyPage
 	DECLARE_DYNAMIC(CPPageBase)
 
 protected:
+	// Capture the pre-edit value once per preview. Only a successful
+	// sheet-wide Apply advances the rollback point.
+	std::map<UINT,std::function<void()>> undoPreviews;
+	void Preview(UINT key,std::function<void()> undo) {
+		undoPreviews.emplace(key,std::move(undo));
+		SetModified();
+	}
 	CToolTipCtrl m_wndToolTip;
 	void CreateToolTip();
 
@@ -40,6 +49,12 @@ protected:
 public:
 	CPPageBase(UINT nIDTemplate, UINT nIDCaption = 0);
 	virtual ~CPPageBase();
+	bool HasPreviews() const { return !undoPreviews.empty(); }
+	void FinishPreviews(bool commit) {
+		auto pending=std::move(undoPreviews);
+		undoPreviews.clear();
+		if(!commit) for(auto& entry:pending) entry.second();
+	}
 
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);

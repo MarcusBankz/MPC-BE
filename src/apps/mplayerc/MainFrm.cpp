@@ -301,7 +301,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnUpdateCompactABCommand)
 	ON_COMMAND_RANGE(ID_AB_AUTO_TOGGLE, ID_AB_ONLY_TOGGLE, OnCompactABMode)
-	ON_COMMAND_RANGE(ID_NX_THUMB_UP, ID_NX_FRANKY_SETTINGS, OnNXCommand)
+	ON_COMMAND_RANGE(ID_NX_THUMB_UP, ID_NX_PIN_CONTROLS, OnNXCommand)
 	ON_COMMAND_RANGE(ID_AB_SWITCH_TOGGLE, ID_AB_SWITCH_TOGGLE, OnCompactABMode)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnUpdateCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnUpdateABRepeat)
@@ -702,7 +702,7 @@ public:
             for(const auto& s:p.list.segments) if(s.valid()) {
                 const double length=static_cast<double>(s.end-s.start);
                 raw+=length;
-                if(s.repeats==-1) infinite=true;
+                if(s.repeats==0) infinite=true;
                 else if(s.repeats>0) play+=length*s.repeats/s.rate;
             }
             rows.SetItemText(row,2,Duration(raw));
@@ -890,7 +890,7 @@ public:
     }
     void SetRow(int index,const CompactAB::Segment& seg) {
         CString speed=Rate2String(seg.rate)+L"x",passes;
-        if(seg.repeats==-1) passes=L"Inf."; else passes.Format(L"%d",seg.repeats);
+        if(seg.repeats==0) passes=L"Inf."; else if(seg.repeats<0) passes=L"Skip"; else passes.Format(L"%d",seg.repeats);
         segmentList.SetItemText(index,0,DisplayTime(seg.start));
         segmentList.SetItemText(index,1,DisplayTime(seg.end));
         segmentList.SetItemText(index,2,speed);
@@ -1005,8 +1005,8 @@ public:
         text+=DisplayTime(elapsed).GetString();
         text+=L"    Total Time: ";
         ABTrace("times: compute total");
-        if(seg.repeats==-1) text+=L"Infinite";
-        else if(seg.repeats==0) text+=L"Skipped";
+        if(seg.repeats==0) text+=L"Infinite";
+        else if(seg.repeats<0) text+=L"Skipped";
         else {
             const double ms=static_cast<double>(elapsed)*static_cast<double>(seg.repeats)/seg.rate;
             // Bound the conversion before rounding. DirectShow time cannot represent longer values.
@@ -1038,6 +1038,7 @@ public:
 		if(static_cast<size_t>(selected)>=data.segments.size()) { selected=-1; return true; }
 		CompactAB::Segment seg; if(!ReadFields(seg,warn)) return false;
 		auto& old=data.segments[selected];
+		seg.beforeSkip=old.repeats>=0 ? old.repeats : old.beforeSkip;
 		if(old.start!=seg.start || old.end!=seg.end || old.rate!=seg.rate || old.repeats!=seg.repeats || old.name!=seg.name) { old=seg; dirty=true; const bool was=refreshing; refreshing=true; SetRow(selected,seg); refreshing=was; }
 		ShowTimes(seg); return true;
 	}
@@ -1084,7 +1085,7 @@ public:
         else if(cmd==2) Add(false);
         else if(cmd==3 && Duration()>=1) {
             if(!playlists.current()) { ABNewPlaylist(playlists); RefreshPlaylists(); }
-            data.segments.push_back(CompactAB::Segment{0,1,1.0,0});
+            data.segments.push_back(CompactAB::Segment{0,1,1.0,-1});
             dirty=true; Refresh(static_cast<int>(data.segments.size())-1);
         } else if(cmd==4 && selected>=0 && static_cast<size_t>(selected)<data.segments.size()) {
             const auto copy=data.segments[selected];
@@ -1312,7 +1313,7 @@ protected:
 		if(msg->message==WM_KEYDOWN || msg->message==WM_SYSKEYDOWN) {
 			const BYTE mods=(GetKeyState(VK_CONTROL)<0?FCONTROL:0)|(GetKeyState(VK_SHIFT)<0?FSHIFT:0)|(GetKeyState(VK_MENU)<0?FALT:0);
 			for(const auto& cmd:AfxGetAppSettings().wmcmds) {
-				if((cmd.cmd==ID_AB_MANAGER || cmd.cmd==ID_AB_SAVE || cmd.cmd==ID_AB_PREVIOUS || cmd.cmd==ID_AB_NEXT || cmd.cmd==ID_AB_AUTO_TOGGLE || cmd.cmd==ID_AB_ONLY_TOGGLE || cmd.cmd==ID_AB_SWITCH_TOGGLE || cmd.cmd==ID_NX_IGNORE_TRANSFORM) && cmd.key==msg->wParam && (cmd.fVirt&(FCONTROL|FSHIFT|FALT))==mods) {
+				if((cmd.cmd==ID_AB_MANAGER || cmd.cmd==ID_AB_SAVE || cmd.cmd==ID_AB_PREVIOUS || cmd.cmd==ID_AB_NEXT || cmd.cmd==ID_AB_AUTO_TOGGLE || cmd.cmd==ID_AB_ONLY_TOGGLE || cmd.cmd==ID_AB_SWITCH_TOGGLE || cmd.cmd==ID_NX_IGNORE_TRANSFORM || (cmd.cmd>=ID_NX_SET_TRANSFORM && cmd.cmd<=ID_NX_PIN_CONTROLS)) && cmd.key==msg->wParam && (cmd.fVirt&(FCONTROL|FSHIFT|FALT))==mods) {
 					if(!(msg->lParam&(1L<<30))) frame->PostMessageW(WM_COMMAND,cmd.cmd);
 					return TRUE;
 				}
@@ -1834,7 +1835,7 @@ void CMainFrame::OnClose()
 	DLog(L"CMainFrame::OnClose() : start");
 
 	m_bClosingState = true;
-	if(m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->DestroyWindow();
+	if(m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SendMessage(WM_COMMAND,IDCANCEL);
 	if(m_abManager && m_abManager->GetSafeHwnd()) {
 		if(m_abManager->switching) m_abManager->DestroyWindow();
 		else m_abManager->Finish(false,false);
@@ -3594,7 +3595,7 @@ void CMainFrame::OnTimer(UINT_PTR nIDEvent)
 
 			CWnd* pWnd = WindowFromPoint(p);
 			if (pWnd && (m_wndView == *pWnd || m_wndView.IsChild(pWnd) || fCursorOutside)) {
-				if (AfxGetAppSettings().nShowBarsWhenFullScreenTimeOut >= 0) {
+				if (!AfxGetAppSettings().pinControls && AfxGetAppSettings().nShowBarsWhenFullScreenTimeOut >= 0) {
 					ShowControls(CS_NONE, false);
 				}
 			}
@@ -4626,6 +4627,7 @@ LRESULT CMainFrame::OnPostOpen(WPARAM wParam, LPARAM lParam)
 
 void CMainFrame::SaveAppSettings()
 {
+	if(m_optionsWindow && m_optionsWindow->GetSafeHwnd() && m_optionsWindow->HasPreviews()) return;
 	MSG msg;
 	if (!PeekMessageW(&msg, m_hWnd, WM_SAVESETTINGS, WM_SAVESETTINGS, PM_NOREMOVE | PM_NOYIELD)) {
 		AfxGetAppSettings().SaveSettings();
@@ -5019,7 +5021,7 @@ void CMainFrame::OnMouseMove(UINT nFlags, CPoint point)
 				SetCursor(LoadCursorW(nullptr, IDC_ARROW));
 			}
 		} else if (m_bFullScreen) {
-			int nTimeOut = s.nShowBarsWhenFullScreenTimeOut;
+			int nTimeOut = s.pinControls ? -1 : s.nShowBarsWhenFullScreenTimeOut;
 
 			if (nTimeOut < 0) {
 				m_bHideCursor = false;
@@ -10066,6 +10068,8 @@ void CMainFrame::OnPlayFilters(UINT nID)
 	CComPtr<IUnknown> pUnk = m_pparray[nID - ID_FILTERS_SUBITEM_START];
 
 	CComPropertySheet ps(ResStr(IDS_PROPSHEET_PROPERTIES), GetModalParent());
+	if(CComQIPtr<IBaseFilter> filter=pUnk.p)
+		ps.frankySettings=GetFilterName(filter).MakeLower().Find(L"franky")>=0;
 
 	if (CComQIPtr<ISpecifyPropertyPages> pSPP = pUnk.p) {
 		ps.AddPages(pSPP);
@@ -12250,7 +12254,10 @@ void CMainFrame::ToggleFullscreen(bool fToNearest, bool fSwitchScreenResWhenHasT
 
 	if (m_bFullScreen) {
 		m_bHideCursor = true;
-		if (s.fShowBarsWhenFullScreen) {
+		if (s.pinControls) {
+			RefreshFullscreenControls();
+			SetTimer(TIMER_MOUSEHIDER,2000,nullptr);
+		} else if (s.fShowBarsWhenFullScreen) {
 			int nTimeOut = s.nShowBarsWhenFullScreenTimeOut;
 			if (nTimeOut == 0) {
 				ShowControls(CS_NONE, false);
@@ -17414,6 +17421,11 @@ void CMainFrame::SetupFavoritesSubMenu()
 
 void CMainFrame::ShowControls(int nCS, bool fSave)
 {
+	if(m_bFullScreen && !m_bIsMPCVRExclusiveMode && AfxGetAppSettings().pinControls) {
+		if(fSave) AfxGetAppSettings().nCS=nCS;
+		nCS|=CS_SEEKBAR|CS_TOOLBAR;
+		fSave=false;
+	}
 	if (nCS == CS_NONE && !m_pLastBar && !fSave) {
 		return;
 	}
@@ -22479,7 +22491,8 @@ static bool ABReadSegments(const rapidjson::Value& list,CompactAB::SavedList& sa
     if(!list.IsArray()) return false;
     for(const auto& v:list.GetArray()) {
         if(!v.IsObject() || !v.HasMember("startMs") || !v["startMs"].IsInt64() || !v.HasMember("endMs") || !v["endMs"].IsInt64() || !v.HasMember("rate") || !v["rate"].IsNumber() || !v.HasMember("repeats") || !v["repeats"].IsInt()) return false;
-        CompactAB::Segment seg{v["startMs"].GetInt64(),v["endMs"].GetInt64(),v["rate"].GetDouble(),legacy && v["repeats"].GetInt()==0 ? -1 : v["repeats"].GetInt()};
+        CompactAB::Segment seg{v["startMs"].GetInt64(),v["endMs"].GetInt64(),v["rate"].GetDouble(),CompactAB::readPasses(v["repeats"].GetInt(),legacy)};
+        if(v.HasMember("beforeSkip") && v["beforeSkip"].IsInt()) seg.beforeSkip=std::clamp(v["beforeSkip"].GetInt(),0,100000);
         if(!seg.valid() || seg.end>std::numeric_limits<REFERENCE_TIME>::max()/10000 || seg.rate<0.125 || seg.rate>8 || (v.HasMember("name") && !ABReadName(v["name"],seg.name))) return false;
         saved.segments.push_back(std::move(seg));
     }
@@ -22630,7 +22643,8 @@ try
             rapidjson::Value v(rapidjson::kObjectType);
             v.AddMember("startMs",static_cast<int64_t>(seg.start),alloc);
             v.AddMember("endMs",static_cast<int64_t>(seg.end),alloc);
-            v.AddMember("rate",seg.rate,alloc); v.AddMember("repeats",seg.repeats,alloc);
+            v.AddMember("rate",seg.rate,alloc); v.AddMember("repeats",CompactAB::swapPassCodes(seg.repeats),alloc);
+            if(seg.repeats<0) v.AddMember("beforeSkip",seg.beforeSkip,alloc);
             if(!seg.name.empty()) v.AddMember("name",ABWriteName(seg.name,alloc),alloc);
             list.PushBack(v,alloc);
         }
@@ -22692,7 +22706,7 @@ bool CMainFrame::ActivateCompactAB(size_t index, REFERENCE_TIME target)
 	if (m_eMediaLoadState!=MLS_LOADED || !m_pMS || GetPlaybackMode()!=PM_FILE || index>=m_compactAB.saved.segments.size()) return false;
 	const auto seg=m_compactAB.saved.segments[index];
 	REFERENCE_TIME duration=0;
-	if (FAILED(m_pMS->GetDuration(&duration)) || !seg.valid() || seg.repeats==0 || seg.end>duration/10000) return false;
+	if (FAILED(m_pMS->GetDuration(&duration)) || !seg.valid() || seg.repeats<0 || seg.end>duration/10000) return false;
 	const bool wasActive=m_compactAB.hasActive();
 	if (!wasActive) m_abPreviousRate=m_PlaybackRate;
 	if (FAILED(m_pMS->SetRate(seg.rate))) { m_OSD.DisplayMessage(OSD_TOPLEFT,L"A-B segment speed is not supported."); return false; }
@@ -22839,8 +22853,79 @@ void CMainFrame::UpdateCompactABPreferences()
 	if(m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncABModes();
 }
 
+void CMainFrame::RefreshFullscreenControls()
+{
+	if(!m_bFullScreen || m_bIsMPCVRExclusiveMode) return;
+	auto& s=AfxGetAppSettings();
+	KillTimer(TIMER_FULLSCREENCONTROLBARHIDER);
+	const bool show=s.pinControls || (s.fShowBarsWhenFullScreen && s.nShowBarsWhenFullScreenTimeOut!=0);
+	ShowControls(show ? s.nCS : CS_NONE,false);
+	if(!s.pinControls && show && s.nShowBarsWhenFullScreenTimeOut>0)
+		SetTimer(TIMER_FULLSCREENCONTROLBARHIDER,s.nShowBarsWhenFullScreenTimeOut*1000,nullptr);
+}
+
 void CMainFrame::OnNXCommand(UINT id)
 {
+	if(id==ID_NX_PIN_CONTROLS) {
+		auto& s=AfxGetAppSettings();
+		if(!s.pinControls && s.fShowBarsWhenFullScreen && s.nShowBarsWhenFullScreenTimeOut<0)
+			s.nShowBarsWhenFullScreenTimeOut=0;
+		else {
+			s.pinControls=!s.pinControls;
+			if(!s.pinControls && s.nShowBarsWhenFullScreenTimeOut<0) s.nShowBarsWhenFullScreenTimeOut=0;
+		}
+		RefreshFullscreenControls();
+		if(m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncPinnedControls();
+		return;
+	}
+	if(id>=ID_NX_SET_TRANSFORM && id<=ID_NX_PASS_SKIP) {
+		if(m_eMediaLoadState!=MLS_LOADED || GetPlaybackMode()!=PM_FILE || !m_abStorageOK || m_abDataPath.IsEmpty()) return;
+		auto* dlg=m_abManager.get();
+		const bool editing=dlg && dlg->GetSafeHwnd();
+		if(editing && (dlg->switching || dlg->closing)) return;
+		if(id==ID_NX_SET_TRANSFORM) {
+			if(m_bAudioOnly) return;
+			if(editing) { dlg->CaptureTransform(); return; }
+			auto previous=m_abTransform;
+			auto value=previous;
+			value.stored=value.enabled=true;
+			value.zoomX=m_ZoomX; value.zoomY=m_ZoomY;
+			value.posX=m_PosX; value.posY=m_PosY;
+			value.rotation=m_pCAP ? m_pCAP->GetRotation() : 0;
+			if(!value.valid()) return;
+			m_abTransform=value;
+			if(!SaveCompactAB()) { m_abTransform=previous; AfxMessageBox(L"Could not save video transform."); return; }
+			RestoreNormalTransform(); ApplyRememberedTransform();
+			m_OSD.DisplayMessage(OSD_TOPLEFT,L"Current transform saved");
+			return;
+		}
+		const int delta=id==ID_NX_PASS_UP?1:id==ID_NX_PASS_DOWN?-1:0;
+		if(editing) {
+			if(!dlg->Capture() || dlg->selected<0 || (size_t)dlg->selected>=dlg->data.segments.size()) return;
+			auto& seg=dlg->data.segments[dlg->selected];
+			seg.adjustPasses(delta); dlg->dirty=true;
+			dlg->SetRow(dlg->selected,seg); dlg->Fill();
+			return;
+		}
+		auto& ab=m_compactAB;
+		const auto index=ab.hasActive()?ab.active:ab.navigationIndex;
+		if(index>=ab.saved.segments.size() || (!ab.hasActive() && (delta || ab.saved.segments[index].repeats>=0))) return;
+		auto& seg=ab.saved.segments[index];
+		const auto old=seg;
+		seg.adjustPasses(delta);
+		if(old.repeats==seg.repeats) return;
+		if(!SaveCompactAB()) { seg=old; AfxMessageBox(L"Could not save segment passes."); return; }
+		ab.pass.infiniteOverride=ab.pass.finishCurrent=false;
+		CString msg;
+		if(seg.repeats<0) {
+			StopCompactAB();
+			m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
+			msg=L"Segment skipped";
+		} else if(!seg.repeats) msg=L"Passes: Infinite";
+		else msg.Format(L"Passes: %d",seg.repeats);
+		m_OSD.DisplayMessage(OSD_TOPLEFT,msg);
+		return;
+	}
 	if (id == ID_NX_IGNORE_TRANSFORM) {
 		auto& s = AfxGetAppSettings();
 		s.ignoreTransform = !s.ignoreTransform;
@@ -22848,7 +22933,10 @@ void CMainFrame::OnNXCommand(UINT id)
 		return;
 	}
 	if (id == ID_NX_FRANKY_SETTINGS) {
-		if (m_pFilterPropSheet) return;
+		if (m_pFilterPropSheet) {
+			if(m_pFilterPropSheet->frankySettings) m_pFilterPropSheet->PostMessage(WM_CLOSE);
+			return;
+		}
 		if (m_eMediaLoadState == MLS_LOADED) {
 			SetupFiltersSubMenu();
 			for (size_t i=0; i<m_pparray.size(); ++i) {

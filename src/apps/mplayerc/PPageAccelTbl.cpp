@@ -126,8 +126,35 @@ CPPageAccelTbl::CPPageAccelTbl()
 {
 }
 
+void CPPageAccelTbl::OnCaptureSearch()
+{
+	searchKey=0;
+	m_FilterEdit.SetWindowTextW(L"");
+	m_FilterEdit.SetReadOnly(IsDlgButtonChecked(IDC_NX_KEY_CAPTURE)==BST_CHECKED);
+	m_FilterEdit.SetFocus();
+	FilterList();
+}
+
 BOOL CPPageAccelTbl::PreTranslateMessage(MSG* pMsg)
 {
+	if(pMsg->hwnd==m_FilterEdit.GetSafeHwnd() && IsDlgButtonChecked(IDC_NX_KEY_CAPTURE)==BST_CHECKED &&
+		(pMsg->message==WM_KEYDOWN || pMsg->message==WM_SYSKEYDOWN)) {
+		const WORD key=(WORD)pMsg->wParam;
+		if(key==VK_TAB) return __super::PreTranslateMessage(pMsg);
+		if(key==VK_CONTROL || key==VK_MENU || key==VK_SHIFT) return TRUE;
+		if(key==VK_ESCAPE) {
+			CheckDlgButton(IDC_NX_KEY_CAPTURE,BST_UNCHECKED);
+			OnCaptureSearch();
+			return TRUE;
+		}
+		searchKey=key;
+		searchMods=(GetKeyState(VK_CONTROL)<0?FCONTROL:0)|(GetKeyState(VK_SHIFT)<0?FSHIFT:0)|(GetKeyState(VK_MENU)<0?FALT:0);
+		CString label;
+		HotkeyModToString(key,searchMods|FVIRTKEY,label);
+		m_FilterEdit.SetWindowTextW(label);
+		FilterList();
+		return TRUE;
+	}
 	if (pMsg->message == WM_KEYDOWN && pMsg->wParam == VK_RETURN
 			&& (pMsg->hwnd == m_WinLircEdit.m_hWnd)) {
 		OnApply();
@@ -520,6 +547,7 @@ BEGIN_MESSAGE_MAP(CPPageAccelTbl, CPPageBase)
 	ON_NOTIFY(LVN_DOLABELEDIT, IDC_LIST1, OnDolabeleditList)
 	ON_NOTIFY(LVN_ENDLABELEDITW, IDC_LIST1, OnEndlabeleditList)
 	ON_BN_CLICKED(IDC_BUTTON1, OnBnClickedSelectAll)
+	ON_BN_CLICKED(IDC_NX_KEY_CAPTURE, OnCaptureSearch)
 	ON_BN_CLICKED(IDC_BUTTON2, OnBnClickedResetSelected)
 	ON_NOTIFY(NM_CUSTOMDRAW, IDC_LIST1, OnCustomdrawList)
 	ON_WM_TIMER()
@@ -689,8 +717,8 @@ void CPPageAccelTbl::OnBnClickedResetSelected()
 		wc.Restore();
 	}
 
-	SetupList();
-	SetupColWidths(false);
+	// Refresh matching rows without autosizing the user's columns.
+	FilterList();
 
 	SetModified();
 }
@@ -998,7 +1026,7 @@ void CPPageAccelTbl::FilterList()
 	m_list.DeleteAllItems();
 	m_pItemsData.clear();
 
-	if (filter.IsEmpty()) {
+	if (filter.IsEmpty() && !searchKey) {
 		for (size_t i = 0; i < m_wmcmds.size(); i++) {
 			const wmcmd& wc = m_wmcmds[i];
 			int row = m_list.InsertItem(m_list.GetItemCount(), wc.GetName(), COL_CMD);
@@ -1025,7 +1053,8 @@ void CPPageAccelTbl::FilterList()
 			id.Format(L"%d", wc.cmd);
 			name = wc.GetName(); LowerCase(name);
 
-			if (name.Find(filter) != -1 || hotkey.Find(filter) != -1 || id.Find(filter) != -1) {
+			if (searchKey ? (wc.key==searchKey && (wc.fVirt&(FCONTROL|FSHIFT|FALT))==searchMods)
+				: (name.Find(filter) != -1 || hotkey.Find(filter) != -1 || id.Find(filter) != -1)) {
 				int row = m_list.InsertItem(m_list.GetItemCount(), wc.GetName(), COL_CMD);
 				auto itemData = std::make_unique<ITEMDATA>();
 				itemData->index = i;

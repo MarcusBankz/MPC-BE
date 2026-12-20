@@ -375,6 +375,10 @@ public:
 	void SetHideInFullscreen(bool enabled);
 	inline static constexpr const wchar_t* ViewNames[] = {L"Text only", L"Small", L"Medium", L"Large", L"Custom"};
 	static int ViewWidth();
+	static void ZoomText();
+	void SnapFloatingFrame(HWND wnd,UINT msg,WPARAM wp,LPARAM lp);
+	CRect snapRestore{0,0,0,0}, snapStart{0,0,0,0};
+	bool snapped=false;
 	void ApplyPlaylistView();
 	void AdjustPlaylistSize(UINT id);
 	void SetPlaylistView(int view);

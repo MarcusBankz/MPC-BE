@@ -403,11 +403,12 @@ BEGIN
     GROUPBOX "Preferred docking side",IDC_STATIC,5,5,286,58
     CONTROL "Left",IDC_RADIO1,"Button",BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,12,20,270,12
     CONTROL "Right",IDC_RADIO2,"Button",BS_AUTORADIOBUTTON,12,38,270,12
-    GROUPBOX "Window behavior",IDC_STATIC,5,70,286,85
+    GROUPBOX "Window behavior",IDC_STATIC,5,70,286,103
     CONTROL "Floating playlist",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP,12,86,270,12
     CONTROL "Never Snap (manual docking only)",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,106,270,12
     CONTROL "Hide playlist in fullscreen",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,126,270,12
-    LTEXT "Changes take effect immediately. The existing floating position and preferred docking side are retained.",IDC_STATIC,12,168,270,32
+    CONTROL "Snap floating playlist to screen edges",IDC_NX_SCREEN_SNAP,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,146,270,12
+    LTEXT "Screen edges are independent of player docking. Use Apply or OK to keep changes.",IDC_STATIC,12,180,270,32
 END
 
 IDD_PREF_VIDEO_SIZING DIALOGEX 0, 0, 296, 264
@@ -449,7 +450,7 @@ BEGIN
     CONTROL "Play next item on error",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,70,270,12
     CONTROL "Skip invalid files",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,88,270,12
     CONTROL "Determine file duration",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,106,270,12
-    LTEXT "Navigation checkboxes apply immediately; file handling uses Apply or OK.",IDC_STATIC,12,142,270,24
+    LTEXT "Use Apply or OK to keep navigation and file handling settings.",IDC_STATIC,12,142,270,24
 END
 
 IDD_PREF_VIDEO_NAV DIALOGEX 0, 0, 296, 264
@@ -507,7 +508,12 @@ BEGIN
     CONTROL "Resolution",IDC_PL_INFO5,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,147,169,130,12
     CONTROL "File Size",IDC_PL_INFO6,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,185,130,12
     CONTROL "File Path",IDC_PL_INFO7,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,147,185,130,12
-    LTEXT "Changes apply immediately. Right-click the playlist to choose columns or sort by any field.",IDC_STATIC,12,215,270,27
+    CONTROL "Scale text with thumbnails",IDC_NX_AUTO_TEXT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,213,133,11
+    CONTROL "Zoom out to text only",IDC_NX_ZOOM_SWITCH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,147,213,130,11
+    LTEXT "Auto min (%)",IDC_STATIC,12,233,72,10
+    EDITTEXT IDC_NX_AUTO_MIN,85,230,43,14,ES_NUMBER | WS_TABSTOP
+    LTEXT "Auto max (%)",IDC_STATIC,147,233,72,10
+    EDITTEXT IDC_NX_AUTO_MAX,230,230,43,14,ES_NUMBER | WS_TABSTOP
 END
 
 IDD_PREF_SPEED DIALOGEX 0, 0, 296, 264
@@ -615,7 +621,7 @@ BEGIN
     CONTROL "Show remaining time",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,17,270,10
     CONTROL "Show local time",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,32,270,10
     CONTROL "Show persistent media filename",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,47,270,10
-    LTEXT "These persistent overlays use the same immediate actions as the playback menu.",IDC_STATIC,10,74,276,20
+    LTEXT "Preview overlays here. Use Apply or OK to keep changes.",IDC_STATIC,10,74,276,20
     GROUPBOX "Time display",IDC_STATIC,5,99,286,37
     CONTROL "Show zero hours in status bar and OSD",IDC_CHECK8,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,113,270,10
 END
@@ -767,7 +773,7 @@ BEGIN
     LTEXT "Playback count (when repeat is Off):",IDC_STATIC,12,139,184,10
     EDITTEXT IDC_EDIT1,205,136,72,14,ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP
     CONTROL "Rewind when done playing",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,160,270,12
-    LTEXT "Repeat and shuffle changes take effect immediately. Playback count and rewind use Apply.",IDC_STATIC,12,198,270,28
+    LTEXT "Preview repeat and shuffle here. Use Apply or OK to keep changes.",IDC_STATIC,12,198,270,28
 END
 
 IDD_COMPACT_AB_PREFS DIALOGEX 0, 0, 296, 264
@@ -778,7 +784,7 @@ BEGIN
     CONTROL "Automatically Play Saved A/B Segments",IDC_AB_AUTO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,18,270,12
     CONTROL "Automatically Play Next Saved A/B Segment",IDC_AB_ONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,34,270,12
     CONTROL "Automatically Play Saved A/B Segments When Switching Videos",IDC_AB_SWITCH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,50,270,12
-    LTEXT "Default passes (-1 = infinite, 0 = skip):",IDC_STATIC,12,68,190,10
+    LTEXT "Default passes (0 = infinite, -1 = skip):",IDC_STATIC,12,68,190,10
     EDITTEXT IDC_AB_REPEATS,210,65,66,14,ES_AUTOHSCROLL | WS_TABSTOP
     LTEXT "Default segment speed (x):",IDC_STATIC,12,89,190,10
     EDITTEXT IDC_AB_RATE,210,86,66,14,ES_AUTOHSCROLL | WS_TABSTOP
@@ -788,7 +794,7 @@ BEGIN
     LTEXT "Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments.",IDC_STATIC,12,167,270,34
 END
 
-IDD_COMPACT_AB_MANAGER DIALOGEX 0, 0, 330, 363
+IDD_COMPACT_AB_MANAGER DIALOGEX 0, 0, 330, 358
 STYLE DS_SETFONT | WS_POPUP | WS_THICKFRAME
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
@@ -812,7 +818,7 @@ BEGIN
     PUSHBUTTON "+1F",IDC_AB_B_PLUSFRAME,221,205,32,14
     PUSHBUTTON "+1s",IDC_AB_B_PLUS1,255,205,32,14
     PUSHBUTTON "+5s",IDC_AB_B_PLUS5,289,205,32,14
-    CONTROL "Remember Transform",IDC_AB_TRANSFORM_REMEMBER,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,241,239,82,12
+    CONTROL "Remember Transform",IDC_AB_TRANSFORM_REMEMBER,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,241,242,82,12
     PUSHBUTTON "Set Current",IDC_AB_TRANSFORM_SET,263,222,60,14
     LTEXT "Speed (x)",IDC_STATIC,7,227,34,10
     EDITTEXT IDC_AB_RATE,42,224,38,14,ES_AUTOHSCROLL | WS_TABSTOP
@@ -828,23 +834,23 @@ BEGIN
     PUSHBUTTON "Previous Segment",IDC_AB_PREVIOUS,7,169,102,15
     PUSHBUTTON "Play",IDC_AB_PLAY,114,169,102,15
     PUSHBUTTON "Next Segment",IDC_AB_NEXT,221,169,102,15
-    CONTROL "Chronological order",IDC_AB_CHRONO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,275,150,12
-    CONTROL "Automatically Play Saved A/B Segments",IDC_AB_AUTO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,290,316,12
-    CONTROL "Automatically Play Next Saved A/B Segment",IDC_AB_ONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,304,316,12
-    CONTROL "Automatically Play Saved A/B Segments When Switching Videos",IDC_AB_SWITCH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,318,316,12
-    CONTROL "Pause video while A-B Segments List is open",IDC_AB_PAUSE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,332,310,12
-    DEFPUSHBUTTON "OK",IDOK,217,346,50,15
-    PUSHBUTTON "Cancel",IDCANCEL,273,346,50,15
+    CONTROL "Chronological order",IDC_AB_CHRONO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,270,150,12
+    CONTROL "Automatically Play Saved A/B Segments",IDC_AB_AUTO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,285,316,12
+    CONTROL "Automatically Play Next Saved A/B Segment",IDC_AB_ONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,299,316,12
+    CONTROL "Automatically Play Saved A/B Segments When Switching Videos",IDC_AB_SWITCH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,313,316,12
+    CONTROL "Pause video while A-B Segments List is open",IDC_AB_PAUSE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,327,310,12
+    DEFPUSHBUTTON "OK",IDOK,217,341,50,15
+    PUSHBUTTON "Cancel",IDCANCEL,273,341,50,15
     CONTROL "",IDC_AB_GRIP,"Static",SS_ETCHEDHORZ | SS_NOTIFY,7,129,316,6
-    LTEXT "(-1 = Infinite, 0 = Skip)",IDC_STATIC,156,227,103,10
+    LTEXT "(0 = Infinite, -1 = Skip)",IDC_STATIC,156,227,103,10
     LTEXT "Playlist",IDC_AB_HEADER,7,26,32,10
     COMBOBOX IDC_AB_PLAYLIST,40,23,166,120,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     CONTROL "Auto",IDC_AB_PLAYLIST_AUTO,"Button",BS_AUTOCHECKBOX | BS_PUSHLIKE | WS_TABSTOP,209,23,34,14
     PUSHBUTTON "Add",IDC_AB_PLAYLIST_ADD,246,23,21,14
     PUSHBUTTON "...",IDC_AB_PLAYLIST_MENU,270,23,24,14
     PUSHBUTTON "X",IDC_AB_CLOSE,300,3,23,14
-    LTEXT "Name",IDC_STATIC,7,241,30,10
-    EDITTEXT IDC_AB_NAME,40,239,193,14,ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT "Name",IDC_STATIC,7,243,30,10
+    EDITTEXT IDC_AB_NAME,40,241,193,14,ES_AUTOHSCROLL | WS_TABSTOP
 END
 
 
@@ -1187,7 +1193,8 @@ STYLE DS_SETFONT | WS_CHILD
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
     LTEXT           "Filter:",IDC_STATIC,5,7,29,8
-    EDITTEXT        IDC_EDIT3,38,5,86,13,ES_AUTOHSCROLL
+    EDITTEXT        IDC_EDIT3,38,5,125,13,ES_AUTOHSCROLL | WS_TABSTOP
+    CONTROL "Search by hotkey",IDC_NX_KEY_CAPTURE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,174,6,115,11
     CONTROL         "",IDC_PLACEHOLDER,"Static",SS_BLACKFRAME | NOT WS_VISIBLE,5,21,286,190
     CONTROL         "",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,5,217,9,9
     LTEXT           "WinLIRC:",IDC_STATICLINK,18,217,35,8
@@ -1754,7 +1761,8 @@ STYLE DS_SETFONT | WS_CHILD
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
     CONTROL         "Launch files in fullscreen",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,3,274,9
-    CONTROL         "Show controls in fullscreen for",IDC_CHECK4,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,15,275,9
+    CONTROL         "Show controls in fullscreen for",IDC_CHECK4,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,15,133,9
+    CONTROL "Always show playback controls",IDC_NX_PIN_CONTROLS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,150,15,140,9
     EDITTEXT        IDC_EDIT1,14,27,32,13,ES_CENTER | ES_AUTOHSCROLL
     CONTROL         "",IDC_SPIN1,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS | UDS_HOTTRACK,35,27,12,13
     LTEXT           "sec.",IDC_STATIC1,51,29,30,8
@@ -3051,6 +3059,11 @@ BEGIN
     IDS_REPEAT_ONE "Repeat One"
     IDS_AB_AUTO_TOGGLE "A-B: Automatically Play Saved A/B Segments"
     IDS_AB_ONLY_TOGGLE "A-B: Automatically Play Next Saved A/B Segment"
+    IDS_NX_SET_TRANSFORM "A/B: Set Current Transform"
+    IDS_NX_PASS_UP "A/B: Increase Segment Passes"
+    IDS_NX_PASS_DOWN "A/B: Decrease Segment Passes"
+    IDS_NX_PASS_SKIP "A/B: Toggle Skip Segment"
+    IDS_NX_PIN_CONTROLS "Fullscreen: Toggle Always Show Playback Controls"
     IDS_NX_THUMB_UP "Playlist: Increase Thumbnail Size"
     IDS_NX_THUMB_DOWN "Playlist: Decrease Thumbnail Size"
     IDS_NX_THUMB_RESET "Playlist: Reset Thumbnail Size"

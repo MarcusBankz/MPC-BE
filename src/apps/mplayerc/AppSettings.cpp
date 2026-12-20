@@ -31,6 +31,7 @@
 #include "DSUtil/std_helper.h"
 #include "filters/switcher/AudioSwitcher/IAudioSwitcherFilter.h"
 #include "AppSettings.h"
+#include "CompactABPlayback.h"
 #include "DSUtil/HTTPAsync.h"
 
 #include "PPageExternalFilters.h"
@@ -272,6 +273,12 @@ void CAppSettings::CreateCommands()
 	addcmd(ID_NX_TEXT_RESET, IDS_NX_TEXT_RESET);
 	addcmd(ID_NX_IGNORE_TRANSFORM, IDS_NX_IGNORE_TRANSFORM);
 	addcmd(ID_NX_FRANKY_SETTINGS, IDS_NX_FRANKY_SETTINGS);
+	addcmd(ID_NX_SET_TRANSFORM, IDS_NX_SET_TRANSFORM);
+	addcmd(ID_NX_PASS_UP, IDS_NX_PASS_UP);
+	addcmd(ID_NX_PASS_DOWN, IDS_NX_PASS_DOWN);
+	addcmd(ID_NX_PASS_SKIP, IDS_NX_PASS_SKIP);
+	addcmd(ID_NX_PIN_CONTROLS, IDS_NX_PIN_CONTROLS);
+
 
 	addcmd(ID_AB_MANAGER, IDS_AB_MANAGER);
 	addcmd(ID_AB_PREVIOUS, IDS_AB_PREVIOUS);
@@ -824,6 +831,13 @@ void CAppSettings::ResetSettings()
 	playlistHeader = 1;
 	ignoreTransform = 0;
 	abOpacity = 100;
+	pinControls = 0;
+	autoPlaylistText = 1;
+	zoomToText = 1;
+	zoomMin = 100;
+	zoomMax = 200;
+	playlistSnap = 1;
+
 
 	iToolbarSize = 24;
 
@@ -978,8 +992,8 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadBool(L"A-B Playback", L"PauseList", abPauseList);
 	if (!profile.ReadInt(L"A-B Playback", L"Passes", abRepeats, -1, 100000)) {
 		unsigned legacy=3; profile.ReadUInt(L"A-B Playback", L"Repeats", legacy, 0, 100000);
-		abRepeats=legacy?static_cast<int>(legacy):-1;
-	}
+		abRepeats=static_cast<int>(legacy);
+	} else abRepeats=CompactAB::swapPassCodes(abRepeats);
 	profile.ReadDouble(L"A-B Playback", L"Rate", abRate, 0.125, 8.0);
 
 	m_VRSettings.Load();
@@ -1541,6 +1555,13 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadInt(L"MPC-NX", L"playlistHeader", playlistHeader, 0, 1);
 	profile.ReadInt(L"MPC-NX", L"ignoreTransform", ignoreTransform, 0, 1);
 	profile.ReadInt(L"MPC-NX", L"abOpacity", abOpacity, 20, 100);
+	profile.ReadInt(L"MPC-NX", L"pinControls", pinControls, 0, 1);
+	profile.ReadInt(L"MPC-NX", L"autoPlaylistText", autoPlaylistText, 0, 1);
+	profile.ReadInt(L"MPC-NX", L"zoomToText", zoomToText, 0, 1);
+	profile.ReadInt(L"MPC-NX", L"zoomMin", zoomMin, 50, 250);
+	profile.ReadInt(L"MPC-NX", L"zoomMax", zoomMax, 50, 250);
+	profile.ReadInt(L"MPC-NX", L"playlistSnap", playlistSnap, 0, 1);
+	zoomMax=std::max(zoomMin,zoomMax);
 
 	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_TOOLBAR_SIZE, iToolbarSize, 12, 64);
 	iToolbarSize -= iToolbarSize % 4;
@@ -1733,7 +1754,7 @@ void CAppSettings::SaveSettings()
 	profile.WriteBool(L"A-B Playback", L"SegmentsOnly", abOnly);
 	profile.WriteBool(L"A-B Playback", L"SwitchVideos", abSwitch);
 	profile.WriteBool(L"A-B Playback", L"PauseList", abPauseList);
-	profile.WriteInt(L"A-B Playback", L"Passes", abRepeats);
+	profile.WriteInt(L"A-B Playback", L"Passes", CompactAB::swapPassCodes(abRepeats));
 	profile.WriteDouble(L"A-B Playback", L"Rate", abRate);
 
 	profile.WriteInt(IDS_R_SETTINGS, IDS_RS_ONTOP, iOnTop);
@@ -1920,6 +1941,13 @@ void CAppSettings::SaveSettings()
 	profile.WriteInt(L"MPC-NX", L"playlistHeader", playlistHeader);
 	profile.WriteInt(L"MPC-NX", L"ignoreTransform", ignoreTransform);
 	profile.WriteInt(L"MPC-NX", L"abOpacity", abOpacity);
+	profile.WriteInt(L"MPC-NX", L"pinControls", pinControls);
+	profile.WriteInt(L"MPC-NX", L"autoPlaylistText", autoPlaylistText);
+	profile.WriteInt(L"MPC-NX", L"zoomToText", zoomToText);
+	profile.WriteInt(L"MPC-NX", L"zoomMin", zoomMin);
+	profile.WriteInt(L"MPC-NX", L"zoomMax", zoomMax);
+	profile.WriteInt(L"MPC-NX", L"playlistSnap", playlistSnap);
+
 
 	profile.WriteInt(IDS_R_SETTINGS, IDS_RS_TOOLBAR_SIZE, iToolbarSize);
 

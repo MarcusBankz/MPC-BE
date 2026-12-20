@@ -86,6 +86,9 @@ public:
 	UINT_PTR m_nFilterTimerID = 0;
 
 	CEdit m_FilterEdit;
+	WORD searchKey=0;
+	BYTE searchMods=0;
+	afx_msg void OnCaptureSearch();
 
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);

@@ -172,6 +172,25 @@ BOOL CPPageInterface::OnInitDialog()
 	return TRUE;
 }
 
+void CPPageInterface::PreviewPlaylist()
+{
+	const auto& s=AfxGetAppSettings();
+	Preview(IDC_COMBO1,[view=s.playlistView,width=s.playlistWidth,font=s.iPlsFontPercent,
+		step=s.thumbnailStep,textStep=s.playlistTextStep,info=s.playlistInfo,header=s.playlistHeader,
+		autoText=s.autoPlaylistText,zoom=s.zoomToText,lo=s.zoomMin,hi=s.zoomMax,
+		tips=s.bShowPlaylistTooltip,search=s.bShowPlaylistSearchBar] {
+		auto& settings=AfxGetAppSettings();
+		settings.playlistView=view; settings.playlistWidth=width; settings.iPlsFontPercent=font;
+		settings.thumbnailStep=step; settings.playlistTextStep=textStep;
+		settings.playlistInfo=info; settings.playlistHeader=header;
+		settings.autoPlaylistText=autoText; settings.zoomToText=zoom;
+		settings.zoomMin=lo; settings.zoomMax=hi;
+		auto& bar=AfxGetMainFrame()->m_wndPlaylistBar;
+		bar.SetPlaylistDisplayOptions(tips,search);
+		bar.ApplyPlaylistView();
+	});
+}
+
 void CPPageInterface::SyncPlaylistDisplay()
 {
 	if (!GetSafeHwnd() || m_pageId != IDD_PREF_PLAYLIST_APPEARANCE) return;
@@ -183,12 +202,16 @@ void CPPageInterface::SyncPlaylistDisplay()
 	SendDlgItemMessage(IDC_COMBO1, CB_SETCURSEL, s.playlistView);
 	const int width=CPlayerPlaylistBar::ViewWidth();
 	SetDlgItemInt(IDC_PL_SIZE,width);
+	CheckDlgButton(IDC_NX_AUTO_TEXT,s.autoPlaylistText);
+	CheckDlgButton(IDC_NX_ZOOM_SWITCH,s.zoomToText);
+	SetDlgItemInt(IDC_NX_AUTO_MIN,s.zoomMin);
+	SetDlgItemInt(IDC_NX_AUTO_MAX,s.zoomMax);
 	SetDlgItemInt(IDC_PL_STEP,s.thumbnailStep);
 	SetDlgItemInt(IDC_PL_FONTSTEP,s.playlistTextStep);
 	SetDlgItemInt(IDC_EDIT2,s.iPlsFontPercent);
-	SendDlgItemMessage(IDC_PL_SLIDE,TBM_SETRANGE,TRUE,MAKELONG(48,320));
+	SendDlgItemMessage(IDC_PL_SLIDE,TBM_SETRANGE,TRUE,MAKELONG(s.zoomToText?47:48,320));
 	SendDlgItemMessage(IDC_PL_FONTSLIDE,TBM_SETRANGE,TRUE,MAKELONG(50,250));
-	SendDlgItemMessage(IDC_PL_SLIDE,TBM_SETPOS,TRUE,std::min(width,320));
+	SendDlgItemMessage(IDC_PL_SLIDE,TBM_SETPOS,TRUE,(!s.playlistView && s.zoomToText)?47:std::min(width,320));
 	SendDlgItemMessage(IDC_PL_FONTSLIDE,TBM_SETPOS,TRUE,s.iPlsFontPercent);
 	CheckDlgButton(IDC_PL_HEADER,s.playlistHeader);
 	for(int i=0;i<8;++i) CheckDlgButton(IDC_PL_INFO0+i,(s.playlistInfo>>i)&1);
@@ -202,7 +225,15 @@ BOOL CPPageInterface::OnCommand(WPARAM w, LPARAM l)
 		auto& s=AfxGetAppSettings();
 		const int id=LOWORD(w);
 		auto& bar=AfxGetMainFrame()->m_wndPlaylistBar;
+		if(HIWORD(w)==BN_CLICKED && (id==IDC_NX_AUTO_TEXT || id==IDC_NX_ZOOM_SWITCH)) {
+			PreviewPlaylist();
+			s.autoPlaylistText=IsDlgButtonChecked(IDC_NX_AUTO_TEXT);
+			s.zoomToText=IsDlgButtonChecked(IDC_NX_ZOOM_SWITCH);
+			if(id==IDC_NX_AUTO_TEXT) bar.ZoomText();
+			bar.ApplyPlaylistView(); return TRUE;
+		}
 		if(HIWORD(w)==BN_CLICKED && (id==IDC_PL_HEADER || id==IDC_PL_RESET || (id>=IDC_PL_INFO0 && id<=IDC_PL_INFO7))) {
+			PreviewPlaylist();
 			if(id==IDC_PL_HEADER) s.playlistHeader=IsDlgButtonChecked(id);
 			else if(id==IDC_PL_RESET) {
 				s.playlistView=4; s.playlistWidth=128; s.iPlsFontPercent=100;
@@ -210,11 +241,24 @@ BOOL CPPageInterface::OnCommand(WPARAM w, LPARAM l)
 			} else s.playlistInfo^=1<<(id-IDC_PL_INFO0);
 			bar.ApplyPlaylistView(); return TRUE;
 		}
-		if(HIWORD(w)==EN_KILLFOCUS && (id==IDC_PL_SIZE || id==IDC_EDIT2 || id==IDC_PL_STEP || id==IDC_PL_FONTSTEP)) {
+		if((HIWORD(w)==EN_KILLFOCUS || HIWORD(w)==EN_CHANGE) && (id==IDC_PL_SIZE || id==IDC_EDIT2 || id==IDC_PL_STEP ||
+			id==IDC_PL_FONTSTEP || id==IDC_NX_AUTO_MIN || id==IDC_NX_AUTO_MAX)) {
+			if(HIWORD(w)==EN_CHANGE) {
+				if(::GetFocus()==reinterpret_cast<HWND>(l)) SetModified();
+				return TRUE;
+			}
 			BOOL ok=FALSE; const int value=(int)GetDlgItemInt(id,&ok,FALSE);
 			if(ok) {
-				if(id==IDC_PL_SIZE && value!=CPlayerPlaylistBar::ViewWidth()) {
-					s.playlistWidth=std::clamp(value,48,1024); s.playlistView=4;
+				const int old=id==IDC_PL_SIZE?bar.ViewWidth():id==IDC_EDIT2?s.iPlsFontPercent:id==IDC_PL_STEP?s.thumbnailStep:
+					id==IDC_PL_FONTSTEP?s.playlistTextStep:id==IDC_NX_AUTO_MIN?s.zoomMin:s.zoomMax;
+				if(old==value) return TRUE;
+				PreviewPlaylist();
+				if(id==IDC_NX_AUTO_MIN || id==IDC_NX_AUTO_MAX) {
+					if(id==IDC_NX_AUTO_MIN) s.zoomMin=std::clamp(value,50,s.zoomMax);
+					else s.zoomMax=std::clamp(value,s.zoomMin,250);
+					bar.ZoomText();
+				} else if(id==IDC_PL_SIZE && value!=CPlayerPlaylistBar::ViewWidth()) {
+					s.playlistWidth=std::clamp(value,48,1024); s.playlistView=4; bar.ZoomText();
 				} else if(id==IDC_EDIT2) s.iPlsFontPercent=std::clamp(value,50,250);
 				else if(id==IDC_PL_STEP) s.thumbnailStep=std::clamp(value,1,64);
 				else if(id==IDC_PL_FONTSTEP) s.playlistTextStep=std::clamp(value,1,50);
@@ -223,11 +267,13 @@ BOOL CPPageInterface::OnCommand(WPARAM w, LPARAM l)
 		}
 	}
 	if (m_pageId == IDD_PREF_PLAYLIST_APPEARANCE && l && LOWORD(w)==IDC_COMBO1 && HIWORD(w)==CBN_SELCHANGE) {
+		PreviewPlaylist();
 		AfxGetMainFrame()->m_wndPlaylistBar.SetPlaylistView((int)SendDlgItemMessage(IDC_COMBO1, CB_GETCURSEL));
 		return TRUE;
 	}
 	if (m_pageId == IDD_PREF_PLAYLIST_APPEARANCE && l && HIWORD(w) == BN_CLICKED
 		&& (LOWORD(w) == IDC_CHECK1 || LOWORD(w) == IDC_CHECK2)) {
+		PreviewPlaylist();
 		AfxGetMainFrame()->m_wndPlaylistBar.SetPlaylistDisplayOptions(
 			IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED, IsDlgButtonChecked(IDC_CHECK2) == BST_CHECKED);
 		return TRUE;
@@ -655,13 +701,18 @@ void CPPageInterface::OnHScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
 
 	if(m_pageId==IDD_PREF_PLAYLIST_APPEARANCE && pScrollBar) {
 		const int id=pScrollBar->GetDlgCtrlID();
+		PreviewPlaylist();
 		if(id==IDC_PL_SLIDE) {
-			s.playlistWidth=(int)SendDlgItemMessage(id,TBM_GETPOS); s.playlistView=4;
+			const int width=(int)SendDlgItemMessage(id,TBM_GETPOS);
+			s.playlistView=(width<48 && s.zoomToText)?0:4;
+			s.playlistWidth=std::max(48,width);
+			CPlayerPlaylistBar::ZoomText();
 		} else if(id==IDC_PL_FONTSLIDE) s.iPlsFontPercent=(int)SendDlgItemMessage(id,TBM_GETPOS);
 		else return;
 		AfxGetMainFrame()->m_wndPlaylistBar.ApplyPlaylistView();
 		return;
 	}
+	if (!pScrollBar) return;
 	if (*pScrollBar == m_ThemeBrightnessCtrl) {
 		UpdateData();
 		s.nThemeBrightness	= m_nThemeBrightness;

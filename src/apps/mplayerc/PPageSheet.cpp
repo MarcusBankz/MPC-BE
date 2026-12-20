@@ -286,10 +286,14 @@ BOOL CCompactRepeatPrefs::OnCommand(WPARAM w, LPARAM l)
 	if (l && HIWORD(w) == BN_CLICKED) {
 		const UINT id = LOWORD(w);
 		if (id >= IDC_PREF_REPEAT_OFF && id <= IDC_PREF_REPEAT_ONE) {
+			Preview(IDC_PREF_REPEAT_OFF,[mode=CompactRepeatMode()] {
+				AfxGetMainFrame()->SendMessage(WM_COMMAND,ID_REPEAT_OFF+mode);
+			});
 			AfxGetMainFrame()->SendMessage(WM_COMMAND, ID_REPEAT_OFF + id - IDC_PREF_REPEAT_OFF);
 			return TRUE;
 		}
 		if (id == IDC_PREF_SHUFFLE) {
+			Preview(id,[old=AfxGetAppSettings().bShufflePlaylistItems] { AfxGetMainFrame()->SetPlaylistShuffle(old); });
 			AfxGetMainFrame()->SetPlaylistShuffle(IsDlgButtonChecked(id) == BST_CHECKED);
 			return TRUE;
 		}
@@ -345,6 +349,7 @@ void CCompactPlaylistDockPrefs::SyncDock()
 	auto& bar = AfxGetMainFrame()->m_wndPlaylistBar;
 	CheckRadioButton(IDC_RADIO1, IDC_RADIO2, bar.PreferredDockSide() == AFX_IDW_DOCKBAR_LEFT ? IDC_RADIO1 : IDC_RADIO2);
 	CheckDlgButton(IDC_CHECK1, bar.IsFloating() ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_NX_SCREEN_SNAP,AfxGetAppSettings().playlistSnap);
 	CheckDlgButton(IDC_CHECK3, bar.ManualDockOnly() ? BST_CHECKED : BST_UNCHECKED);
 	CheckDlgButton(IDC_CHECK2, AfxGetAppSettings().bHidePlaylistFullScreen ? BST_CHECKED : BST_UNCHECKED);
 }
@@ -360,7 +365,16 @@ BOOL CCompactPlaylistDockPrefs::OnCommand(WPARAM w, LPARAM l)
 {
 	if (l && HIWORD(w) == BN_CLICKED) {
 		auto& bar = AfxGetMainFrame()->m_wndPlaylistBar;
+		auto& s=AfxGetAppSettings();
+		Preview(1,[side=bar.PreferredDockSide(),floating=!!bar.IsFloating(),manual=bar.ManualDockOnly(),
+			hide=s.bHidePlaylistFullScreen,snap=s.playlistSnap] {
+			auto& target=AfxGetMainFrame()->m_wndPlaylistBar;
+			AfxGetAppSettings().playlistSnap=snap;
+			target.SetPreferredDockSide(side); target.SetManualFloating(floating);
+			target.SetNeverSnap(manual); target.SetHideInFullscreen(hide);
+		});
 		switch (LOWORD(w)) {
+		case IDC_NX_SCREEN_SNAP: s.playlistSnap=IsDlgButtonChecked(IDC_NX_SCREEN_SNAP); return TRUE;
 		case IDC_RADIO1: bar.SetPreferredDockSide(AFX_IDW_DOCKBAR_LEFT); bar.SetManualFloating(false); return TRUE;
 		case IDC_RADIO2: bar.SetPreferredDockSide(AFX_IDW_DOCKBAR_RIGHT); bar.SetManualFloating(false); return TRUE;
 		case IDC_CHECK1: bar.SetManualFloating(IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED); return TRUE;
@@ -495,9 +509,11 @@ BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 			auto* frame = AfxGetMainFrame();
 			switch (LOWORD(w)) {
 			case IDC_CHECK1:
+				Preview(IDC_CHECK1,[frame,old=frame->m_bToggleShader] { if(frame->m_bToggleShader!=old) frame->OnShaderToggle1(); });
 				if (frame->m_bToggleShader != (IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED)) frame->OnShaderToggle1();
 				break;
 			case IDC_CHECK2:
+				Preview(IDC_CHECK2,[frame,old=frame->m_bToggleShaderScreenSpace] { if(frame->m_bToggleShaderScreenSpace!=old) frame->OnShaderToggle2(); });
 				if (frame->m_bToggleShaderScreenSpace != (IsDlgButtonChecked(IDC_CHECK2) == BST_CHECKED)) frame->OnShaderToggle2();
 				break;
 			case IDC_BUTTON1:
@@ -509,6 +525,7 @@ BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 			default: return CPPageBase::OnCommand(w, l);
 			}
 			RevertPending();
+			if(HasPreviews()) SetModified();
 			return TRUE;
 		}
 		if (m_id == IDD_PREF_REMOTE && LOWORD(w) == IDC_CHECK1) {
@@ -548,12 +565,15 @@ BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 			auto& s = AfxGetAppSettings();
 			switch (LOWORD(w)) {
 			case IDC_CHECK1:
+				Preview(IDC_CHECK1,[frame,old=s.bOSDRemainingTime] { if(AfxGetAppSettings().bOSDRemainingTime!=old) frame->OnViewRemainingTime(); });
 				if (s.bOSDRemainingTime != (IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED)) frame->OnViewRemainingTime();
 				return TRUE;
 			case IDC_CHECK2:
+				Preview(IDC_CHECK2,[frame,old=s.bOSDLocalTime] { if(AfxGetAppSettings().bOSDLocalTime!=old) frame->OnViewOSDLocalTime(); });
 				if (s.bOSDLocalTime != (IsDlgButtonChecked(IDC_CHECK2) == BST_CHECKED)) frame->OnViewOSDLocalTime();
 				return TRUE;
 			case IDC_CHECK3:
+				Preview(IDC_CHECK3,[frame,old=s.bOSDFileName] { if(AfxGetAppSettings().bOSDFileName!=old) frame->OnViewOSDFileName(); });
 				if (s.bOSDFileName != (IsDlgButtonChecked(IDC_CHECK3) == BST_CHECKED)) frame->OnViewOSDFileName();
 				return TRUE;
 			}
@@ -561,6 +581,10 @@ BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 	}
 	if (!m_loading && m_id == IDD_PREF_PLAYLIST_NAV && l && HIWORD(w) == BN_CLICKED
 		&& (LOWORD(w) == IDC_CHECK1 || LOWORD(w) == IDC_CHECK2 || LOWORD(w) == IDC_CHECK3)) {
+		const auto& s=AfxGetAppSettings();
+		Preview(IDC_CHECK1,[next=s.bPlaylistNextOnError,skip=s.bPlaylistSkipInvalid,duration=s.bPlaylistDetermineDuration] {
+			AfxGetMainFrame()->m_wndPlaylistBar.SetPlaylistNavigationOptions(next,skip,duration);
+		});
 		AfxGetMainFrame()->m_wndPlaylistBar.SetPlaylistNavigationOptions(
 			IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED, IsDlgButtonChecked(IDC_CHECK2) == BST_CHECKED,
 			IsDlgButtonChecked(IDC_CHECK3) == BST_CHECKED);
@@ -583,7 +607,7 @@ BOOL CCompactSettingPrefs::OnCommand(WPARAM w, LPARAM l)
 BOOL CCompactSettingPrefs::OnSetActive()
 {
 	if (m_id == IDD_PREF_OSD_INFO) SyncOSDInfo();
-	if (m_id == IDD_PREF_SHADERS) RevertPending();
+	if (m_id == IDD_PREF_SHADERS) { RevertPending(); if(HasPreviews()) SetModified(); }
 	if (m_id == IDD_PREF_SUB_SYNC) {
 		SyncSubtitleDelay();
 		auto* sheet = DYNAMIC_DOWNCAST(CPPageSheet, GetParent());
@@ -1012,9 +1036,9 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEAUDIO, L"Audio renderer | Properties | Dual output" },
 		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Small stereo speakers | Default" },
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Disable Open Disc menu" },
-		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Never Snap | Hide playlist in fullscreen" },
+		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Never Snap | Snap floating playlist to screen edges | Hide playlist in fullscreen" },
 		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Similar files | Next on error | Skip invalid files | Determine duration" },
-		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size | Show tooltips | Show search bar | Playlist View | Thumbnails | Text only | Small | Medium | Large | Custom | Thumbnail size | Text size | Step | Columns | Resolution | File size | File path" },
+		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size | Show tooltips | Show search bar | Playlist View | Thumbnails | Text only | Small | Medium | Large | Custom | Thumbnail size | Text size | Scale text with thumbnails | Zoom out to text only | Step | Columns | Resolution | File size | File path" },
 		{ IDD_PREF_HISTORY, L"History | Keep history | Maximum number of entries | Number of recent files | Remember DVD position | Remember file position | Remember last Pan-n-Scan Zoom | Remember video rotation between videos | Remember main playlist | Remember selected tracks in playlist | Display title for URL in recent files" },
 		{ IDD_PREF_STORAGE, L"Location of settings | Windows registry | User profile | Player folder | Reset All Settings | Export Settings" },
 		{ IDD_PREF_MENUS, L"Title bar text | Upcoming Video Indicator | Only when preloading is enabled | Always | Off" },
@@ -1033,7 +1057,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_AUDIO_TRACKS, L"Default track preference | Audio language | Subtitle language | Auto-load audio files | Search paths | Prefer external audio files over embedded audio track | Audio time shift (ms)" },
 		{ IDD_PREF_SEEKING, L"Fast seek on keyframe | Jump distances | Small jump | Medium jump | Large jump | milliseconds | Default" },
 		{ IDD_COMPACT_REPEAT_PREFS, L"Repeat mode | Off | All | One | Shuffle playlist items | Playback count | Rewind when done playing" },
-		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Ignore saved video transformations | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
+		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Default passes (0 = infinite, -1 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Ignore saved video transformations | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
 		{ IDD_PPAGEPLAYBACK, L"Open settings | When opening an audio file, | Use worker thread to construct the filter graph | Report pins which fail to render | Pause the video playback when minimized | DVD & Blu-ray | Location of the DVD drive or the \"\"VIDEO_TS\"\" folder | Default | User defined path: | Preferred language for DVD Navigator | Menu | Audio | Subtitles | Additional settings | Allow closed captions in 'Line 21 Decoder' | Start playback from Main Title" },
 		{ IDD_PREF_VIDEO_NAV, L"Folder navigation | Disable folder search on Previous/Next when playlist has only one item | Search in folder | Previous | Next | Minimum Blu-ray Playlist Duration | Do not show 000xx.mpls shorter than | min" },
 		{ IDD_PPAGESUBRENDERING, L"Subtitle renderer: | Properties | Texture settings (open the video again to see the changes) | Sub pictures to buffer: | Maximum texture resolution: | Allow animation when buffering | Allow dropping some subpictures if the queue is running late | Warning | If you override and enable full-screen antialiasing somewhere at your videocard's settings, subtitles aren't going to look any better but it will surely eat your cpu." },
@@ -1042,7 +1066,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEOSD, L"Show OSD | Show filename at playback start | Show seek time notification | Show name of media file | Show seek time | Font: | Background: | Transparent: | Border Size: | Shadow | Anti-aliasing | Default" },
 		{ IDD_PPAGEWINDOWSIZE, L"Window size at startup | Standard window size | Remember last window size | Set specified window size | Set specified video area | Current size | After starting playback | not change | scale to video size | fit window to screen | Larger only | Return initial window position and size after closing file | Remember last window position | Limit window proportions on resize | Snap to desktop edges | Tray icon | Prevent minimize when fullscreen on a non-default monitor" },
 		{ IDD_PPAGEEXTERNALFILTERS, L"Add Filter... | Remove | Prefer | Block | Set merit: | Down | Add Media Type... | Add Sub Type... | Delete | Reset List" },
-		{ IDD_PPAGEACCELTBL, L"Filter: | Remote command assignments | Global Media Keys | Select All | Reset Selected" },
+		{ IDD_PPAGEACCELTBL, L"Filter: | Search by hotkey | Remote command assignments | Global Media Keys | Select All | Reset Selected" },
 		{ IDD_PPAGESUBSTYLE, L"Font | Spacing | Border Style | Outline | Opaque box | Border width | Shadow depth | Colors && Transparency | Primary | PRI | Secondary | SEC | OUTL | Shadow | SHAD | Link alpha channels | Reset appearance" },
 		{ IDD_PPAGEMOUSE, L"Left button | Click | If nothing is loaded, open recent file | Double click | Move window by the video area | Enable long press speed-up | Long press speed | Long press delay | Right click | Auto-hide cursor during windowed playback | Auto-hide the pointer during playback in windowed mode | Default" },
 		{ IDD_PPAGEINTERNALFILTERS, L"Source filters | Buffer length | Splitter configuration | AC3 | AIFF | AMR | AVI | APE | Bink Video | CDDA (Audio CD) | CDXA (VCD/SVCD/XCD) | DirectShow Media | DSD (DSF/DFF) | DTS/DTS-HD | DVD Video Title Set | FLAC | FLIC animation | FLV | Matroska/WebM | MP4/MOV | MPEG Audio | MPEG PS/TS/PVA | MusePack | Ogg/Opus/Speex | RAW Video | RealMedia | RoQ | SHOUTcast | Std input | TAK | TTA | WAV/Wave64/RF64 | WavPack | UDP/HTTP | DVR Video" },
@@ -1058,7 +1082,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEMISC, L"Process priority above normal | Enable MiniDump | FFmpeg executable file | Manual updates" },
 		{ IDD_PPAGECAPTURE, L"Default Device | Analog | Digital | Analog settings | Video | Audio | Country | Digital settings (BDA) | Network Provider | Tuner | Receiver" },
 		{ IDD_PPAGESYNC, L"EVR (custom presenter) settings | VSync | Internal VSync | Enable frame time correction | Flush GPU before VSync | Flush GPU after Present | Wait for flushes | EVR Sync settings | Sync video to display | Present at nearest VSync | Frequency adjustment: | Target sync offset: | Control limits: | +/- | Changes take effect after the playback has been closed and restarted." },
-		{ IDD_PPAGEFULLSCREEN, L"Launch files in fullscreen | Show controls in fullscreen for | sec. | 0: auto-hide; -1: don't hide | Exit fullscreen at the end of playback | Exit fullscreen when focus lost | Fullscreen monitor | Use autochange fullscreen monitor mode | Add | Del | Down | Delay: | Change display mode before starting playback | Apply default monitor mode on fullscreen exit | Restore resolution on program exit" },
+		{ IDD_PPAGEFULLSCREEN, L"Launch files in fullscreen | Always show playback controls | Show controls in fullscreen for | sec. | 0: auto-hide; -1: don't hide | Exit fullscreen at the end of playback | Exit fullscreen when focus lost | Fullscreen monitor | Use autochange fullscreen monitor mode | Add | Del | Down | Delay: | Change display mode before starting playback | Apply default monitor mode on fullscreen exit | Restore resolution on program exit" },
 		{ IDD_PPAGESUBTITLES, L"Autoload paths | Reset | Prefer external subtitles over embedded subtitles | Ignore embedded subtitles | Auto-reload subtitle files after detecting modification | Default code page: | Automatically detect code page" },
 	};
 	for (const auto& entry : index) {
@@ -1183,6 +1207,28 @@ BOOL CPPageSheet::PreTranslateMessage(MSG* msg)
 	return __super::PreTranslateMessage(msg);
 }
 
+bool CPPageSheet::HasPreviews()
+{
+	for(int i=0;i<GetPageCount();++i) {
+		auto page=DYNAMIC_DOWNCAST(CPPageBase,GetPage(i));
+		if(page && page->HasPreviews()) return true;
+	}
+	return false;
+}
+
+void CPPageSheet::FinishPreviews(bool commit)
+{
+	for(int i=0;i<GetPageCount();++i) {
+		auto page=DYNAMIC_DOWNCAST(CPPageBase,GetPage(i));
+		if(page && page->HasPreviews()) page->FinishPreviews(commit);
+	}
+}
+
+void CPPageSheet::SyncPinnedControls()
+{
+	if(m_fullscreen.GetSafeHwnd()) m_fullscreen.CheckDlgButton(IDC_NX_PIN_CONTROLS,AfxGetAppSettings().pinControls);
+}
+
 void CPPageSheet::SyncRepeatMode()
 {
 	m_repeatPrefs.SyncModes();
@@ -1291,7 +1337,7 @@ void CPPageSheet::UpdateRevertPage()
 				enabled = m_sectionDirty[section & ~1] || m_sectionDirty[(section & ~1) + 1];
 			}
 		}
-		if (activePage == &m_osdInfoPrefs) {
+		if (activePage == &m_osdInfoPrefs || activePage==&m_playlistDockPrefs || activePage==&m_shaderPrefs) {
 			enabled = m_dirtyPages.count(activePage) != 0;
 		}
 		m_revertPage.EnableWindow(enabled);
@@ -1323,8 +1369,13 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		}
 		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F02 && m_revertPage.GetSafeHwnd() && reinterpret_cast<HWND>(lParam) == m_revertPage.GetSafeHwnd()) {
 			ScopedPageRefresh refresh(m_refreshingPage);
+			const bool revertEnabled=m_revertPage.IsWindowEnabled()!=FALSE;
+			if(auto page=DYNAMIC_DOWNCAST(CPPageBase,GetActivePage()); page && page->HasPreviews()) {
+				page->FinishPreviews(false);
+				page->SetModified(FALSE);
+			}
 			if (GetActivePage() == &m_abPrefs && m_abPrefs.HasPending()) m_abPrefs.RevertPending();
-			else if (m_revertPage.IsWindowEnabled()) {
+			else if (revertEnabled) {
 				const int section = SectionIndex(GetActivePage());
 				if (m_sectionSwitch.GetSafeHwnd() && section >= 0) {
 					// Revert both sections of the visible logical page, but only dirty ones.
@@ -1385,15 +1436,20 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 			UpdateRevertPage();
 			return 0;
 		}
-		if(message==WM_CLOSE || (message==WM_COMMAND && LOWORD(wParam)==IDCANCEL)) {
+		if(message==WM_CLOSE || (message==WM_SYSCOMMAND && (wParam&0xfff0)==SC_CLOSE) ||
+			(message==WM_COMMAND && LOWORD(wParam)==IDCANCEL)) {
+			FinishPreviews(false);
 			__super::WindowProc(WM_COMMAND,MAKEWPARAM(IDCANCEL,BN_CLICKED),0);
-			if(GetSafeHwnd() && !GetActivePage()) DestroyWindow();
+			if(GetSafeHwnd()) DestroyWindow();
+			AfxGetMainFrame()->PostMessage(WM_SAVESETTINGS);
 			return 0;
 		}
 		if(message==WM_COMMAND && (LOWORD(wParam)==IDOK || LOWORD(wParam)==ID_APPLY_NOW)) {
 			const bool close=LOWORD(wParam)==IDOK;
 			if (SendMessage(PSM_APPLY) && GetSafeHwnd()) {
+				FinishPreviews(true);
 				ClearModifiedPages();
+				AfxGetMainFrame()->PostMessage(WM_SAVESETTINGS);
 				if (close) DestroyWindow();
 			}
 			if (GetSafeHwnd()) UpdateRevertPage();

@@ -21,6 +21,7 @@
 
 #include "stdafx.h"
 #include "ComPropertySheet.h"
+#include "MainFrm.h"
 #include "filters/filters/InternalPropertyPage.h"
 #include "controls/DarkTheme.h"
 
@@ -283,4 +284,19 @@ BOOL CComPropertySheet::OnInitDialog()
 	DarkTheme::ThemeDialog(GetSafeHwnd());
 
 	return bResult;
+}
+
+// The modal property sheet owns keyboard input while the renderer is open.
+BOOL CComPropertySheet::PreTranslateMessage(MSG* msg)
+{
+	if(frankySettings && (msg->message==WM_KEYDOWN || msg->message==WM_SYSKEYDOWN)) {
+		const BYTE mods=(GetKeyState(VK_CONTROL)<0?FCONTROL:0)|(GetKeyState(VK_SHIFT)<0?FSHIFT:0)|(GetKeyState(VK_MENU)<0?FALT:0);
+		for(const auto& cmd:AfxGetAppSettings().wmcmds) {
+			if(cmd.cmd==ID_NX_FRANKY_SETTINGS && cmd.key && cmd.key==msg->wParam && (cmd.fVirt&(FCONTROL|FSHIFT|FALT))==mods) {
+				if(!(msg->lParam&(1L<<30))) PostMessage(WM_CLOSE);
+				return TRUE;
+			}
+		}
+	}
+	return __super::PreTranslateMessage(msg);
 }
