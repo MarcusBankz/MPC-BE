@@ -741,6 +741,15 @@ public:
 	bool			fFlybar;
 	int				iPlsFontPercent;
 	int				playlistView = 0;
+	int playlistWidth = 128;
+	int thumbnailStep = 8;
+	int playlistTextStep = 5;
+	int playlistInfo = 55;
+	int playlistColumns = 7;
+	int playlistHeader = 1;
+	int ignoreTransform = 0;
+	int abOpacity = 100;
+
 	int				iToolbarSize;
 	bool			fFlybarOnTop;
 	bool			fUseWin7TaskBar;

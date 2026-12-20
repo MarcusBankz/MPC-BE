@@ -301,6 +301,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnUpdateCompactABCommand)
 	ON_COMMAND_RANGE(ID_AB_AUTO_TOGGLE, ID_AB_ONLY_TOGGLE, OnCompactABMode)
+	ON_COMMAND_RANGE(ID_NX_THUMB_UP, ID_NX_FRANKY_SETTINGS, OnNXCommand)
 	ON_COMMAND_RANGE(ID_AB_SWITCH_TOGGLE, ID_AB_SWITCH_TOGGLE, OnCompactABMode)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnUpdateCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnUpdateABRepeat)
@@ -784,6 +785,21 @@ public:
 	CompactAB::Playback baseline;
 	CompactAB::VideoTransform transform;
 	CompactAB::VideoTransform savedTransform;
+	bool switching=false;
+	void ChangeMedia() {
+		refreshing=true;
+		data=frame->m_compactAB.saved;
+		playlists=frame->m_compactAB.playlists;
+		transform=savedTransform=frame->m_abTransform;
+		dirty=transformDirty=paused=false;
+		manualHeight=true;
+		Snapshot();
+		CheckDlgButton(IDC_AB_CHRONO,data.chronological?BST_CHECKED:BST_UNCHECKED);
+		RefreshPlaylists(); Refresh(0); SyncTransform();
+		switching=refreshing=false;
+		EnableWindow(TRUE);
+		if(IsWindowVisible()) Pause(AfxGetAppSettings().abPauseList);
+	}
 	bool transformDirty=false;
 	CString transformTip;
 	REFERENCE_TIME baseA,baseB;
@@ -821,10 +837,10 @@ public:
 			if(id==IDC_AB_LIST) { r.right+=dx; r.bottom+=dy; }
 			else {
 				if(r.top>=listBottom) r.OffsetRect(0,dy);
-				if(id==IDC_AB_GRIP || id==IDC_AB_CURRENT || id==IDC_AB_NAME || id==IDC_AB_DURATION ||
+				if(id==IDC_AB_TITLE || id==IDC_AB_GRIP || id==IDC_AB_CURRENT || id==IDC_AB_NAME || id==IDC_AB_DURATION ||
 				   id==IDC_AB_PLAYLIST || id==IDC_AB_AUTO || id==IDC_AB_ONLY || id==IDC_AB_SWITCH || id==IDC_AB_PAUSE)
 					r.right+=dx;
-				else if(id==IDOK || id==IDCANCEL || id==IDC_AB_TRANSFORM_SET || id==IDC_AB_TRANSFORM_REMEMBER ||
+				else if(id==IDC_AB_OPACITY_LABEL || id==IDC_AB_ALPHA || id==IDOK || id==IDCANCEL || id==IDC_AB_TRANSFORM_SET || id==IDC_AB_TRANSFORM_REMEMBER ||
 				        (id>=IDC_AB_PLAYLIST_AUTO && id<=IDC_AB_CLOSE)) r.OffsetRect(dx,0);
 				else if(id==IDC_AB_START || id==IDC_AB_END || (id>=IDC_AB_A_MINUS5 && id<=IDC_AB_B_PLUS5) ||
 				        id==IDC_AB_ADD || id==IDC_AB_UP || id==IDC_AB_DOWN || id==IDC_AB_DELETE || id==IDC_AB_EDIT ||
@@ -899,13 +915,14 @@ public:
 	void SyncTransform() {
 		const bool available=frame->m_abStorageOK && !frame->m_abDataPath.IsEmpty() && !frame->m_bAudioOnly;
 		GetDlgItem(IDC_AB_TRANSFORM_SET)->EnableWindow(available);
-		GetDlgItem(IDC_AB_TRANSFORM_REMEMBER)->EnableWindow(available && transform.valid());
+		GetDlgItem(IDC_AB_TRANSFORM_REMEMBER)->EnableWindow(available && transform.valid() && !AfxGetAppSettings().ignoreTransform);
 		CheckDlgButton(IDC_AB_TRANSFORM_REMEMBER,transform.valid() && transform.enabled?BST_CHECKED:BST_UNCHECKED);
 		if(transform.valid()) {
 			transformTip.Format(L"Saved transform: %s\nZoom X: %.3fx   Y: %.3fx\nRotation: %d degrees\nTranslation X: %.3f   Y: %.3f",
 				transform.enabled?L"enabled":L"disabled",transform.zoomX,transform.zoomY,transform.rotation,transform.posX,transform.posY);
 		} else transformTip=L"No saved transform. Use Set Current to capture the current video.";
 		if(tips.GetSafeHwnd()) {
+			if(AfxGetAppSettings().ignoreTransform) transformTip=L"Saved transformations are currently ignored in Preferences.";
 			tips.SendMessage(TTM_POP);
 			tips.UpdateTipText(transformTip,GetDlgItem(IDC_AB_TRANSFORM_REMEMBER));
 			tips.SendMessage(TTM_UPDATE);
@@ -1217,6 +1234,10 @@ protected:
         const wchar_t* columns[]={L"Start",L"End",L"Speed",L"Passes",L"Name"};
         for(int i=0;i<5;++i) segmentList.InsertColumn(i,columns[i],i==0||i==4?LVCFMT_LEFT:i==1?LVCFMT_RIGHT:LVCFMT_CENTER,30);
         SizeColumns();
+		ModifyStyleEx(0,WS_EX_LAYERED);
+		SetLayeredWindowAttributes(0,(BYTE)MulDiv(s.abOpacity,255,100),LWA_ALPHA);
+		SendDlgItemMessage(IDC_AB_ALPHA,TBM_SETRANGE,TRUE,MAKELONG(20,100));
+		SendDlgItemMessage(IDC_AB_ALPHA,TBM_SETPOS,TRUE,s.abOpacity);
 		CaptureLayout(); int height=0;
 		if(AfxGetProfile().ReadInt(L"A-B Playback",L"ListHeightPercent",height,50,2000)) { manualHeight=true; ResizeList(baseListHeight*height/100); }
 		CheckDlgButton(IDC_AB_CHRONO,data.chronological?BST_CHECKED:BST_UNCHECKED);
@@ -1246,6 +1267,12 @@ protected:
 	void OnOK() override { Finish(true); }
 	void OnCancel() override { Finish(false); }
 	LRESULT WindowProc(UINT msg,WPARAM w,LPARAM l) override {
+		if(msg==WM_HSCROLL && l && reinterpret_cast<HWND>(l)==::GetDlgItem(m_hWnd,IDC_AB_ALPHA)) {
+			auto& opacity=AfxGetAppSettings().abOpacity;
+			opacity=(int)SendDlgItemMessage(IDC_AB_ALPHA,TBM_GETPOS);
+			SetLayeredWindowAttributes(0,(BYTE)MulDiv(opacity,255,100),LWA_ALPHA);
+			return 0;
+		}
 		if(draggingList && msg==WM_MOUSEMOVE) { POINT p; ::GetCursorPos(&p); ResizeList(ListHeight()+p.y-lastDragY); lastDragY=p.y; return 0; }
 		if(draggingList && (msg==WM_LBUTTONUP || msg==WM_CAPTURECHANGED)) { draggingList=false; if(GetCapture()==this) ReleaseCapture(); AfxGetProfile().WriteInt(L"A-B Playback",L"ListHeightPercent",100*ListHeight()/baseListHeight); return 0; }
 		if(msg==WM_CONTEXTMENU && ready && !closing && List() && reinterpret_cast<HWND>(w)==List()->GetSafeHwnd()) { CPoint p(static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))); if(p.x==-1 && p.y==-1) { CRect r; List()->GetItemRect(std::max(0,selected),&r,LVIR_BOUNDS); p=r.CenterPoint(); List()->ClientToScreen(&p); } SegmentMenu(p); return 0; }
@@ -1261,7 +1288,21 @@ protected:
 		return CDialog::WindowProc(msg,w,l);
 	}
 	BOOL PreTranslateMessage(MSG* msg) override {
-		if(tips.GetSafeHwnd()) tips.RelayEvent(msg);
+		if(tips.GetSafeHwnd()) {
+			MSG hit=*msg;
+			if(msg->message==WM_MOUSEMOVE && AfxGetAppSettings().ignoreTransform) {
+				auto box=GetDlgItem(IDC_AB_TRANSFORM_REMEMBER);
+				CRect rect; box->GetWindowRect(rect);
+				if(rect.PtInRect(msg->pt)) {
+					CPoint local=msg->pt; box->ScreenToClient(&local);
+					hit.hwnd=box->GetSafeHwnd(); hit.lParam=MAKELPARAM(local.x,local.y);
+				}
+			}
+			tips.RelayEvent(&hit);
+		}
+		if(msg->message==WM_LBUTTONDOWN && msg->hwnd==::GetDlgItem(m_hWnd,IDC_AB_TITLE)) {
+			ReleaseCapture(); SendMessage(WM_NCLBUTTONDOWN,HTCAPTION,MAKELPARAM(msg->pt.x,msg->pt.y)); return TRUE;
+		}
 		if(msg->message==WM_LBUTTONDOWN && GetDlgItem(IDC_AB_HEADER) && msg->hwnd==GetDlgItem(IDC_AB_HEADER)->GetSafeHwnd()) { ReleaseCapture(); SendMessage(WM_NCLBUTTONDOWN,HTCAPTION,0); return TRUE; }
 		if(GetDlgItem(IDC_AB_GRIP) && msg->hwnd==GetDlgItem(IDC_AB_GRIP)->GetSafeHwnd()) {
 			if(msg->message==WM_MOUSEMOVE || msg->message==WM_SETCURSOR) { ::SetCursor(::LoadCursorW(nullptr,IDC_SIZENS)); }
@@ -1271,7 +1312,7 @@ protected:
 		if(msg->message==WM_KEYDOWN || msg->message==WM_SYSKEYDOWN) {
 			const BYTE mods=(GetKeyState(VK_CONTROL)<0?FCONTROL:0)|(GetKeyState(VK_SHIFT)<0?FSHIFT:0)|(GetKeyState(VK_MENU)<0?FALT:0);
 			for(const auto& cmd:AfxGetAppSettings().wmcmds) {
-				if((cmd.cmd==ID_AB_MANAGER || cmd.cmd==ID_AB_SAVE || cmd.cmd==ID_AB_PREVIOUS || cmd.cmd==ID_AB_NEXT || cmd.cmd==ID_AB_AUTO_TOGGLE || cmd.cmd==ID_AB_ONLY_TOGGLE || cmd.cmd==ID_AB_SWITCH_TOGGLE) && cmd.key==msg->wParam && (cmd.fVirt&(FCONTROL|FSHIFT|FALT))==mods) {
+				if((cmd.cmd==ID_AB_MANAGER || cmd.cmd==ID_AB_SAVE || cmd.cmd==ID_AB_PREVIOUS || cmd.cmd==ID_AB_NEXT || cmd.cmd==ID_AB_AUTO_TOGGLE || cmd.cmd==ID_AB_ONLY_TOGGLE || cmd.cmd==ID_AB_SWITCH_TOGGLE || cmd.cmd==ID_NX_IGNORE_TRANSFORM) && cmd.key==msg->wParam && (cmd.fVirt&(FCONTROL|FSHIFT|FALT))==mods) {
 					if(!(msg->lParam&(1L<<30))) frame->PostMessageW(WM_COMMAND,cmd.cmd);
 					return TRUE;
 				}
@@ -1317,7 +1358,7 @@ protected:
     }
 	BOOL OnCommand(WPARAM w,LPARAM l) override {
 		const UINT id=LOWORD(w);
-		if(closing || refreshing || !ready || !GetSafeHwnd() || !List()) { if(l) return TRUE; return CDialog::OnCommand(w,l); }
+		if(switching || closing || refreshing || !ready || !GetSafeHwnd() || !List()) { if(l) return TRUE; return CDialog::OnCommand(w,l); }
 		if(HIWORD(w)==EN_KILLFOCUS && (id==IDC_AB_START || id==IDC_AB_END || id==IDC_AB_RATE || id==IDC_AB_REPEATS || id==IDC_AB_NAME)) { Capture(false); return TRUE; }
         if(id==IDC_AB_PLAYLIST && HIWORD(w)==CBN_SELCHANGE) {
             const int next=playlistCombo.GetCurSel();
@@ -1794,7 +1835,10 @@ void CMainFrame::OnClose()
 
 	m_bClosingState = true;
 	if(m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->DestroyWindow();
-	if(m_abManager && m_abManager->GetSafeHwnd()) m_abManager->Finish(false,false);
+	if(m_abManager && m_abManager->GetSafeHwnd()) {
+		if(m_abManager->switching) m_abManager->DestroyWindow();
+		else m_abManager->Finish(false,false);
+	}
 
 	m_EventCmdLineQueue.Reset();
 	m_ExitCmdLineQueue.Set();
@@ -5585,6 +5629,8 @@ void CMainFrame::OnFilePostOpenMedia(std::unique_ptr<OpenMediaData>& pOMD)
 	s.nCLSwitches &= ~CLSW_OPEN;
 	LoadCompactAB();
 	ApplyRememberedTransform();
+	if(m_abManager && m_abManager->GetSafeHwnd() && m_abManager->switching)
+		m_abManager->ChangeMedia();
 
 	SendNowPlayingToApi();
 
@@ -18963,8 +19009,22 @@ void CMainFrame::CloseMedia(BOOL bNextIsOpened/* = FALSE*/)
 
 	DLog(L"CMainFrame::CloseMedia() : start");
 	if(m_abManager && m_abManager->GetSafeHwnd()) {
-		m_abManager->Finish(true,false);
-		if(m_abManager->GetSafeHwnd()) m_abManager->Finish(false,false);
+		auto& dlg=*m_abManager;
+		if(bNextIsOpened && dlg.IsWindowVisible() && !dlg.switching && dlg.Save()) {
+			dlg.switching=true;
+			dlg.paused=false;
+			dlg.EnableWindow(FALSE);
+			dlg.refreshing=true;
+			dlg.segmentList.DeleteAllItems();
+			dlg.playlistCombo.ResetContent();
+			for(UINT id : {IDC_AB_NAME,IDC_AB_START,IDC_AB_END,IDC_AB_RATE,IDC_AB_REPEATS,IDC_AB_DURATION,IDC_AB_CURRENT})
+				dlg.SetDlgItemText(id,L"");
+		} else if(dlg.switching) {
+			dlg.DestroyWindow();
+		} else {
+			if(!bNextIsOpened || !dlg.IsWindowVisible()) dlg.Finish(true,false);
+			if(dlg.GetSafeHwnd()) dlg.Finish(false,false);
+		}
 	}
 
 	if (m_pFilterPropSheet) {
@@ -22427,7 +22487,7 @@ static bool ABReadSegments(const rapidjson::Value& list,CompactAB::SavedList& sa
 }
 void CMainFrame::ApplyRememberedTransform()
 {
-	if(!m_abTransform.valid() || !m_abTransform.enabled || m_bAudioOnly || m_abTransformApplied) return;
+	if(AfxGetAppSettings().ignoreTransform || !m_abTransform.valid() || !m_abTransform.enabled || m_bAudioOnly || m_abTransformApplied) return;
 	m_abNormalZoomX=m_ZoomX; m_abNormalZoomY=m_ZoomY;
 	m_abNormalPosX=m_PosX; m_abNormalPosY=m_PosY;
 	m_abNormalRotationOffset=m_sessionRotationOffset;
@@ -22770,8 +22830,39 @@ void CMainFrame::UpdateCompactABPreferences()
 	AfxGetProfile().WriteBool(L"A-B Playback", L"SegmentsOnly", s.abOnly);
 	AfxGetProfile().WriteBool(L"A-B Playback", L"SwitchVideos", s.abSwitch);
 	AfxGetProfile().WriteBool(L"A-B Playback", L"PauseList", s.abPauseList);
-	if(m_abManager && m_abManager->GetSafeHwnd()) m_abManager->SyncModes();
+	if(s.ignoreTransform) RestoreNormalTransform();
+	else ApplyRememberedTransform();
+	if(m_abManager && m_abManager->GetSafeHwnd()) {
+		m_abManager->SyncModes();
+		m_abManager->SyncTransform();
+	}
 	if(m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncABModes();
+}
+
+void CMainFrame::OnNXCommand(UINT id)
+{
+	if (id == ID_NX_IGNORE_TRANSFORM) {
+		auto& s = AfxGetAppSettings();
+		s.ignoreTransform = !s.ignoreTransform;
+		UpdateCompactABPreferences();
+		return;
+	}
+	if (id == ID_NX_FRANKY_SETTINGS) {
+		if (m_pFilterPropSheet) return;
+		if (m_eMediaLoadState == MLS_LOADED) {
+			SetupFiltersSubMenu();
+			for (size_t i=0; i<m_pparray.size(); ++i) {
+				CComQIPtr<IBaseFilter> filter(m_pparray[i].p);
+				if (filter && GetFilterName(filter).MakeLower().Find(L"franky") >= 0) {
+					OnPlayFilters(ID_FILTERS_SUBITEM_START + (UINT)i);
+					return;
+				}
+			}
+		}
+		m_OSD.DisplayMessage(OSD_TOPLEFT,L"FrankyRenderer is not active.");
+		return;
+	}
+	m_wndPlaylistBar.AdjustPlaylistSize(id);
 }
 
 void CMainFrame::OnCompactABMode(UINT id)

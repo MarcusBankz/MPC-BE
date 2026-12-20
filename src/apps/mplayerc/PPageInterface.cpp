@@ -181,12 +181,47 @@ void CPPageInterface::SyncPlaylistDisplay()
 			SendDlgItemMessage(IDC_COMBO1, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
 	}
 	SendDlgItemMessage(IDC_COMBO1, CB_SETCURSEL, s.playlistView);
+	const int width=CPlayerPlaylistBar::ViewWidth();
+	SetDlgItemInt(IDC_PL_SIZE,width);
+	SetDlgItemInt(IDC_PL_STEP,s.thumbnailStep);
+	SetDlgItemInt(IDC_PL_FONTSTEP,s.playlistTextStep);
+	SetDlgItemInt(IDC_EDIT2,s.iPlsFontPercent);
+	SendDlgItemMessage(IDC_PL_SLIDE,TBM_SETRANGE,TRUE,MAKELONG(48,320));
+	SendDlgItemMessage(IDC_PL_FONTSLIDE,TBM_SETRANGE,TRUE,MAKELONG(50,250));
+	SendDlgItemMessage(IDC_PL_SLIDE,TBM_SETPOS,TRUE,width);
+	SendDlgItemMessage(IDC_PL_FONTSLIDE,TBM_SETPOS,TRUE,s.iPlsFontPercent);
+	CheckDlgButton(IDC_PL_HEADER,s.playlistHeader);
+	for(int i=0;i<8;++i) CheckDlgButton(IDC_PL_INFO0+i,(s.playlistInfo>>i)&1);
 	CheckDlgButton(IDC_CHECK1, s.bShowPlaylistTooltip ? BST_CHECKED : BST_UNCHECKED);
 	CheckDlgButton(IDC_CHECK2, s.bShowPlaylistSearchBar ? BST_CHECKED : BST_UNCHECKED);
 }
 
 BOOL CPPageInterface::OnCommand(WPARAM w, LPARAM l)
 {
+	if (m_pageId==IDD_PREF_PLAYLIST_APPEARANCE && l) {
+		auto& s=AfxGetAppSettings();
+		const int id=LOWORD(w);
+		auto& bar=AfxGetMainFrame()->m_wndPlaylistBar;
+		if(HIWORD(w)==BN_CLICKED && (id==IDC_PL_HEADER || id==IDC_PL_RESET || (id>=IDC_PL_INFO0 && id<=IDC_PL_INFO7))) {
+			if(id==IDC_PL_HEADER) s.playlistHeader=IsDlgButtonChecked(id);
+			else if(id==IDC_PL_RESET) {
+				s.playlistView=4; s.playlistWidth=128; s.iPlsFontPercent=100;
+				s.thumbnailStep=8; s.playlistTextStep=5;
+			} else s.playlistInfo^=1<<(id-IDC_PL_INFO0);
+			bar.ApplyPlaylistView(); return TRUE;
+		}
+		if(HIWORD(w)==EN_KILLFOCUS && (id==IDC_PL_SIZE || id==IDC_EDIT2 || id==IDC_PL_STEP || id==IDC_PL_FONTSTEP)) {
+			BOOL ok=FALSE; const int value=(int)GetDlgItemInt(id,&ok,FALSE);
+			if(ok) {
+				if(id==IDC_PL_SIZE && value!=CPlayerPlaylistBar::ViewWidth()) {
+					s.playlistWidth=std::clamp(value,48,320); s.playlistView=4;
+				} else if(id==IDC_EDIT2) s.iPlsFontPercent=std::clamp(value,50,250);
+				else if(id==IDC_PL_STEP) s.thumbnailStep=std::clamp(value,1,64);
+				else if(id==IDC_PL_FONTSTEP) s.playlistTextStep=std::clamp(value,1,50);
+			}
+			bar.ApplyPlaylistView(); return TRUE;
+		}
+	}
 	if (m_pageId == IDD_PREF_PLAYLIST_APPEARANCE && l && LOWORD(w)==IDC_COMBO1 && HIWORD(w)==CBN_SELCHANGE) {
 		AfxGetMainFrame()->m_wndPlaylistBar.SetPlaylistView((int)SendDlgItemMessage(IDC_COMBO1, CB_GETCURSEL));
 		return TRUE;
@@ -229,7 +264,7 @@ void CPPageInterface::RevertPending()
 		UpdateData(FALSE);
 		OnUsePreview();
 	} else if (m_pageId == IDD_PREF_PLAYLIST_APPEARANCE) {
-		m_edPlsFontPercent.SetRange(100, 200);
+		m_edPlsFontPercent.SetRange(50, 250);
 		m_edPlsFontPercent = s.iPlsFontPercent;
 		SyncPlaylistDisplay();
 	} else if (m_pageId == IDD_PPAGEINTERFACE) {
@@ -618,6 +653,15 @@ void CPPageInterface::OnHScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
 {
 	CAppSettings& s = AfxGetAppSettings();
 
+	if(m_pageId==IDD_PREF_PLAYLIST_APPEARANCE && pScrollBar) {
+		const int id=pScrollBar->GetDlgCtrlID();
+		if(id==IDC_PL_SLIDE) {
+			s.playlistWidth=(int)SendDlgItemMessage(id,TBM_GETPOS); s.playlistView=4;
+		} else if(id==IDC_PL_FONTSLIDE) s.iPlsFontPercent=(int)SendDlgItemMessage(id,TBM_GETPOS);
+		else return;
+		AfxGetMainFrame()->m_wndPlaylistBar.ApplyPlaylistView();
+		return;
+	}
 	if (*pScrollBar == m_ThemeBrightnessCtrl) {
 		UpdateData();
 		s.nThemeBrightness	= m_nThemeBrightness;

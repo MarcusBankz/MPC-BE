@@ -154,8 +154,8 @@ void CCompactABPrefs::SyncModes()
 {
 	if(!GetSafeHwnd()) return;
 	const auto& s=AfxGetAppSettings();
-	const UINT ids[] = {IDC_AB_AUTO, IDC_AB_ONLY, IDC_AB_SWITCH, IDC_AB_PAUSE};
-	const bool current[] = {s.abAutomatic, s.abOnly, s.abSwitch, s.abPauseList};
+	const UINT ids[] = {IDC_AB_AUTO, IDC_AB_ONLY, IDC_AB_SWITCH, IDC_AB_PAUSE, IDC_AB_IGNORE};
+	const bool current[] = {s.abAutomatic, s.abOnly, s.abSwitch, s.abPauseList, !!s.ignoreTransform};
 	for (size_t i = 0; i < _countof(ids); ++i) {
 		const bool checked = IsDlgButtonChecked(ids[i]) == BST_CHECKED;
 		// An unrelated live command must not erase an unapplied local edit.
@@ -199,7 +199,8 @@ void CCompactABPrefs::RefreshPending()
 		|| (IsDlgButtonChecked(IDC_AB_AUTO) == BST_CHECKED) != s.abAutomatic
 		|| (IsDlgButtonChecked(IDC_AB_ONLY) == BST_CHECKED) != s.abOnly
 		|| (IsDlgButtonChecked(IDC_AB_SWITCH) == BST_CHECKED) != s.abSwitch
-		|| (IsDlgButtonChecked(IDC_AB_PAUSE) == BST_CHECKED) != s.abPauseList;
+		|| (IsDlgButtonChecked(IDC_AB_PAUSE) == BST_CHECKED) != s.abPauseList
+		|| (IsDlgButtonChecked(IDC_AB_IGNORE)==BST_CHECKED) != !!s.ignoreTransform;
 	SetModified(m_pending);
 }
 
@@ -208,7 +209,7 @@ BOOL CCompactABPrefs::OnCommand(WPARAM w, LPARAM l)
 	const UINT id = LOWORD(w);
 	if (l && HIWORD(w)==BN_CLICKED && (id==IDC_AB_AUTO || id==IDC_AB_ONLY) && IsDlgButtonChecked(id)==BST_CHECKED)
 		CheckDlgButton(id==IDC_AB_AUTO ? IDC_AB_ONLY : IDC_AB_AUTO, BST_UNCHECKED);
-	if (l && ((LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE) || LOWORD(w)==IDC_AB_SWITCH || LOWORD(w)==IDC_AB_PAUSE) &&
+	if (l && ((LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE) || LOWORD(w)==IDC_AB_SWITCH || LOWORD(w)==IDC_AB_PAUSE || LOWORD(w)==IDC_AB_IGNORE) &&
 		(HIWORD(w) == BN_CLICKED || HIWORD(w) == EN_CHANGE)) RefreshPending();
 	return CPPageBase::OnCommand(w,l);
 }
@@ -227,6 +228,7 @@ BOOL CCompactABPrefs::OnApply()
 	s.abOnly = IsDlgButtonChecked(IDC_AB_ONLY) == BST_CHECKED;
 	s.abAutomatic = !s.abOnly && IsDlgButtonChecked(IDC_AB_AUTO) == BST_CHECKED;
 	s.abSwitch = IsDlgButtonChecked(IDC_AB_SWITCH) == BST_CHECKED;
+	s.ignoreTransform = IsDlgButtonChecked(IDC_AB_IGNORE)==BST_CHECKED;
 	s.abPauseList = IsDlgButtonChecked(IDC_AB_PAUSE) == BST_CHECKED;
 	s.abRepeats = repeats; if(value!=Rate2String(s.abRate)) s.abRate=std::round(rate*1000.0)/1000.0;
 	AfxGetMainFrame()->UpdateCompactABPreferences();
@@ -1012,7 +1014,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Disable Open Disc menu" },
 		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Never Snap | Hide playlist in fullscreen" },
 		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Similar files | Next on error | Skip invalid files | Determine duration" },
-		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size | Show tooltips | Show search bar | Playlist View | Thumbnails | Text only | Small | Medium | Large" },
+		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size | Show tooltips | Show search bar | Playlist View | Thumbnails | Text only | Small | Medium | Large | Custom | Thumbnail size | Text size | Step | Columns | Resolution | File size | File path" },
 		{ IDD_PREF_HISTORY, L"History | Keep history | Maximum number of entries | Number of recent files | Remember DVD position | Remember file position | Remember last Pan-n-Scan Zoom | Remember video rotation between videos | Remember main playlist | Remember selected tracks in playlist | Display title for URL in recent files" },
 		{ IDD_PREF_STORAGE, L"Location of settings | Windows registry | User profile | Player folder | Reset All Settings | Export Settings" },
 		{ IDD_PREF_MENUS, L"Title bar text | Upcoming Video Indicator | Only when preloading is enabled | Always | Off" },
@@ -1031,7 +1033,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_AUDIO_TRACKS, L"Default track preference | Audio language | Subtitle language | Auto-load audio files | Search paths | Prefer external audio files over embedded audio track | Audio time shift (ms)" },
 		{ IDD_PREF_SEEKING, L"Fast seek on keyframe | Jump distances | Small jump | Medium jump | Large jump | milliseconds | Default" },
 		{ IDD_COMPACT_REPEAT_PREFS, L"Repeat mode | Off | All | One | Shuffle playlist items | Playback count | Rewind when done playing" },
-		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
+		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Ignore saved video transformations | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
 		{ IDD_PPAGEPLAYBACK, L"Open settings | When opening an audio file, | Use worker thread to construct the filter graph | Report pins which fail to render | Pause the video playback when minimized | DVD & Blu-ray | Location of the DVD drive or the \"\"VIDEO_TS\"\" folder | Default | User defined path: | Preferred language for DVD Navigator | Menu | Audio | Subtitles | Additional settings | Allow closed captions in 'Line 21 Decoder' | Start playback from Main Title" },
 		{ IDD_PREF_VIDEO_NAV, L"Folder navigation | Disable folder search on Previous/Next when playlist has only one item | Search in folder | Previous | Next | Minimum Blu-ray Playlist Duration | Do not show 000xx.mpls shorter than | min" },
 		{ IDD_PPAGESUBRENDERING, L"Subtitle renderer: | Properties | Texture settings (open the video again to see the changes) | Sub pictures to buffer: | Maximum texture resolution: | Allow animation when buffering | Allow dropping some subpictures if the queue is running late | Warning | If you override and enable full-screen antialiasing somewhere at your videocard's settings, subtitles aren't going to look any better but it will surely eat your cpu." },

@@ -60,6 +60,11 @@ CPPageMouse::CPPageMouse()
 	m_comands_W.Add(ID_NAVIGATE_SKIPBACKFILE);
 	m_comands_W.Add(ID_SUB_DELAY_INC);
 	m_comands_W.Add(ID_SUB_DELAY_DEC);
+	for (WORD id = ID_NX_THUMB_UP; id <= ID_NX_TEXT_RESET; ++id) {
+		m_comands_M.Add(id);
+		m_comands_X.Add(id);
+		m_comands_W.Add(id);
+	}
 	m_comands_W.AddEllipsisEnd();
 }
 

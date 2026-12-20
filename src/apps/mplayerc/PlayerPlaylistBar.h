@@ -33,6 +33,10 @@ class CPlaylistItem
 
 public:
 	UINT m_id;
+	UINT manualRank = 0;
+	ULONGLONG fileBytes = 0, pixels = 0;
+	CString dimensions;
+	bool metadataReady = false;
 	CString m_label;
 	bool m_autolabel = false;
 
@@ -112,6 +116,7 @@ public:
 };
 
 class PlaylistThumbnails;
+struct PlaylistProbe;
 class OpenMediaData;
 class CMainFrame;
 
@@ -120,7 +125,25 @@ class CPlayerPlaylistBar : public CPlayerBar
 	DECLARE_DYNAMIC(CPlayerPlaylistBar)
 
 private:
-	enum {COL_NAME, COL_TIME};
+	enum {COL_NAME, COL_TIME, COL_NUMBER, COL_FILENAME, COL_EXT, COL_RES, COL_BYTES, COL_PATH, FIELD_COUNT};
+	inline static constexpr LPCWSTR fieldNames[] = {L"Title",L"Duration",L"Playlist Number",L"Filename",L"Extension",L"Resolution",L"File Size",L"File Path"};
+	bool columnsActive=false;
+	void SaveColumns();
+	void ConfigureColumns();
+	void UpdateArrow();
+	void SortRows(int sort, bool save=true);
+	void RankRows(bool reset);
+	CString FieldText(const CPlaylistItem& item,int field);
+	afx_msg void OnColumnClick(NMHDR*,LRESULT*);
+	std::shared_ptr<PlaylistProbe> probe;
+	void ProbeRows();
+	void CollectMetadata();
+	size_t MainIndex() const;
+	void MoveTab(size_t from,size_t to);
+	int dragTab=-1, insertTab=-1;
+	CPoint tabOrigin;
+	void TrackTab(CPoint point);
+	afx_msg void OnCaptureChanged(CWnd* wnd);
 
 	CMainFrame* m_pMainFrame = nullptr;
 
@@ -336,7 +359,10 @@ public:
 	void SetPreferredDockSide(int side);
 	void SetManualFloating(bool floating);
 	void SetHideInFullscreen(bool enabled);
-	inline static constexpr const wchar_t* ViewNames[] = {L"Text only", L"Small", L"Medium", L"Large"};
+	inline static constexpr const wchar_t* ViewNames[] = {L"Text only", L"Small", L"Medium", L"Large", L"Custom"};
+	static int ViewWidth();
+	void ApplyPlaylistView();
+	void AdjustPlaylistSize(UINT id);
 	void SetPlaylistView(int view);
 	void SetPlaylistDisplayOptions(bool tooltips, bool search);
 	void SetPlaylistNavigationOptions(bool nextOnError, bool skipInvalid, bool duration);

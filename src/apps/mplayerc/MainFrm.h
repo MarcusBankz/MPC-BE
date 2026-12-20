@@ -744,6 +744,7 @@ public:
 	bool CompactPreviewABRange(REFERENCE_TIME& a, REFERENCE_TIME& b);
 	void UpdateCompactABPreferences();
 	void OnCompactABMode(UINT id);
+	void OnNXCommand(UINT id);
 	// Cached visual state only; never changes playback.
 	int m_compactCaptionRepeat = -1;
 	double m_compactCaptionRate = -1.0;
