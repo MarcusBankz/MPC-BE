@@ -280,7 +280,7 @@ void CPlayerToolBar::SwitchTheme()
 		CBitmap bmp;
 		bmp.Attach(hBitmap);
 
-		SetSizes({ (LONG)height + 7, s.bUseDarkTheme ? std::max((LONG)height + 6, (LONG)m_pMainFrame->ScaleY(30)) : (LONG)height + 6 }, SIZE{ (LONG)height, (LONG)height });
+		SetSizes({ (LONG)height + 7, (LONG)height + 6 }, SIZE{ (LONG)height, (LONG)height });
 		VERIFY(m_imgListActive.Create(height, height, ILC_COLOR32 | ILC_MASK, 1, 0));
 		VERIFY(m_imgListActive.Add(&bmp, nullptr) != -1);
 

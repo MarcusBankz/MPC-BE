@@ -378,6 +378,7 @@ void CSizingControlBar::OnLButtonDown(UINT nFlags, CPoint point)
 {
     if (m_pDockBar != NULL)
     {
+        if (ManualDockOnly()) return;
         // start the drag
         ASSERT(m_pDockContext != NULL);
         ClientToScreen(&point);

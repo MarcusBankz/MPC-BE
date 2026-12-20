@@ -782,6 +782,7 @@ public:
 	CompactAB::Playlists playlists;
 	CompactAB::Playback baseline;
 	CompactAB::VideoTransform transform;
+	CompactAB::VideoTransform savedTransform;
 	bool transformDirty=false;
 	CString transformTip;
 	REFERENCE_TIME baseA,baseB;
@@ -791,6 +792,27 @@ public:
 	CComboBox playlistCombo;
 	bool draggingList=false,manualHeight=false,refreshing=false,ready=false;
 	int lastDragY=0,baseListHeight=0;
+	CSize minWindow{0,0}, lastClient{0,0};
+	bool resizingList=false;
+	void ResizeChildren(int cx,int cy) {
+		if (!ready || !List() || resizingList || cx<=0 || cy<=0) return;
+		const int dx=cx-lastClient.cx, dy=cy-lastClient.cy;
+		lastClient=CSize(cx,cy);
+		if (!dx && !dy) return;
+		CRect list; List()->GetWindowRect(list); ScreenToClient(list);
+		for(CWnd* child=GetWindow(GW_CHILD);child;child=child->GetNextWindow()) {
+			CRect r; child->GetWindowRect(r); ScreenToClient(r);
+			const int id=child->GetDlgCtrlID();
+			if(child==List()) { r.right+=dx; r.bottom+=dy; }
+			else {
+				if(r.top>=list.bottom) r.OffsetRect(0,dy);
+				if(id==IDC_AB_GRIP || id==IDC_AB_CURRENT || id==IDC_AB_NAME) r.right+=dx;
+				else if(id==IDOK || id==IDCANCEL || id==IDC_AB_TRANSFORM_SET || id==IDC_AB_TRANSFORM_INFO || id==IDC_AB_TRANSFORM_REMEMBER) r.OffsetRect(dx,0);
+			}
+			child->MoveWindow(r,FALSE);
+		}
+		SizeColumns(); Invalidate(FALSE);
+	}
 	int ListHeight() { CRect r; List()->GetWindowRect(r); return r.Height(); }
 	void ResizeList(int wanted) {
 		if(!baseListHeight || !List() || !GetSafeHwnd()) return;
@@ -807,7 +829,9 @@ public:
 		}
 		List()->SetWindowPos(nullptr,0,0,list.Width(),list.Height()+delta,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
 		const int y=std::max(static_cast<int>(mi.rcWork.top),std::min(static_cast<int>(window.top),static_cast<int>(mi.rcWork.bottom-window.Height()-delta)));
-		SetWindowPos(nullptr,window.left,y,window.Width(),window.Height()+delta,SWP_NOZORDER|SWP_NOACTIVATE); SizeColumns(); Invalidate(FALSE);
+		resizingList=true;
+		SetWindowPos(nullptr,window.left,y,window.Width(),window.Height()+delta,SWP_NOZORDER|SWP_NOACTIVATE);
+		resizingList=false; CRect client; GetClientRect(client); lastClient=client.Size(); SizeColumns(); Invalidate(FALSE);
 	}
 	void AutoSizeList() { if(baseListHeight && !manualHeight && List()) { CRect row; const int height=List()->GetItemCount()>0 && List()->GetItemRect(0,&row,LVIR_BOUNDS)?row.Height():0; if(height>0 && data.segments.size()<static_cast<size_t>(INT_MAX/height)) ResizeList(std::max(baseListHeight,static_cast<int>(data.segments.size())*height+24)); } }
 
@@ -851,7 +875,7 @@ public:
 	}
 	int selected=-1;
 	CompactABManager(CMainFrame* f)
-		: CDialog(IDD_COMPACT_AB_MANAGER,f),frame(f),data(f->m_compactAB.saved),playlists(f->m_compactAB.playlists),baseline(f->m_compactAB),transform(f->m_abTransform),
+		: CDialog(IDD_COMPACT_AB_MANAGER,f),frame(f),data(f->m_compactAB.saved),playlists(f->m_compactAB.playlists),baseline(f->m_compactAB),transform(f->m_abTransform),savedTransform(f->m_abTransform),
 		  baseA(f->m_abRepeatPositionA),baseB(f->m_abRepeatPositionB),
 		  baseHasA(f->m_abRepeatPositionAEnabled),baseHasB(f->m_abRepeatPositionBEnabled) {}
 	CListCtrl* List() { return segmentList.GetSafeHwnd()?&segmentList:nullptr; }
@@ -866,6 +890,11 @@ public:
 		} else transformTip=L"No saved transform. Use Set Current to capture the current video.";
 		if(tips.GetSafeHwnd()) tips.UpdateTipText(transformTip,GetDlgItem(IDC_AB_TRANSFORM_INFO));
 	}
+	void PreviewTransform() {
+		frame->RestoreNormalTransform();
+		frame->m_abTransform=transform;
+		frame->ApplyRememberedTransform();
+	}
 	void CaptureTransform() {
 		if(!frame->m_abStorageOK || frame->m_abDataPath.IsEmpty() || frame->m_bAudioOnly) return;
 		CompactAB::VideoTransform value;
@@ -874,7 +903,7 @@ public:
 		value.posX=frame->m_PosX; value.posY=frame->m_PosY;
 		value.rotation=frame->m_pCAP?frame->m_pCAP->GetRotation():0;
 		if(!value.valid()) { AfxMessageBox(L"Current video transform could not be captured."); return; }
-		transform=value; transformDirty=true; SyncTransform();
+		transform=value; transformDirty=true; PreviewTransform(); SyncTransform();
 	}
 	CompactAB::Time Duration() const {
 		REFERENCE_TIME d=0; if(frame->m_pMS) frame->m_pMS->GetDuration(&d); return d/10000;
@@ -1073,11 +1102,11 @@ public:
 		const bool chrono=IsDlgButtonChecked(IDC_AB_CHRONO)==BST_CHECKED;
 		dirty=dirty || chrono!=data.chronological; data.chronological=chrono;
 		if(!dirty && !transformDirty) return true;
-		const auto oldTransform=frame->m_abTransform;
+		const auto oldTransform=savedTransform;
 		if(transformDirty) frame->m_abTransform=transform;
 		if(!dirty) {
 			if(!frame->SaveCompactAB()) { frame->m_abTransform=oldTransform; AfxMessageBox(L"Could not save video transform."); return false; }
-			transformDirty=false; SyncTransform(); return true;
+			transformDirty=false; savedTransform=transform; SyncTransform(); return true;
 		}
 		StorePlaylist(); const auto old=frame->m_compactAB.saved; const auto oldLists=frame->m_compactAB.playlists;
 		frame->m_compactAB.saved=data; frame->m_compactAB.playlists=playlists;
@@ -1090,7 +1119,7 @@ public:
 		frame->m_compactAB.autoSession=localAuto || prefs.abAutomatic || prefs.abOnly;
 		if(frame->m_compactAB.autoSession && !frame->m_compactAB.hiddenMarkers) frame->m_compactAB.resume();
 		playlists=frame->m_compactAB.playlists;
-		dirty=false; transformDirty=false; Snapshot(); Refresh(selected); SyncTransform(); return true;
+		dirty=false; transformDirty=false; savedTransform=transform; Snapshot(); Refresh(selected); SyncTransform(); return true;
 	}
 	void Pause(bool want) {
 		if(want && frame->GetMediaState()==State_Running) { frame->SendMessageW(WM_COMMAND,ID_PLAY_PAUSE); paused=true; }
@@ -1102,6 +1131,7 @@ public:
 		closing=true;
 		frame->m_wndSeekBar.Invalidate(FALSE); frame->m_wndToolBar.Invalidate(FALSE);
 		if(!save) {
+			if (transformDirty) { transform=savedTransform; PreviewTransform(); }
 			frame->m_compactAB=baseline; frame->m_compactAB.automatic=AfxGetAppSettings().abAutomatic; frame->m_compactAB.segmentsOnly=AfxGetAppSettings().abOnly; frame->m_abRepeatPositionA=baseA; frame->m_abRepeatPositionB=baseB;
 			frame->m_abRepeatPositionAEnabled=baseHasA; frame->m_abRepeatPositionBEnabled=baseHasB;
 			frame->m_wndSeekBar.Invalidate(); frame->m_wndToolBar.Invalidate(FALSE);
@@ -1161,11 +1191,13 @@ protected:
         const wchar_t* columns[]={L"Start",L"End",L"Speed",L"Passes",L"Name"};
         for(int i=0;i<5;++i) segmentList.InsertColumn(i,columns[i],i==0||i==4?LVCFMT_LEFT:i==1?LVCFMT_RIGHT:LVCFMT_CENTER,30);
         SizeColumns();
+		CRect initialWindow, initialClient; GetWindowRect(initialWindow); GetClientRect(initialClient);
+		minWindow=initialWindow.Size(); lastClient=initialClient.Size();
 		baseListHeight=ListHeight(); int height=0;
 		if(AfxGetProfile().ReadInt(L"A-B Playback",L"ListHeightPercent",height,50,2000)) { manualHeight=true; ResizeList(baseListHeight*height/100); }
 		CheckDlgButton(IDC_AB_CHRONO,data.chronological?BST_CHECKED:BST_UNCHECKED);
 		SyncModes();
-		tips.Create(this,TTS_ALWAYSTIP); tips.SetMaxTipWidth(350); tips.Activate(TRUE);
+		tips.Create(this,TTS_ALWAYSTIP | TTS_NOPREFIX); tips.SetMaxTipWidth(std::max(250, frame->ScaleX(420))); tips.Activate(TRUE);
 		tips.AddTool(GetDlgItem(IDC_AB_PLAYLIST_AUTO),L"Autoplay Playlist");
 		transformTip=L"No saved transform.";
 		tips.AddTool(GetDlgItem(IDC_AB_TRANSFORM_INFO),transformTip);
@@ -1194,7 +1226,10 @@ protected:
 		if(draggingList && msg==WM_MOUSEMOVE) { POINT p; ::GetCursorPos(&p); ResizeList(ListHeight()+p.y-lastDragY); lastDragY=p.y; return 0; }
 		if(draggingList && (msg==WM_LBUTTONUP || msg==WM_CAPTURECHANGED)) { draggingList=false; if(GetCapture()==this) ReleaseCapture(); AfxGetProfile().WriteInt(L"A-B Playback",L"ListHeightPercent",100*ListHeight()/baseListHeight); return 0; }
 		if(msg==WM_CONTEXTMENU && ready && !closing && List() && reinterpret_cast<HWND>(w)==List()->GetSafeHwnd()) { CPoint p(static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))); if(p.x==-1 && p.y==-1) { CRect r; List()->GetItemRect(std::max(0,selected),&r,LVIR_BOUNDS); p=r.CenterPoint(); List()->ClientToScreen(&p); } SegmentMenu(p); return 0; }
-		if(msg==WM_NCHITTEST) { CPoint p(static_cast<short>(LOWORD(l)),static_cast<short>(HIWORD(l))); ScreenToClient(&p); CRect band(0,0,330,21); MapDialogRect(&band); if(band.PtInRect(p) && ChildWindowFromPoint(p,CWP_SKIPINVISIBLE)==this) return HTCAPTION; }
+		if(msg==WM_GETMINMAXINFO && minWindow.cx>0) {
+			auto* info=reinterpret_cast<MINMAXINFO*>(l); info->ptMinTrackSize.x=minWindow.cx; info->ptMinTrackSize.y=minWindow.cy; return 0;
+		}
+		if(msg==WM_SIZE && w!=SIZE_MINIMIZED) ResizeChildren(LOWORD(l),HIWORD(l));
 		if(msg==WM_CLOSE) { if(!ready) { closing=true; DestroyWindow(); } else Finish(true); return 0; }
 		if(msg==WM_ACTIVATE && ready && !closing && LOWORD(w)!=WA_INACTIVE && GetDlgItem(IDC_AB_CURRENT)) CurrentLabel();
 		return CDialog::WindowProc(msg,w,l);
@@ -1268,7 +1303,7 @@ protected:
 		if(HIWORD(w)!=BN_CLICKED) return CDialog::OnCommand(w,l);
 		if(id==IDC_AB_TRANSFORM_SET) { CaptureTransform(); return TRUE; }
 		if(id==IDC_AB_TRANSFORM_REMEMBER) {
-			if(transform.valid()) { transform.enabled=IsDlgButtonChecked(id)==BST_CHECKED; transformDirty=true; }
+			if(transform.valid()) { transform.enabled=IsDlgButtonChecked(id)==BST_CHECKED; transformDirty=true; PreviewTransform(); }
 			SyncTransform(); return TRUE;
 		}
 		if(id==IDC_AB_CLOSE) { Finish(true); return TRUE; }
@@ -14573,7 +14608,7 @@ void CMainFrame::OpenSetupStatusBar()
 void CMainFrame::UpdateWindowTitle()
 {
 	const bool compact = AfxGetAppSettings().bUseDarkTheme;
-	const int style = compact ? TEXTBAR_FILENAME : AfxGetAppSettings().iTitleBarTextStyle;
+	const int style = AfxGetAppSettings().iTitleBarTextStyle;
 	CString title = GetTextForBar(style);
 
 	m_Lcd.SetMediaTitle(title);
@@ -14590,6 +14625,7 @@ void CMainFrame::UpdateWindowTitle()
 	if (curTitle != title) {
 		SetWindowTextW(title);
 	}
+	if (compact) RedrawWindow(nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME);
 }
 
 BOOL CMainFrame::SelectMatchTrack(const std::vector<Stream>& Tracks, CString pattern, const BOOL bExtPrior, size_t& nIdx, bool bAddForcedAndDefault/* = true*/)
@@ -20666,7 +20702,7 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		CRect menu(0, -lift, height * 2, height - lift);
 		dc.DrawTextW(L"Menu \u25be", &menu, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 		CString title;
-		GetWindowTextW(title);
+		title = GetTextForBar(AfxGetAppSettings().iTitleBarTextStyle);
 		const CRect playbackControls = CompactCaptionControls(client, height);
 		CRect textRect(height * 2 + 6, -lift,
 			(playbackControls.IsRectEmpty() ? client.right - height * 4 : playbackControls.left) - 4, height - lift);
@@ -22366,7 +22402,7 @@ static bool ABReadSegments(const rapidjson::Value& list,CompactAB::SavedList& sa
 }
 void CMainFrame::ApplyRememberedTransform()
 {
-	if(!m_abTransform.valid() || !m_abTransform.enabled || m_bAudioOnly) return;
+	if(!m_abTransform.valid() || !m_abTransform.enabled || m_bAudioOnly || m_abTransformApplied) return;
 	m_abNormalZoomX=m_ZoomX; m_abNormalZoomY=m_ZoomY;
 	m_abNormalPosX=m_PosX; m_abNormalPosY=m_PosY;
 	m_abNormalRotationOffset=m_sessionRotationOffset;
@@ -22386,6 +22422,10 @@ void CMainFrame::RestoreNormalTransform()
 	m_PosX=m_abNormalPosX; m_PosY=m_abNormalPosY;
 	m_sessionRotationOffset=m_abNormalRotationOffset;
 	m_abTransformApplied=false;
+	const int rotation=(m_iDefRotation+m_sessionRotationOffset+360)%360;
+	if(m_pCAP) m_pCAP->SetRotation(rotation);
+	if(m_pCAP_preview) m_pCAP_preview->SetRotation(rotation);
+	if(m_eMediaLoadState==MLS_LOADED && !m_bClosingState) MoveVideoWindow(false,true);
 }
 
 void CMainFrame::LoadCompactAB()
@@ -22664,7 +22704,8 @@ bool CMainFrame::AdvanceCompactAB(REFERENCE_TIME position)
 			m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
 			return false;
 		}
-		if(repeat==2) {
+		if(repeat==2 && settings.abLoopSaved) {
+			m_compactAB.autoSession=true;
 			m_compactAB.completedSegments.clear();
 			for(auto first:order) if(ActivateCompactAB(first)) return true;
 		}
@@ -22693,6 +22734,10 @@ bool CMainFrame::AdvanceCompactAB(REFERENCE_TIME position)
 		m_bGraphEventComplete=true; m_bEndOfStream=true;
 		SendMessageW(WM_COMMAND,ID_PLAY_PAUSE);
 		return true;
+	}
+	if (CompactRepeatMode()==2 && AfxGetAppSettings().abLoopSaved && it!=order.end() && std::next(it)==order.end()) {
+		m_compactAB.completedSegments.clear();
+		for (auto first:order) if (ActivateCompactAB(first)) return true;
 	}
 	const REFERENCE_TIME endPosition=seg.end*10000;
 	StopCompactAB(); m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
