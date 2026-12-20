@@ -355,7 +355,7 @@ class CMainFrame : public CFrameWnd, public CDropTarget, public CDPI
 	bool SaveCompactAB();
 	bool ActivateCompactAB(size_t index, REFERENCE_TIME target=-1);
 	bool SeekAcrossCompactAB(REFERENCE_TIME delta);
-	bool AdvanceCompactAB(REFERENCE_TIME position);
+	bool AdvanceCompactAB(REFERENCE_TIME position, bool atEOF=false);
 	void StopCompactAB();
 	void SuspendCompactAB();
 	void ResumeCompactAB();

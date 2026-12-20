@@ -495,8 +495,6 @@ void CAppSettings::ResetSettings()
 	nSpeedStep = 0; // auto
 	bSpeedNotReset = false;
 	abAutomatic = abOnly = abSwitch = false;
-	abSeekAcross = true;
-	abLoopSaved = true;
 	abPauseList = true;
 	bRememberRotation = true;
 	abRepeats = 3; abRate = 1.0;
@@ -955,10 +953,9 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadBool(L"A-B Playback", L"Automatic", abAutomatic);
 	profile.ReadBool(L"Playback", L"RememberRotation", bRememberRotation);
 	profile.ReadBool(L"A-B Playback", L"SegmentsOnly", abOnly);
+	if (abOnly) abAutomatic = false; // Legacy profiles could select both modes.
 	abSwitch = abAutomatic || abOnly; // preserve legacy activation default
 	profile.ReadBool(L"A-B Playback", L"SwitchVideos", abSwitch);
-	profile.ReadBool(L"A-B Playback", L"SeekAcross", abSeekAcross);
-	profile.ReadBool(L"A-B Playback", L"LoopSaved", abLoopSaved);
 	profile.ReadBool(L"A-B Playback", L"PauseList", abPauseList);
 	if (!profile.ReadInt(L"A-B Playback", L"Passes", abRepeats, -1, 100000)) {
 		unsigned legacy=3; profile.ReadUInt(L"A-B Playback", L"Repeats", legacy, 0, 100000);
@@ -1706,8 +1703,6 @@ void CAppSettings::SaveSettings()
 	profile.WriteBool(L"Playback", L"RememberRotation", bRememberRotation);
 	profile.WriteBool(L"A-B Playback", L"SegmentsOnly", abOnly);
 	profile.WriteBool(L"A-B Playback", L"SwitchVideos", abSwitch);
-	profile.WriteBool(L"A-B Playback", L"SeekAcross", abSeekAcross);
-	profile.WriteBool(L"A-B Playback", L"LoopSaved", abLoopSaved);
 	profile.WriteBool(L"A-B Playback", L"PauseList", abPauseList);
 	profile.WriteInt(L"A-B Playback", L"Passes", abRepeats);
 	profile.WriteDouble(L"A-B Playback", L"Rate", abRate);

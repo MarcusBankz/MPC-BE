@@ -754,22 +754,20 @@ IDD_COMPACT_AB_PREFS DIALOGEX 0, 0, 296, 264
 STYLE DS_SETFONT | WS_CHILD
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    GROUPBOX "Saved segments",IDC_STATIC,5,5,286,137
+    GROUPBOX "Saved segments",IDC_STATIC,5,5,286,105
     CONTROL "Automatically Play Saved A/B Segments",IDC_AB_AUTO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,18,270,12
     CONTROL "Automatically Play Next Saved A/B Segment",IDC_AB_ONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,34,270,12
     CONTROL "Automatically Play Saved A/B Segments When Switching Videos",IDC_AB_SWITCH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,50,270,12
-    CONTROL "Seek Across Saved A/B Segments",IDC_AB_SEEK_ACROSS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,66,270,12
-    CONTROL "Loop Saved A/B Segments with Repeat One",IDC_AB_LOOP_SAVED,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,82,270,12
-    LTEXT "Default passes (-1 = infinite, 0 = skip):",IDC_STATIC,12,100,190,10
-    EDITTEXT IDC_AB_REPEATS,210,97,66,14,ES_AUTOHSCROLL | WS_TABSTOP
-    LTEXT "Default segment speed (x):",IDC_STATIC,12,121,190,10
-    EDITTEXT IDC_AB_RATE,210,118,66,14,ES_AUTOHSCROLL | WS_TABSTOP
-    CONTROL "Pause video while A/B Segments List is open",IDC_AB_PAUSE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,148,270,12
-    GROUPBOX "Storage",IDC_STATIC,5,166,286,54
-    LTEXT "Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments.",IDC_STATIC,12,180,270,34
+    LTEXT "Default passes (-1 = infinite, 0 = skip):",IDC_STATIC,12,68,190,10
+    EDITTEXT IDC_AB_REPEATS,210,65,66,14,ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT "Default segment speed (x):",IDC_STATIC,12,89,190,10
+    EDITTEXT IDC_AB_RATE,210,86,66,14,ES_AUTOHSCROLL | WS_TABSTOP
+    CONTROL "Pause video while A/B Segments List is open",IDC_AB_PAUSE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,116,270,12
+    GROUPBOX "Storage",IDC_STATIC,5,134,286,54
+    LTEXT "Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments.",IDC_STATIC,12,148,270,34
 END
 
-IDD_COMPACT_AB_MANAGER DIALOGEX 0, 0, 330, 387
+IDD_COMPACT_AB_MANAGER DIALOGEX 0, 0, 330, 363
 STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 CAPTION "A/B Segments List"
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
@@ -792,8 +790,7 @@ BEGIN
     PUSHBUTTON "+1s",IDC_AB_B_PLUS1,255,186,32,14
     PUSHBUTTON "+5s",IDC_AB_B_PLUS5,289,186,32,14
     CONTROL "Remember Transform",IDC_AB_TRANSFORM_REMEMBER,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,219,220,104,12
-    PUSHBUTTON "Set Current",IDC_AB_TRANSFORM_SET,245,203,60,14
-    CONTROL "i",IDC_AB_TRANSFORM_INFO,"Static",SS_CENTER | SS_NOTIFY,308,205,13,12
+    PUSHBUTTON "Set Current",IDC_AB_TRANSFORM_SET,263,203,60,14
     LTEXT "Speed (x)",IDC_STATIC,7,208,34,10
     EDITTEXT IDC_AB_RATE,42,205,38,14,ES_AUTOHSCROLL | WS_TABSTOP
     LTEXT "Passes",IDC_STATIC,86,208,27,10
@@ -812,13 +809,11 @@ BEGIN
     CONTROL "Automatically Play Saved A/B Segments",IDC_AB_AUTO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,290,316,12
     CONTROL "Automatically Play Next Saved A/B Segment",IDC_AB_ONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,304,316,12
     CONTROL "Automatically Play Saved A/B Segments When Switching Videos",IDC_AB_SWITCH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,318,316,12
-    CONTROL "Seek Across Saved A/B Segments",IDC_AB_SEEK_ACROSS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,330,310,12
-    CONTROL "Loop Saved A/B Segments with Repeat One",IDC_AB_LOOP_SAVED,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,342,310,12
-    CONTROL "Pause video while A-B Segments List is open",IDC_AB_PAUSE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,356,310,12
-    DEFPUSHBUTTON "OK",IDOK,217,370,50,15
-    PUSHBUTTON "Cancel",IDCANCEL,273,370,50,15
+    CONTROL "Pause video while A-B Segments List is open",IDC_AB_PAUSE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,332,310,12
+    DEFPUSHBUTTON "OK",IDOK,217,346,50,15
+    PUSHBUTTON "Cancel",IDCANCEL,273,346,50,15
     CONTROL "",IDC_AB_GRIP,"Static",SS_ETCHEDHORZ | SS_NOTIFY,7,110,316,6
-    LTEXT "(-1 = Infinite, 0 = Skip)",IDC_STATIC,7,222,155,10
+    LTEXT "(-1 = Infinite, 0 = Skip)",IDC_STATIC,86,222,126,10
     LTEXT "Playlist",IDC_AB_HEADER,7,7,32,10
     COMBOBOX IDC_AB_PLAYLIST,40,4,166,120,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     CONTROL "Auto",IDC_AB_PLAYLIST_AUTO,"Button",BS_AUTOCHECKBOX | BS_PUSHLIKE | WS_TABSTOP,209,4,34,14
@@ -3034,11 +3029,9 @@ BEGIN
     IDS_AB_AUTO_TOGGLE "A-B: Automatically Play Saved A/B Segments"
     IDS_AB_ONLY_TOGGLE "A-B: Automatically Play Next Saved A/B Segment"
     IDS_AB_SWITCH_TOGGLE "A-B: Automatically Play Saved A/B Segments When Switching Videos"
-    IDC_AB_AUTO "Automatically plays saved A/B segments as playback reaches them, allowing normal playback between segments."
-    IDC_AB_ONLY "Skips gaps and jumps directly to the next saved segment in the segment list after the current segment completes its repetitions."
-    IDC_AB_SWITCH "Automatically activates the selected A/B playback mode when switching videos. Videos without saved segments play normally."
-    IDC_AB_SEEK_ACROSS "Seek into the next or previous saved segment, preserving remaining seek distance. Repeat One wraps; other modes stop at the list boundary."
-    IDC_AB_LOOP_SAVED "With Repeat One and automatic next segment playback, return to the first saved segment after the last pass. When off, finish the video normally."
+    IDC_AB_AUTO "Play saved segments as you reach them.\nPlay normal footage between segments."
+    IDC_AB_ONLY "Skip gaps after the last pass.\nSeek across segments with the remaining distance.\nOnly Repeat One wraps at the ends."
+    IDC_AB_SWITCH "Start the selected mode on each new video.\nFiles without saved segments play normally."
     IDS_VOLUME_SMALL_UP "Volume Up (Small)"
     IDS_VOLUME_SMALL_DOWN "Volume Down (Small)"
     IDS_VOLUME_MEDIUM_UP "Volume Up (Medium)"

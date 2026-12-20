@@ -39,7 +39,7 @@ public:
 private:
 	bool m_loading = false;
 	bool m_modesInitialized = false;
-	bool m_lastModes[6] = {};
+	bool m_lastModes[4] = {};
 	bool m_pending = false;
 	void RefreshPending();
 protected:

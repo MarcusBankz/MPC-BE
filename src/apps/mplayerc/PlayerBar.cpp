@@ -125,6 +125,23 @@ void CPlayerBar::OnWindowPosChanged(WINDOWPOS* lpwndpos)
 	ThemeMiniFrame(false);
 }
 
+// Native MFC and replacement mini-frames can both start a dock drag
+// directly from their caption, bypassing the bar's mouse handlers.
+static LRESULT CALLBACK ManualDockCaption(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR)
+{
+	if (msg == WM_NCDESTROY) {
+		::RemoveWindowSubclass(wnd, ManualDockCaption, id);
+	} else if ((msg == WM_NCLBUTTONDOWN || msg == WM_NCLBUTTONDBLCLK) && wp == HTCAPTION) {
+		HWND child = reinterpret_cast<HWND>(id);
+		auto* bar = DYNAMIC_DOWNCAST(CPlayerBar, CWnd::FromHandlePermanent(child));
+		if (bar && ::IsChild(wnd, child) && bar->ManualDockOnly()) {
+			if (msg == WM_NCLBUTTONDBLCLK) return 0;
+			return ::DefWindowProcW(wnd, msg, wp, lp);
+		}
+	}
+	return ::DefSubclassProc(wnd, msg, wp, lp);
+}
+
 void CPlayerBar::ThemeMiniFrame(bool bForce)
 {
 	// When floated, the bar lives in an MFC mini-frame that is an independent top-level window whose
@@ -153,6 +170,7 @@ void CPlayerBar::ThemeMiniFrame(bool bForce)
 	if (hMiniFrame == m_hThemedMiniFrame && !bForce) {
 		return;
 	}
+	::SetWindowSubclass(hMiniFrame, ManualDockCaption, reinterpret_cast<UINT_PTR>(m_hWnd), 0);
 	if (DarkTheme::IsActive()) {
 		DarkTheme::EnableForWindow(hMiniFrame);
 	} else if (bForce) {
