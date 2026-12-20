@@ -154,9 +154,9 @@ void CCompactABPrefs::SyncModes()
 {
 	if(!GetSafeHwnd()) return;
 	const auto& s=AfxGetAppSettings();
-	const UINT ids[] = {IDC_AB_AUTO, IDC_AB_ONLY, IDC_AB_SWITCH, IDC_AB_SEEK_ACROSS, IDC_AB_PAUSE};
-	const bool current[] = {s.abAutomatic, s.abOnly, s.abSwitch, s.abSeekAcross, s.abPauseList};
-	for (int i = 0; i < 5; ++i) {
+	const UINT ids[] = {IDC_AB_AUTO, IDC_AB_ONLY, IDC_AB_SWITCH, IDC_AB_SEEK_ACROSS, IDC_AB_PAUSE, IDC_AB_LOOP_SAVED};
+	const bool current[] = {s.abAutomatic, s.abOnly, s.abSwitch, s.abSeekAcross, s.abPauseList, s.abLoopSaved};
+	for (int i = 0; i < 6; ++i) {
 		const bool checked = IsDlgButtonChecked(ids[i]) == BST_CHECKED;
 		// An unrelated live command must not erase an unapplied local edit.
 		if (m_loading || !m_modesInitialized || checked == m_lastModes[i] || current[i] != m_lastModes[i]) {
@@ -199,13 +199,14 @@ void CCompactABPrefs::RefreshPending()
 		|| (IsDlgButtonChecked(IDC_AB_ONLY) == BST_CHECKED) != s.abOnly
 		|| (IsDlgButtonChecked(IDC_AB_SWITCH) == BST_CHECKED) != s.abSwitch
 		|| (IsDlgButtonChecked(IDC_AB_SEEK_ACROSS) == BST_CHECKED) != s.abSeekAcross
-		|| (IsDlgButtonChecked(IDC_AB_PAUSE) == BST_CHECKED) != s.abPauseList;
+		|| (IsDlgButtonChecked(IDC_AB_PAUSE) == BST_CHECKED) != s.abPauseList
+		|| (IsDlgButtonChecked(IDC_AB_LOOP_SAVED) == BST_CHECKED) != s.abLoopSaved;
 	SetModified(m_pending);
 }
 
 BOOL CCompactABPrefs::OnCommand(WPARAM w, LPARAM l)
 {
-	if (l && ((LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE) || LOWORD(w)==IDC_AB_SWITCH || LOWORD(w)==IDC_AB_SEEK_ACROSS || LOWORD(w)==IDC_AB_PAUSE) &&
+	if (l && ((LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE) || LOWORD(w)==IDC_AB_SWITCH || LOWORD(w)==IDC_AB_SEEK_ACROSS || LOWORD(w)==IDC_AB_PAUSE || LOWORD(w)==IDC_AB_LOOP_SAVED) &&
 		(HIWORD(w) == BN_CLICKED || HIWORD(w) == EN_CHANGE)) RefreshPending();
 	return CPPageBase::OnCommand(w,l);
 }
@@ -225,6 +226,7 @@ BOOL CCompactABPrefs::OnApply()
 	s.abAutomatic = IsDlgButtonChecked(IDC_AB_AUTO) == BST_CHECKED;
 	s.abSwitch = IsDlgButtonChecked(IDC_AB_SWITCH) == BST_CHECKED;
 	s.abSeekAcross = IsDlgButtonChecked(IDC_AB_SEEK_ACROSS) == BST_CHECKED;
+	s.abLoopSaved = IsDlgButtonChecked(IDC_AB_LOOP_SAVED) == BST_CHECKED;
 	s.abPauseList = IsDlgButtonChecked(IDC_AB_PAUSE) == BST_CHECKED;
 	s.abRepeats = repeats; if(value!=Rate2String(s.abRate)) s.abRate=std::round(rate*1000.0)/1000.0;
 	AfxGetMainFrame()->UpdateCompactABPreferences();
@@ -1029,7 +1031,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PREF_AUDIO_TRACKS, L"Default track preference | Audio language | Subtitle language | Auto-load audio files | Search paths | Prefer external audio files over embedded audio track | Audio time shift (ms)" },
 		{ IDD_PREF_SEEKING, L"Fast seek on keyframe | Jump distances | Small jump | Medium jump | Large jump | milliseconds | Default" },
 		{ IDD_COMPACT_REPEAT_PREFS, L"Repeat mode | Off | All | One | Shuffle playlist items | Playback count | Rewind when done playing" },
-		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Seek Across Saved A/B Segments | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
+		{ IDD_COMPACT_AB_PREFS, L"Saved segments | Automatically Play Saved A/B Segments | Automatically Play Next Saved A/B Segment | Automatically Play Saved A/B Segments When Switching Videos | Seek Across Saved A/B Segments | Loop Saved A/B Segments with Repeat One | Default passes (-1 = infinite, 0 = skip): | Default segment speed (x): | Pause video while A/B Segments List is open | Storage | Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments." },
 		{ IDD_PPAGEPLAYBACK, L"Open settings | When opening an audio file, | Use worker thread to construct the filter graph | Report pins which fail to render | Pause the video playback when minimized | DVD & Blu-ray | Location of the DVD drive or the \"\"VIDEO_TS\"\" folder | Default | User defined path: | Preferred language for DVD Navigator | Menu | Audio | Subtitles | Additional settings | Allow closed captions in 'Line 21 Decoder' | Start playback from Main Title" },
 		{ IDD_PREF_VIDEO_NAV, L"Folder navigation | Disable folder search on Previous/Next when playlist has only one item | Search in folder | Previous | Next | Minimum Blu-ray Playlist Duration | Do not show 000xx.mpls shorter than | min" },
 		{ IDD_PPAGESUBRENDERING, L"Subtitle renderer: | Properties | Texture settings (open the video again to see the changes) | Sub pictures to buffer: | Maximum texture resolution: | Allow animation when buffering | Allow dropping some subpictures if the queue is running late | Warning | If you override and enable full-screen antialiasing somewhere at your videocard's settings, subtitles aren't going to look any better but it will surely eat your cpu." },

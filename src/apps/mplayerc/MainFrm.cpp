@@ -844,6 +844,7 @@ public:
 		CheckDlgButton(IDC_AB_ONLY,s.abOnly?BST_CHECKED:BST_UNCHECKED);
 		CheckDlgButton(IDC_AB_SWITCH,s.abSwitch?BST_CHECKED:BST_UNCHECKED);
 		CheckDlgButton(IDC_AB_SEEK_ACROSS,s.abSeekAcross?BST_CHECKED:BST_UNCHECKED);
+		CheckDlgButton(IDC_AB_LOOP_SAVED,s.abLoopSaved?BST_CHECKED:BST_UNCHECKED);
 		const bool pauseChanged = (IsDlgButtonChecked(IDC_AB_PAUSE) == BST_CHECKED) != s.abPauseList;
 		CheckDlgButton(IDC_AB_PAUSE,s.abPauseList?BST_CHECKED:BST_UNCHECKED);
 		if (ready && IsWindowVisible() && pauseChanged) Pause(s.abPauseList);
@@ -1176,7 +1177,7 @@ protected:
 		RefreshPlaylists();
 		SetDlgItemText(IDC_AB_PLAYLIST_MENU,L"\x2699");
 		tips.AddTool(GetDlgItem(IDC_AB_PLAYLIST_MENU),L"Manage Playlists");
-		for (UINT id : {IDC_AB_AUTO,IDC_AB_ONLY,IDC_AB_SWITCH,IDC_AB_SEEK_ACROSS}) tips.AddTool(GetDlgItem(id),id);
+		for (UINT id : {IDC_AB_AUTO,IDC_AB_ONLY,IDC_AB_SWITCH,IDC_AB_SEEK_ACROSS,IDC_AB_LOOP_SAVED}) tips.AddTool(GetDlgItem(id),id);
 		CheckDlgButton(IDC_AB_PAUSE,s.abPauseList?BST_CHECKED:BST_UNCHECKED);
 		ABTrace("init: theme"); DarkTheme::ThemeDialog(GetSafeHwnd());
 		if(DarkTheme::IsActive()) { const COLORREF border=RGB(46,48,52); ::DwmSetWindowAttribute(m_hWnd,34,&border,sizeof(border));
@@ -1286,6 +1287,7 @@ protected:
 		}
 		auto& s=AfxGetAppSettings();
 		if(id==IDC_AB_SEEK_ACROSS) { s.abSeekAcross=IsDlgButtonChecked(id)==BST_CHECKED; AfxGetProfile().WriteBool(L"A-B Playback",L"SeekAcross",s.abSeekAcross); frame->UpdateCompactABPreferences(); return TRUE; }
+		if(id==IDC_AB_LOOP_SAVED) { s.abLoopSaved=IsDlgButtonChecked(id)==BST_CHECKED; frame->UpdateCompactABPreferences(); return TRUE; }
 		if(id==IDC_AB_AUTO || id==IDC_AB_ONLY || id==IDC_AB_SWITCH) {
 			s.abAutomatic=IsDlgButtonChecked(IDC_AB_AUTO)==BST_CHECKED; s.abOnly=IsDlgButtonChecked(IDC_AB_ONLY)==BST_CHECKED;
 			s.abSwitch=IsDlgButtonChecked(IDC_AB_SWITCH)==BST_CHECKED;
@@ -3910,6 +3912,11 @@ bool CMainFrame::GraphEventComplete()
 		if (GetMediaState() == State_Stopped) {
 			SendMessageW(WM_COMMAND, ID_PLAY_PLAY);
 		} else if (SUCCEEDED(m_pMS->SetPositions(&pos, AM_SEEKING_AbsolutePositioning, nullptr, AM_SEEKING_NoPositioning))) {
+			if (!s.abLoopSaved && m_compactAB.enabled && m_compactAB.segmentsOnly) {
+				m_compactAB.completedSegments.clear();
+				m_abGapLastPosition = -1;
+				m_compactAB.autoSession = true;
+			}
 			if (GetMediaState() == State_Paused) {
 				SendMessageW(WM_COMMAND, ID_PLAY_PLAY);
 			}
@@ -22651,6 +22658,12 @@ bool CMainFrame::AdvanceCompactAB(REFERENCE_TIME position)
 		// Automatic completion is a media boundary, not a manual Next command.
 		const int repeat=CompactRepeatMode();
 		auto& settings=AfxGetAppSettings();
+		if(repeat==2 && !settings.abLoopSaved) {
+			// Finish the ordinary video instead of restarting the saved list at B.
+			StopCompactAB(); m_compactAB.autoSession=false;
+			m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
+			return false;
+		}
 		if(repeat==2) {
 			m_compactAB.completedSegments.clear();
 			for(auto first:order) if(ActivateCompactAB(first)) return true;
@@ -22716,6 +22729,7 @@ void CMainFrame::UpdateCompactABPreferences()
 	AfxGetProfile().WriteBool(L"A-B Playback", L"SegmentsOnly", s.abOnly);
 	AfxGetProfile().WriteBool(L"A-B Playback", L"SwitchVideos", s.abSwitch);
 	AfxGetProfile().WriteBool(L"A-B Playback", L"SeekAcross", s.abSeekAcross);
+	AfxGetProfile().WriteBool(L"A-B Playback", L"LoopSaved", s.abLoopSaved);
 	AfxGetProfile().WriteBool(L"A-B Playback", L"PauseList", s.abPauseList);
 	if(m_abManager && m_abManager->GetSafeHwnd()) m_abManager->SyncModes();
 	if(m_optionsWindow && m_optionsWindow->GetSafeHwnd()) m_optionsWindow->SyncABModes();
