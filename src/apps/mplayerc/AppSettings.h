@@ -740,6 +740,7 @@ public:
 	bool			fChapterMarker;
 	bool			fFlybar;
 	int				iPlsFontPercent;
+	int				playlistView = 0;
 	int				iToolbarSize;
 	bool			fFlybarOnTop;
 	bool			fUseWin7TaskBar;

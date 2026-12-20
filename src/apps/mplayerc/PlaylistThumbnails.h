@@ -1,0 +1,115 @@
+#pragma once
+
+#include <shobjidl.h>
+#include <list>
+#include <memory>
+#include <mutex>
+#include <string>
+
+// One shell request at a time. Each repaint schedules the first visible
+// cache miss, so scrolling never builds a backlog of off-screen work.
+class PlaylistThumbnails : public std::enable_shared_from_this<PlaylistThumbnails>
+{
+	struct Image {
+		HBITMAP bitmap = nullptr;
+		~Image() { if (bitmap) ::DeleteObject(bitmap); }
+	};
+	struct Entry {
+		std::wstring path;
+		std::shared_ptr<Image> image;
+		ULONGLONG expires;
+	};
+	struct Request {
+		std::weak_ptr<PlaylistThumbnails> owner;
+		std::wstring path;
+	};
+
+	std::mutex lock;
+	std::list<Entry> cache;
+	HWND list;
+	bool pending = false;
+
+	static void CALLBACK Extract(PTP_CALLBACK_INSTANCE, void* context)
+	{
+		std::unique_ptr<Request> request(static_cast<Request*>(context));
+		auto image = std::make_shared<Image>();
+		if (SUCCEEDED(::CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+			{
+				CComPtr<IShellItemImageFactory> factory;
+				if (SUCCEEDED(::SHCreateItemFromParsingName(request->path.c_str(), nullptr, IID_PPV_ARGS(&factory)))) {
+					factory->GetImage(SIZE{256,256}, SIIGBF_THUMBNAILONLY, &image->bitmap);
+				}
+			}
+			::CoUninitialize();
+		}
+		// The window may have closed or changed modes during extraction.
+		if (auto self = request->owner.lock()) {
+			std::lock_guard<std::mutex> guard(self->lock);
+			self->pending = false;
+			if (!self->list) return;
+			self->cache.push_front({std::move(request->path), image,
+				::GetTickCount64() + (image->bitmap ? 300000 : 30000)});
+			if (self->cache.size() > 128) self->cache.pop_back();
+			::InvalidateRect(self->list, nullptr, FALSE);
+		}
+	}
+
+	std::shared_ptr<Image> Lookup(const CStringW& path)
+	{
+		// Never ask shell extensions to resolve a stream URL or UNC share.
+		if (path.GetLength() < 3 || path[1] != L':' || path[2] != L'\\') return {};
+		std::lock_guard<std::mutex> guard(lock);
+		for (auto it = cache.begin(); it != cache.end(); ++it) {
+			if (it->path != path.GetString()) continue;
+			if (it->expires <= ::GetTickCount64()) {
+				cache.erase(it);
+				break;
+			}
+			cache.splice(cache.begin(), cache, it);
+			return cache.front().image;
+		}
+		if (!pending && list) {
+			auto request = new Request{shared_from_this(), path.GetString()};
+			pending = !!::TrySubmitThreadpoolCallback(Extract, request, nullptr);
+			if (!pending) delete request;
+		}
+		return {};
+	}
+
+public:
+	explicit PlaylistThumbnails(HWND hwnd) : list(hwnd) {}
+	void Close() {
+		std::lock_guard<std::mutex> guard(lock);
+		list = nullptr;
+	}
+
+	void Draw(CDC& dc, const CRect& box, const CStringW& path)
+	{
+		dc.FillSolidRect(box, RGB(27,29,33));
+		auto image = Lookup(path);
+		BITMAP bm = {};
+		CDC source;
+		if (image && image->bitmap && ::GetObjectW(image->bitmap, sizeof(bm), &bm)
+				&& bm.bmWidth > 0 && bm.bmHeight > 0 && source.CreateCompatibleDC(&dc)) {
+			const double scale = std::min(double(box.Width()) / bm.bmWidth, double(box.Height()) / bm.bmHeight);
+			const int w = std::max(1, int(bm.bmWidth * scale));
+			const int h = std::max(1, int(bm.bmHeight * scale));
+			auto old = ::SelectObject(source.GetSafeHdc(), image->bitmap);
+			dc.SetStretchBltMode(HALFTONE);
+			::SetBrushOrgEx(dc.GetSafeHdc(), 0, 0, nullptr);
+			const BOOL drawn = dc.StretchBlt(box.left + (box.Width()-w)/2, box.top + (box.Height()-h)/2,
+				w, h, &source, 0, 0, bm.bmWidth, bm.bmHeight, SRCCOPY);
+			::SelectObject(source.GetSafeHdc(), old);
+			if (drawn) return;
+		}
+		const auto center = box.CenterPoint();
+		const int r = std::max(2, std::min(box.Width(),box.Height())/6);
+		POINT play[] = {{center.x-r/2,center.y-r},{center.x+r,center.y},{center.x-r/2,center.y+r}};
+		CBrush brush(RGB(151,158,171));
+		auto oldBrush = dc.SelectObject(&brush);
+		auto oldPen = dc.SelectStockObject(NULL_PEN);
+		dc.Polygon(play, 3);
+		dc.SelectObject(oldPen);
+		dc.SelectObject(oldBrush);
+	}
+};

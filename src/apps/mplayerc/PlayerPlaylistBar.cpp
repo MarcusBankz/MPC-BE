@@ -29,6 +29,7 @@
 #include "DSUtil/UrlParser.h"
 #include "SaveTextFileDialog.h"
 #include "PlayerPlaylistBar.h"
+#include "PlaylistThumbnails.h"
 #include "controls/DarkTheme.h"
 #include <dwmapi.h>
 #include "FileDialogs.h"
@@ -808,7 +809,7 @@ BOOL CPlayerPlaylistBar::Create(CWnd* pParentWnd, UINT defDockBarID)
 	m_list.CreateEx(
 		0, //less margins//WS_EX_DLGMODALFRAME | WS_EX_CLIENTEDGE,
 		WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_TABSTOP
-		| LVS_OWNERDRAWFIXED
+		| LVS_OWNERDRAWFIXED | LVS_SHAREIMAGELISTS
 		| LVS_NOCOLUMNHEADER
 		| LVS_EDITLABELS
 		| LVS_REPORT | LVS_AUTOARRANGE | LVS_NOSORTHEADER,
@@ -856,6 +857,49 @@ void CPlayerPlaylistBar::ReloadTranslatableResources()
 	}
 }
 
+void CPlayerPlaylistBar::OnDestroy()
+{
+	if (m_thumbnails) m_thumbnails->Close();
+	m_thumbnails.reset();
+	__super::OnDestroy();
+}
+
+int CPlayerPlaylistBar::ThumbnailHeight()
+{
+	if (m_nCurPlayListIndex >= m_tabs.size() || GetCurTab().type != PL_BASIC) return 0;
+	constexpr int heights[] = {0, 45, 72, 99};
+	const int view = AfxGetAppSettings().playlistView;
+	return view > 0 && view < int(_countof(heights)) ? m_pMainFrame->ScaleY(heights[view]) : 0;
+}
+
+void CPlayerPlaylistBar::UpdateRowHeight()
+{
+	const int preview = ThumbnailHeight();
+	const int height = preview ? std::max(preview, 2*m_iTFontSize + m_pMainFrame->ScaleY(8)) + m_pMainFrame->ScaleY(8)
+	                           : m_iTFontSize + m_pMainFrame->ScaleY(4);
+	if (preview && !m_thumbnails) m_thumbnails = std::make_shared<PlaylistThumbnails>(m_list.GetSafeHwnd());
+	if (!preview && m_thumbnails) {
+		m_thumbnails->Close();
+		m_thumbnails.reset();
+	}
+	m_list.SetImageList(nullptr, LVSIL_SMALL);
+	m_fakeImageList.DeleteImageList();
+	m_fakeImageList.Create(1, height, ILC_COLOR4, 10, 10);
+	m_list.SetImageList(&m_fakeImageList, LVSIL_SMALL);
+}
+
+void CPlayerPlaylistBar::SetPlaylistView(int view)
+{
+	auto& current = AfxGetAppSettings().playlistView;
+	if (view < 0 || view >= int(_countof(ViewNames)) || view == current) return;
+	current = view;
+	AfxGetProfile().WriteInt(L"Playlist", L"ThumbnailView", view);
+	UpdateRowHeight();
+	ResizeListColumn();
+	m_list.Invalidate(FALSE);
+	m_pMainFrame->SyncPlaylistDockPreferences();
+}
+
 void CPlayerPlaylistBar::ScaleFontInternal()
 {
 	NONCLIENTMETRICSW ncm = { sizeof(NONCLIENTMETRICSW) };
@@ -879,9 +923,7 @@ void CPlayerPlaylistBar::ScaleFontInternal()
 
 	m_list.SetColumnWidth(COL_TIME, m_nTimeColWidth);
 
-	m_fakeImageList.DeleteImageList();
-	m_fakeImageList.Create(1, std::abs(lf.lfHeight) + m_pMainFrame->ScaleY(4), ILC_COLOR4, 10, 10);
-	m_list.SetImageList(&m_fakeImageList, LVSIL_SMALL);
+	UpdateRowHeight();
 
 	m_nSearchBarHeight = m_pMainFrame->ScaleY(MulDiv(20, AfxGetAppSettings().iPlsFontPercent, 100));
 }
@@ -2780,6 +2822,7 @@ void CPlayerPlaylistBar::SavePlaylist()
 }
 
 BEGIN_MESSAGE_MAP(CPlayerPlaylistBar, CSizingControlBarG)
+	ON_WM_DESTROY()
 	ON_WM_WINDOWPOSCHANGED()
 	ON_WM_SIZE()
 	ON_NOTIFY(LVN_KEYDOWN, IDC_PLAYLIST, OnLvnKeyDown)
@@ -3141,6 +3184,39 @@ void CPlayerPlaylistBar::OnDrawItem(int nIDCtl, LPDRAWITEMSTRUCT lpDrawItemStruc
 	pDC->SetTextColor(textcolor);
 
 	CString time = m_list.GetItemText(nItem, COL_TIME);
+	const int preview = ThumbnailHeight();
+	if (preview && m_thumbnails) {
+		const int pad = m_pMainFrame->ScaleX(6);
+		const int width = std::min(MulDiv(preview,16,9), rcItem.Width()*2/5);
+		const int mid = rcItem.CenterPoint().y;
+		CRect box(rcItem.left+pad, mid-preview/2, rcItem.left+pad+width, mid-preview/2+preview);
+		const CStringW& path = pli.m_fi.GetPath();
+		if (width > 0) m_thumbnails->Draw(*pDC, box, path);
+		pDC->SetBkMode(TRANSPARENT);
+		const int line = pDC->GetTextExtent(L"Ag",2).cy;
+		CRect title(box.right+pad, mid-line, rcItem.right-pad, mid);
+		CRect details(title);
+		details.OffsetRect(0,line);
+		CString label;
+		label.Format(L"%d. %s", nItem+1, m_list.GetItemText(nItem,COL_NAME).GetString());
+		constexpr UINT flags = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
+		if (title.Width() > 0) {
+			pDC->DrawTextW(label, &title, flags);
+			if (!bSelected && !m_list.GetItemState(nItem, LVIS_SELECTED))
+				pDC->SetTextColor(s.bUseDarkTheme ? RGB(168,175,184) : RGB(90,95,101));
+			CString info = time;
+			CString ext = GetFileExt(path).MakeUpper();
+			ext.TrimLeft(L'.');
+			if (ext.GetLength() <= 10 && !ext.IsEmpty() && path.Find(L"://") < 0) {
+				if (!info.IsEmpty()) info += L"   |   ";
+				info += ext;
+			}
+			if (info.IsEmpty()) info = path.Find(L"://") >= 0 ? L"Stream" : L"Media";
+			pDC->DrawTextW(info, &details, flags);
+		}
+		pDC->RestoreDC(oldDC);
+		return;
+	}
 	if (time.GetLength()) {
 		CSize timesize = pDC->GetTextExtent(time);
 		if ((3 + timesize.cx + 3) < rcItem.Width() / 2) {
@@ -3658,7 +3734,8 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 		M_HIDEFULLSCREEN,
 		M_NEXTONERROR,
 		M_SKIPINVALID,
-		M_DURATION
+		M_DURATION,
+		M_VIEW_FIRST
 	};
 
 	CAppSettings& s = AfxGetAppSettings();
@@ -3715,6 +3792,15 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 		m.AppendMenuW(MF_STRING | MF_ENABLED, M_OPENFOLDER, ResStr(IDS_PLAYLIST_OPENFOLDER));
 	}
 	m.AppendMenuW(MF_SEPARATOR);
+	if (curTab.type == PL_BASIC) {
+		CMenu views;
+		views.CreatePopupMenu();
+		for (int i = 0; i < int(_countof(ViewNames)); ++i) {
+			views.AppendMenuW(MF_STRING | (s.playlistView == i ? MFT_RADIOCHECK | MFS_CHECKED : 0),
+				M_VIEW_FIRST+i, ViewNames[i]);
+		}
+		m.AppendMenuW(MF_POPUP, (UINT_PTR)views.Detach(), L"Playlist View");
+	}
 	m.AppendMenuW(MF_STRING | MF_ENABLED | (s.bShowPlaylistTooltip ? MF_CHECKED : MF_UNCHECKED), M_SHOWTOOLTIP, ResStr(IDS_PLAYLIST_SHOWTOOLTIP));
 	m.AppendMenuW(MF_STRING | MF_ENABLED | (s.bShowPlaylistSearchBar ? MF_CHECKED : MF_UNCHECKED), M_SHOWSEARCHBAR, ResStr(IDS_PLAYLIST_SHOWSEARCHBAR));
 	m.AppendMenuW(MF_STRING | MF_ENABLED | (s.bHidePlaylistFullScreen ? MF_CHECKED : MF_UNCHECKED), M_HIDEFULLSCREEN, ResStr(IDS_PLAYLIST_HIDEFS));
@@ -3730,6 +3816,11 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 	m_pMainFrame->SetColorMenu(m);
 
 	int nID = (int)m.TrackPopupMenu(TPM_LEFTBUTTON | TPM_RETURNCMD, p.x, p.y, this);
+
+	if (nID >= M_VIEW_FIRST && nID < M_VIEW_FIRST + int(_countof(ViewNames))) {
+		SetPlaylistView(nID - M_VIEW_FIRST);
+		return;
+	}
 
 	switch (nID) {
 		case M_OPEN:
@@ -4693,6 +4784,7 @@ void CPlayerPlaylistBar::TSaveAllPlaylists()
 
 void CPlayerPlaylistBar::TSelectTab()
 {
+	UpdateRowHeight();
 	TSaveSettings();
 	Refresh();
 

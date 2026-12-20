@@ -806,6 +806,7 @@ void CAppSettings::ResetSettings()
 	fFlybar = true;
 	fFlybarOnTop = false;
 	iPlsFontPercent = 100;
+	playlistView = 0;
 	iToolbarSize = 24;
 
 	// Save analog capture settings
@@ -1513,6 +1514,7 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_USE_FLYBAR, fFlybar);
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_USE_FLYBAR_ONTOP, fFlybarOnTop);
 	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_PLAYLISTFONTPERCENT, iPlsFontPercent, 100, 200);
+	profile.ReadInt(L"Playlist", L"ThumbnailView", playlistView, 0, 3);
 	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_TOOLBAR_SIZE, iToolbarSize, 12, 64);
 	iToolbarSize -= iToolbarSize % 4;
 
@@ -1882,6 +1884,7 @@ void CAppSettings::SaveSettings()
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_USE_FLYBAR, fFlybar);
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_USE_FLYBAR_ONTOP, fFlybarOnTop);
 	profile.WriteInt(IDS_R_SETTINGS, IDS_RS_PLAYLISTFONTPERCENT, iPlsFontPercent);
+	profile.WriteInt(L"Playlist", L"ThumbnailView", playlistView);
 	profile.WriteInt(IDS_R_SETTINGS, IDS_RS_TOOLBAR_SIZE, iToolbarSize);
 
 	// Save analog capture settings

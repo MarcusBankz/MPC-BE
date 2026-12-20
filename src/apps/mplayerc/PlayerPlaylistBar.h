@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include <memory>
 #include "PlayerBar.h"
 #include "PlayerListCtrl.h"
 #include "controls/ColorEdit.h"
@@ -110,6 +111,7 @@ public:
 	int m_nSelectedSubtitleTrack = -1;
 };
 
+class PlaylistThumbnails;
 class OpenMediaData;
 class CMainFrame;
 
@@ -122,6 +124,10 @@ private:
 
 	CMainFrame* m_pMainFrame = nullptr;
 
+	std::shared_ptr<PlaylistThumbnails> m_thumbnails;
+	int ThumbnailHeight();
+	void UpdateRowHeight();
+	afx_msg void OnDestroy();
 	CImageList m_fakeImageList;
 	CPlayerListCtrl m_list;
 
@@ -330,6 +336,8 @@ public:
 	void SetPreferredDockSide(int side);
 	void SetManualFloating(bool floating);
 	void SetHideInFullscreen(bool enabled);
+	inline static constexpr const wchar_t* ViewNames[] = {L"Text only", L"Small", L"Medium", L"Large"};
+	void SetPlaylistView(int view);
 	void SetPlaylistDisplayOptions(bool tooltips, bool search);
 	void SetPlaylistNavigationOptions(bool nextOnError, bool skipInvalid, bool duration);
 

@@ -1012,7 +1012,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Disable Open Disc menu" },
 		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Never Snap | Hide playlist in fullscreen" },
 		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Similar files | Next on error | Skip invalid files | Determine duration" },
-		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size | Show tooltips | Show search bar" },
+		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size | Show tooltips | Show search bar | Playlist View | Thumbnails | Text only | Small | Medium | Large" },
 		{ IDD_PREF_HISTORY, L"History | Keep history | Maximum number of entries | Number of recent files | Remember DVD position | Remember file position | Remember last Pan-n-Scan Zoom | Remember video rotation between videos | Remember main playlist | Remember selected tracks in playlist | Display title for URL in recent files" },
 		{ IDD_PREF_STORAGE, L"Location of settings | Windows registry | User profile | Player folder | Reset All Settings | Export Settings" },
 		{ IDD_PREF_MENUS, L"Title bar text | Upcoming Video Indicator | Only when preloading is enabled | Always | Off" },

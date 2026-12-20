@@ -176,12 +176,21 @@ void CPPageInterface::SyncPlaylistDisplay()
 {
 	if (!GetSafeHwnd() || m_pageId != IDD_PREF_PLAYLIST_APPEARANCE) return;
 	const auto& s = AfxGetAppSettings();
+	if (!SendDlgItemMessage(IDC_COMBO1, CB_GETCOUNT)) {
+		for (auto name : CPlayerPlaylistBar::ViewNames)
+			SendDlgItemMessage(IDC_COMBO1, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
+	}
+	SendDlgItemMessage(IDC_COMBO1, CB_SETCURSEL, s.playlistView);
 	CheckDlgButton(IDC_CHECK1, s.bShowPlaylistTooltip ? BST_CHECKED : BST_UNCHECKED);
 	CheckDlgButton(IDC_CHECK2, s.bShowPlaylistSearchBar ? BST_CHECKED : BST_UNCHECKED);
 }
 
 BOOL CPPageInterface::OnCommand(WPARAM w, LPARAM l)
 {
+	if (m_pageId == IDD_PREF_PLAYLIST_APPEARANCE && l && LOWORD(w)==IDC_COMBO1 && HIWORD(w)==CBN_SELCHANGE) {
+		AfxGetMainFrame()->m_wndPlaylistBar.SetPlaylistView((int)SendDlgItemMessage(IDC_COMBO1, CB_GETCURSEL));
+		return TRUE;
+	}
 	if (m_pageId == IDD_PREF_PLAYLIST_APPEARANCE && l && HIWORD(w) == BN_CLICKED
 		&& (LOWORD(w) == IDC_CHECK1 || LOWORD(w) == IDC_CHECK2)) {
 		AfxGetMainFrame()->m_wndPlaylistBar.SetPlaylistDisplayOptions(
