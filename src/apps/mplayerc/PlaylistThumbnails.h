@@ -5,6 +5,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 // One shell request at a time. Each repaint schedules the first visible
 // cache miss, so scrolling never builds a backlog of off-screen work.
@@ -12,6 +13,35 @@ class PlaylistThumbnails : public std::enable_shared_from_this<PlaylistThumbnail
 {
 	struct Image {
 		HBITMAP bitmap = nullptr;
+		CRect content{0,0,0,0};
+
+		// Shell providers can return a square bitmap with uneven transparent
+		// margins. Measure only alpha padding, never black video pixels.
+		void Measure() {
+			BITMAP bm={};
+			if(!bitmap || !::GetObjectW(bitmap,sizeof(bm),&bm)) return;
+			const int width=bm.bmWidth,height=bm.bmHeight;
+			content.SetRect(0,0,width,height);
+			if(bm.bmBitsPixel!=32 || width<=0 || height<=0 || width>2048 || height>2048) return;
+			BITMAPINFO info={};
+			info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+			info.bmiHeader.biWidth=width; info.bmiHeader.biHeight=-height;
+			info.bmiHeader.biPlanes=1; info.bmiHeader.biBitCount=32;
+			info.bmiHeader.biCompression=BI_RGB;
+			std::vector<DWORD> pixels(size_t(width)*height);
+			HDC dc=::CreateCompatibleDC(nullptr);
+			if(!dc) return;
+			const int rows=::GetDIBits(dc,bitmap,0,height,pixels.data(),&info,DIB_RGB_COLORS);
+			::DeleteDC(dc);
+			if(rows!=height) return;
+			int left=width,right=0,top=height,bottom=0;
+			for(int y=0;y<height;++y) for(int x=0;x<width;++x) {
+				if((pixels[y*width+x]>>24)<16) continue;
+				left=std::min(left,x); right=std::max(right,x+1);
+				top=std::min(top,y); bottom=std::max(bottom,y+1);
+			}
+			if(right>left && bottom>top) content.SetRect(left,top,right,bottom);
+		}
 		~Image() { if (bitmap) ::DeleteObject(bitmap); }
 	};
 	struct Entry {
@@ -42,6 +72,7 @@ class PlaylistThumbnails : public std::enable_shared_from_this<PlaylistThumbnail
 			}
 			::CoUninitialize();
 		}
+		image->Measure();
 		// The window may have closed or changed modes during extraction.
 		if (auto self = request->owner.lock()) {
 			std::lock_guard<std::mutex> guard(self->lock);
@@ -87,18 +118,17 @@ public:
 	{
 		dc.FillSolidRect(box, RGB(27,29,33));
 		auto image = Lookup(path);
-		BITMAP bm = {};
 		CDC source;
-		if (image && image->bitmap && ::GetObjectW(image->bitmap, sizeof(bm), &bm)
-				&& bm.bmWidth > 0 && bm.bmHeight > 0 && source.CreateCompatibleDC(&dc)) {
-			const double scale = std::min(double(box.Width()) / bm.bmWidth, double(box.Height()) / bm.bmHeight);
-			const int w = std::max(1, int(bm.bmWidth * scale));
-			const int h = std::max(1, int(bm.bmHeight * scale));
+		if (image && image->bitmap && !image->content.IsRectEmpty() && source.CreateCompatibleDC(&dc)) {
+			const auto& src=image->content;
+			const double scale=std::min(double(box.Width())/src.Width(),double(box.Height())/src.Height());
+			const int w=std::max(1,int(src.Width()*scale+0.5));
+			const int h=std::max(1,int(src.Height()*scale+0.5));
 			auto old = ::SelectObject(source.GetSafeHdc(), image->bitmap);
 			dc.SetStretchBltMode(HALFTONE);
 			::SetBrushOrgEx(dc.GetSafeHdc(), 0, 0, nullptr);
 			const BOOL drawn = dc.StretchBlt(box.left + (box.Width()-w)/2, box.top + (box.Height()-h)/2,
-				w, h, &source, 0, 0, bm.bmWidth, bm.bmHeight, SRCCOPY);
+				w, h, &source, src.left, src.top, src.Width(), src.Height(), SRCCOPY);
 			::SelectObject(source.GetSafeHdc(), old);
 			if (drawn) return;
 		}

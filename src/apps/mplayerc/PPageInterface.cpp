@@ -188,7 +188,7 @@ void CPPageInterface::SyncPlaylistDisplay()
 	SetDlgItemInt(IDC_EDIT2,s.iPlsFontPercent);
 	SendDlgItemMessage(IDC_PL_SLIDE,TBM_SETRANGE,TRUE,MAKELONG(48,320));
 	SendDlgItemMessage(IDC_PL_FONTSLIDE,TBM_SETRANGE,TRUE,MAKELONG(50,250));
-	SendDlgItemMessage(IDC_PL_SLIDE,TBM_SETPOS,TRUE,width);
+	SendDlgItemMessage(IDC_PL_SLIDE,TBM_SETPOS,TRUE,std::min(width,320));
 	SendDlgItemMessage(IDC_PL_FONTSLIDE,TBM_SETPOS,TRUE,s.iPlsFontPercent);
 	CheckDlgButton(IDC_PL_HEADER,s.playlistHeader);
 	for(int i=0;i<8;++i) CheckDlgButton(IDC_PL_INFO0+i,(s.playlistInfo>>i)&1);
@@ -214,7 +214,7 @@ BOOL CPPageInterface::OnCommand(WPARAM w, LPARAM l)
 			BOOL ok=FALSE; const int value=(int)GetDlgItemInt(id,&ok,FALSE);
 			if(ok) {
 				if(id==IDC_PL_SIZE && value!=CPlayerPlaylistBar::ViewWidth()) {
-					s.playlistWidth=std::clamp(value,48,320); s.playlistView=4;
+					s.playlistWidth=std::clamp(value,48,1024); s.playlistView=4;
 				} else if(id==IDC_EDIT2) s.iPlsFontPercent=std::clamp(value,50,250);
 				else if(id==IDC_PL_STEP) s.thumbnailStep=std::clamp(value,1,64);
 				else if(id==IDC_PL_FONTSTEP) s.playlistTextStep=std::clamp(value,1,50);

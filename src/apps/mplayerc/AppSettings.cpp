@@ -1533,7 +1533,7 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_USE_FLYBAR_ONTOP, fFlybarOnTop);
 	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_PLAYLISTFONTPERCENT, iPlsFontPercent, 50, 250);
 	profile.ReadInt(L"Playlist", L"ThumbnailView", playlistView, 0, 4);
-	profile.ReadInt(L"MPC-NX", L"playlistWidth", playlistWidth, 48, 320);
+	profile.ReadInt(L"MPC-NX", L"playlistWidth", playlistWidth, 48, 1024);
 	profile.ReadInt(L"MPC-NX", L"thumbnailStep", thumbnailStep, 1, 64);
 	profile.ReadInt(L"MPC-NX", L"playlistTextStep", playlistTextStep, 1, 50);
 	profile.ReadInt(L"MPC-NX", L"playlistInfo", playlistInfo, 0, 255);

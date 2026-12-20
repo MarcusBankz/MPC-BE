@@ -817,7 +817,7 @@ BOOL CPlayerPlaylistBar::Create(CWnd* pParentWnd, UINT defDockBarID)
 		CRect(0, 0, 100, 100), this, IDC_PLAYLIST);
 
 	m_list.SetExtendedStyle(m_list.GetExtendedStyle() | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_HEADERDRAGDROP);
-	for(int i=0;i<FIELD_COUNT;++i) m_list.InsertColumn(i,fieldNames[i],LVCFMT_LEFT,0);
+	ThemePlaylist();
 
 	m_FilterEdit.Create(WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_TABSTOP, CRect(10, 10, 100, 10), this, IDC_FINDINPLAYLIST);
 	if (AfxGetAppSettings().bUseDarkTheme) {
@@ -896,8 +896,6 @@ void CPlayerPlaylistBar::UpdateRowHeight()
 		ConfigureColumns();
 		columnMask=maskNow;
 		columnDpi=m_pMainFrame->ScaleX(96);
-	} else if (!text && m_list.GetColumnWidth(COL_TIME)!=m_nTimeColWidth) {
-		m_list.SetColumnWidth(COL_TIME,m_nTimeColWidth);
 	}
 }
 
@@ -921,7 +919,7 @@ void CPlayerPlaylistBar::AdjustPlaylistSize(UINT id)
 	auto& s=AfxGetAppSettings();
 	if(id<=ID_NX_THUMB_RESET) {
 		s.playlistWidth=id==ID_NX_THUMB_RESET ? 128 :
-			std::clamp(ViewWidth()+(id==ID_NX_THUMB_UP ? s.thumbnailStep : -s.thumbnailStep),48,320);
+			std::clamp(ViewWidth()+(id==ID_NX_THUMB_UP ? s.thumbnailStep : -s.thumbnailStep),48,1024);
 		s.playlistView=4;
 	} else {
 		s.iPlsFontPercent=id==ID_NX_TEXT_RESET ? 100 :
@@ -959,28 +957,30 @@ void CPlayerPlaylistBar::ScaleFontInternal()
 	VERIFY(SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, ncm.cbSize, &ncm, 0));
 
 	auto& lf = ncm.lfMessageFont;
-	lf.lfHeight = MulDiv(m_pMainFrame->ScaleSystemToMonitorY(lf.lfHeight), AfxGetAppSettings().iPlsFontPercent, 100);
+	lf.lfHeight = m_pMainFrame->ScaleSystemToMonitorY(lf.lfHeight);
+	tabFontHeight = abs(lf.lfHeight);
+	CFont uiFont;
+	if (uiFont.CreateFontIndirectW(&lf)) {
+		m_FilterEdit.SetFont(&uiFont,FALSE);
+		if(auto h=m_list.GetHeaderCtrl()) h->SetFont(&uiFont,FALSE);
+		tabFont.DeleteObject();
+		tabFont.Attach(uiFont.Detach());
+	}
+	lf.lfHeight = MulDiv(lf.lfHeight, AfxGetAppSettings().iPlsFontPercent, 100);
 	m_iTFontSize = abs(lf.lfHeight);
 
 	CFont replacement;
 	if (replacement.CreateFontIndirectW(&lf)) {
 		m_list.SetFont(&replacement,FALSE);
-		m_FilterEdit.SetFont(&replacement,FALSE);
+		if(auto h=m_list.GetHeaderCtrl()) h->SetFont(&tabFont,FALSE);
 		m_font.DeleteObject();
 		m_font.Attach(replacement.Detach());
 		appliedFont=AfxGetAppSettings().iPlsFontPercent;
 	}
 
-	CDC* pDC = m_list.GetDC();
-	CFont* old = pDC->SelectObject(GetFont());
-	m_nTimeColWidth = pDC->GetTextExtent(L"000:00:00").cx + m_pMainFrame->ScaleX(5);
-	pDC->SelectObject(old);
-	m_list.ReleaseDC(pDC);
-
-
 	UpdateRowHeight();
 
-	m_nSearchBarHeight = m_pMainFrame->ScaleY(MulDiv(20, AfxGetAppSettings().iPlsFontPercent, 100));
+	m_nSearchBarHeight = m_pMainFrame->ScaleY(20);
 }
 
 void CPlayerPlaylistBar::ScaleFont()
@@ -2682,28 +2682,41 @@ void CPlayerPlaylistBar::UpdateArrow()
 {
 	auto header=m_list.GetHeaderCtrl();
 	if(!header || !columnsActive) return;
-	for(int i=0;i<FIELD_COUNT;++i) {
+	for(int i=0;i<columnCount;++i) {
 		HDITEM h={}; h.mask=HDI_FORMAT;
 		if(!header->GetItem(i,&h)) continue;
 		h.fmt&=~(HDF_SORTUP|HDF_SORTDOWN);
-		if(GetCurTab().sort && (GetCurTab().sort&255)==i) h.fmt|=(GetCurTab().sort&256)?HDF_SORTDOWN:HDF_SORTUP;
+		if(GetCurTab().sort && (GetCurTab().sort&255)==columnField[i]) h.fmt|=(GetCurTab().sort&256)?HDF_SORTDOWN:HDF_SORTUP;
 		header->SetItem(i,&h);
 	}
 }
 
+// The list has compact native indices. Saved settings and sorting use
+// stable field IDs, including fields that are currently absent.
 void CPlayerPlaylistBar::SaveColumns()
 {
-	if(!columnsActive || !::IsWindow(m_list.GetSafeHwnd())) return;
+	if(!columnsActive || !columnCount || !::IsWindow(m_list.GetSafeHwnd())) return;
 	int order[FIELD_COUNT]={};
-	if(!m_list.SendMessage(LVM_GETCOLUMNORDERARRAY,FIELD_COUNT,(LPARAM)order)) return;
+	if(!m_list.SendMessage(LVM_GETCOLUMNORDERARRAY,columnCount,(LPARAM)order)) return;
+	int used=0;
+	for(int i=0;i<columnCount;++i) {
+		if(order[i]<0 || order[i]>=columnCount || (used&(1<<order[i]))) return;
+		used|=1<<order[i];
+	}
+	int slot=0;
 	for(int i=0;i<FIELD_COUNT;++i) {
+		if(!(columnMask & (1<<savedOrder[i]))) continue;
+		if(slot>=columnCount) return;
+		savedOrder[i]=columnField[order[slot++]];
 		CString key; key.Format(L"Order%d",i);
-		AfxGetProfile().WriteInt(L"Playlist Columns",key,order[i]);
+		AfxGetProfile().WriteInt(L"Playlist Columns",key,savedOrder[i]);
+	}
+	for(int i=0;i<columnCount;++i) {
 		int width=m_list.GetColumnWidth(i);
-		if(width>0) {
-			key.Format(L"Width%d",i);
-			AfxGetProfile().WriteInt(L"Playlist Columns",key,MulDiv(width,96,m_pMainFrame->ScaleX(96)));
-		}
+		if(i==fillColumn && width==fillWidth) width=fillBase;
+		if(width<=0) continue;
+		CString key; key.Format(L"Width%d",columnField[i]);
+		AfxGetProfile().WriteInt(L"Playlist Columns",key,MulDiv(width,96,std::max(1,columnDpi)));
 	}
 }
 
@@ -2714,29 +2727,67 @@ void CPlayerPlaylistBar::ConfigureColumns()
 	columnsActive=GetCurTab().type==PL_BASIC && !s.playlistView;
 	const bool header=columnsActive && s.playlistHeader;
 	m_list.ModifyStyle(header?LVS_NOCOLUMNHEADER:0,header?0:LVS_NOCOLUMNHEADER,SWP_FRAMECHANGED);
-	int order[FIELD_COUNT]={0,1,2,3,4,5,6,7};
-	if(columnsActive) {
-		const int defaults[]={2,0,1,3,4,5,6,7};
-		int widths[]={185,75,48,180,80,100,95,250};
-		int used=0;
-		for(int i=0;i<FIELD_COUNT;++i) {
-			CString key; key.Format(L"Order%d",i);
-			order[i]=defaults[i];
-			AfxGetProfile().ReadInt(L"Playlist Columns",key,order[i],0,FIELD_COUNT-1);
-			if(order[i]<0 || order[i]>=FIELD_COUNT) order[i]=defaults[i];
-			used|=1<<order[i];
-			key.Format(L"Width%d",i);
-			AfxGetProfile().ReadInt(L"Playlist Columns",key,widths[i],24,4096);
-			const int visible=(s.playlistColumns&255) ? (s.playlistColumns&255) : 7;
-			m_list.SetColumnWidth(i,(visible&(1<<i))?m_pMainFrame->ScaleX(widths[i]):0);
-		}
-		if(used!=255) std::copy(defaults,defaults+FIELD_COUNT,order);
-	} else {
-		m_list.SetColumnWidth(COL_TIME,m_nTimeColWidth);
-		for(int i=2;i<FIELD_COUNT;++i) m_list.SetColumnWidth(i,0);
+	fillColumn=-1;
+	// Keep native item zero for label editing, selection and drag/drop.
+	// Only owner drawing uses the field mapped to this cell.
+	while(columnCount>1) {
+		if(!m_list.DeleteColumn(columnCount-1)) return;
+		--columnCount;
 	}
-	m_list.SendMessage(LVM_SETCOLUMNORDERARRAY,FIELD_COUNT,(LPARAM)order);
+	const int defaults[]={2,0,1,3,4,5,6,7};
+	int widths[]={185,75,48,180,80,100,95,250};
+	int used=0;
+	for(int i=0;i<FIELD_COUNT;++i) {
+		CString key; key.Format(L"Order%d",i);
+		savedOrder[i]=defaults[i];
+		AfxGetProfile().ReadInt(L"Playlist Columns",key,savedOrder[i],0,FIELD_COUNT-1);
+		used|=1<<savedOrder[i];
+	}
+	if(used!=255) std::copy(defaults,defaults+FIELD_COUNT,savedOrder);
+	const int mask=columnsActive ? ((s.playlistColumns&255) ? s.playlistColumns&255 : 7) : 1;
+	int count=0;
+	for(int field=0;field<FIELD_COUNT;++field) {
+		if(!(mask&(1<<field))) continue;
+		CString key; key.Format(L"Width%d",field);
+		AfxGetProfile().ReadInt(L"Playlist Columns",key,widths[field],24,4096);
+		int width=m_pMainFrame->ScaleX(widths[field]);
+		if(count==0 && columnCount) {
+			LVCOLUMN col={};
+			col.mask=LVCF_TEXT|LVCF_WIDTH;
+			col.pszText=const_cast<LPWSTR>(fieldNames[field]);
+			col.cx=width;
+			m_list.SetColumn(0,&col);
+		} else if(m_list.InsertColumn(count,fieldNames[field],LVCFMT_LEFT,width)<0) break;
+		columnField[count++]=field;
+	}
+	columnCount=count;
+	int order[FIELD_COUNT]={}, slot=0;
+	for(int field:savedOrder)
+		for(int i=0;i<columnCount;++i)
+			if(columnField[i]==field) order[slot++]=i;
+	if(columnCount) m_list.SendMessage(LVM_SETCOLUMNORDERARRAY,columnCount,(LPARAM)order);
+	if(auto h=m_list.GetHeaderCtrl()) h->SetFont(&tabFont,FALSE);
 	UpdateArrow();
+}
+
+void CPlayerPlaylistBar::FitColumns()
+{
+	if(!columnCount) return;
+	CRect client;
+	m_list.GetClientRect(client);
+	if(client.Width()<=0) return;
+	int target=0, others=0;
+	if(columnsActive) {
+		for(int i=0;i<columnCount;++i) {
+			if(columnField[i]==COL_NAME || (columnField[target]!=COL_NAME && columnField[i]==COL_FILENAME)) target=i;
+		}
+		for(int i=0;i<columnCount;++i) if(i!=target) others+=m_list.GetColumnWidth(i);
+	}
+	const int current=m_list.GetColumnWidth(target);
+	if(target!=fillColumn || current!=fillWidth) fillBase=current;
+	fillColumn=target;
+	fillWidth=columnsActive ? std::max(fillBase,client.Width()-others) : client.Width();
+	if(current!=fillWidth) m_list.SetColumnWidth(target,fillWidth);
 }
 
 void CPlayerPlaylistBar::OnColumnClick(NMHDR* hdr,LRESULT* result)
@@ -2744,7 +2795,8 @@ void CPlayerPlaylistBar::OnColumnClick(NMHDR* hdr,LRESULT* result)
 	*result=0;
 	if(layoutBusy || !columnsActive || displayedTab!=GetCurTab().id) return;
 	int field=reinterpret_cast<NMLISTVIEW*>(hdr)->iSubItem;
-	if(field<0 || field>=FIELD_COUNT) return;
+	if(field<0 || field>=columnCount) return;
+	field=columnField[field];
 	int old=GetCurTab().sort;
 	SortRows(field | (old && (old&255)==field ? ((old^256)&256) : 0));
 }
@@ -2768,7 +2820,6 @@ void CPlayerPlaylistBar::SetupList()
 		const int row=m_list.InsertItem(i, pli.GetLabel(0));
 		if(row<0) break;
 		m_list.SetItemData(row,dwData);
-		m_list.SetItemText(row,COL_TIME,pli.GetLabel(1));
 	}
 	displayedTab=GetCurTab().id;
 	m_list.SetRedraw(TRUE);
@@ -2786,7 +2837,6 @@ void CPlayerPlaylistBar::UpdateList()
 		CPlaylistItem& pli = PlayList.GetNext(pos);
 		m_list.SetItemData(i, dwData);
 		m_list.SetItemText(i, COL_NAME, pli.GetLabel(0));
-		m_list.SetItemText(i, COL_TIME, pli.GetLabel(1));
 	}
 }
 
@@ -2992,7 +3042,6 @@ void CPlayerPlaylistBar::SetCurValid(const bool bValid)
 					auto index = FindItem(pos);
 					if (index >= 0) {
 						m_list.SetItemText(index, COL_NAME, pli.GetLabel(0));
-						m_list.SetItemText(index, COL_TIME, pli.GetLabel(1));
 					}
 				}
 			}
@@ -3044,7 +3093,7 @@ void CPlayerPlaylistBar::SetCurTime(REFERENCE_TIME rt)
 				if (i == m_nCurPlayListIndex) {
 					auto index = FindItem(pos);
 					if (index >= 0) {
-						m_list.SetItemText(index, COL_TIME, pli.GetLabel(1));
+						m_list.RedrawItems(index,index);
 					}
 				}
 			}
@@ -3228,13 +3277,13 @@ void CPlayerPlaylistBar::ResizeListColumn()
 	bounds.bottom=std::max(bounds.bottom,bounds.top);
 	m_list.GetWindowRect(current);
 	ScreenToClient(current);
-	if (bounds!=current) m_list.MoveWindow(bounds,FALSE);
-	if (!columnsActive) {
-		CRect client;
-		m_list.GetClientRect(client);
-		const int width=std::max(1,client.Width()-m_nTimeColWidth);
-		if (m_list.GetColumnWidth(COL_NAME)!=width) m_list.SetColumnWidth(COL_NAME,width);
+	if (bounds!=current) {
+		m_list.SetWindowPos(nullptr,bounds.left,bounds.top,bounds.Width(),bounds.Height(),
+			SWP_NOACTIVATE|SWP_NOZORDER|SWP_NOCOPYBITS);
+		Invalidate(FALSE);
 	}
+	FitColumns();
+	m_list.RedrawWindow(nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_FRAME|RDW_ALLCHILDREN);
 }
 
 void CPlayerPlaylistBar::SetPreferredDockSide(int side)
@@ -3520,16 +3569,17 @@ void CPlayerPlaylistBar::OnDrawItem(int nIDCtl, LPDRAWITEMSTRUCT lpDrawItemStruc
 
 	if(columnsActive) {
 		int order[FIELD_COUNT]={0,1,2,3,4,5,6,7};
-		m_list.SendMessage(LVM_GETCOLUMNORDERARRAY,FIELD_COUNT,(LPARAM)order);
+		m_list.SendMessage(LVM_GETCOLUMNORDERARRAY,columnCount,(LPARAM)order);
 		int left=rcItem.left;
 		pDC->SetBkMode(TRANSPARENT);
-		for(int i:order) {
-			if(i<0 || i>=FIELD_COUNT) continue;
+		for(int slot=0;slot<columnCount;++slot) {
+			const int i=order[slot];
+			if(i<0 || i>=columnCount) continue;
 			CRect cell(left,rcItem.top,left+m_list.GetColumnWidth(i),rcItem.bottom);
 			left=cell.right;
 			cell.DeflateRect(4,0);
 			if(cell.Width()<=0) continue;
-			CString value=FieldText(pli,i);
+			CString value=FieldText(pli,columnField[i]);
 			pDC->DrawTextW(value,&cell,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
 		}
 		pDC->RestoreDC(oldDC);
@@ -3970,7 +4020,7 @@ BOOL CPlayerPlaylistBar::OnToolTipNotify(UINT id, NMHDR* pNMHDR, LRESULT* pResul
 	const int row = ((pNMHDR->idFrom - 1) >> 10) & 0x3fffff;
 	const int col = (pNMHDR->idFrom - 1) & 0x3ff;
 
-	if (row < 0 || row >= curPlayList.GetCount() || col == COL_TIME) {
+	if (row < 0 || row >= curPlayList.GetCount() || (columnsActive && col>=0 && col<columnCount && columnField[col]==COL_TIME)) {
 		return FALSE;
 	}
 
@@ -4651,12 +4701,12 @@ void CPlayerPlaylistBar::TCalcLayout()
 	CClientDC dc(this);
 	CDC mdc;
 	mdc.CreateCompatibleDC(&dc);
-	mdc.SelectObject(&m_font);
+	mdc.SelectObject(&tabFont);
 
 	CRect rcTabBar;
 	GetClientRect(&rcTabBar);
 
-	rcTabBar.bottom = rcTabBar.top + m_iTFontSize + m_pMainFrame->ScaleY(WIDTH_TABBUTTON / 2);
+	rcTabBar.bottom = rcTabBar.top + tabFontHeight + m_pMainFrame->ScaleY(WIDTH_TABBUTTON / 2);
 	rcTabBar.DeflateRect(2, 1, 2, 1);
 
 	const int wSysButton = rcTabBar.Height();
@@ -4764,7 +4814,7 @@ void CPlayerPlaylistBar::TDrawBar()
 
 		CDC mdc;
 		mdc.CreateCompatibleDC(&dc);
-		mdc.SelectObject(&m_font);
+		mdc.SelectObject(&tabFont);
 
 		CRect rcTabBar;
 		GetClientRect(&rcTabBar);
@@ -5659,6 +5709,75 @@ static COLORREF ColorBrightness(const int lSkale, const COLORREF color)
 	return RGB(R, G, B);
 }
 
+// The header notifies the report control directly. Keep all painting
+// here independent of the optional dark-dialog preference.
+static LRESULT CALLBACK PlaylistHeaderProc(HWND list, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR)
+{
+	if (msg==WM_NCDESTROY) ::RemoveWindowSubclass(list,PlaylistHeaderProc,id);
+	if (msg==WM_NOTIFY && lp) {
+		auto hdr=reinterpret_cast<NMHDR*>(lp);
+		HWND header=ListView_GetHeader(list);
+		if (hdr->hwndFrom==header && (hdr->code==HDN_ENDDRAG || hdr->code==HDN_ENDTRACKW || hdr->code==HDN_ITEMCHANGEDW)) {
+			::InvalidateRect(list,nullptr,FALSE);
+		}
+		if (hdr->hwndFrom==header && hdr->code==NM_CUSTOMDRAW) {
+			auto draw=reinterpret_cast<NMCUSTOMDRAW*>(lp);
+			auto dc=CDC::FromHandle(draw->hdc);
+			CRect rect;
+			::GetClientRect(header,rect);
+			const COLORREF face=RGB(35,38,43);
+			if (draw->dwDrawStage==CDDS_PREPAINT) {
+				dc->FillSolidRect(rect,face);
+				return CDRF_NOTIFYITEMDRAW|CDRF_NOTIFYPOSTPAINT;
+			}
+			if (draw->dwDrawStage==CDDS_POSTPAINT) {
+				const int last=Header_GetItemCount(header)-1;
+				CRect edge;
+				if(last>=0 && Header_GetItemRect(header,Header_OrderToIndex(header,last),&edge))
+					rect.left=edge.right;
+				if(rect.Width()>0) dc->FillSolidRect(rect,face);
+			}
+			if (draw->dwDrawStage==CDDS_ITEMPREPAINT) {
+				rect=draw->rc;
+				if(rect.Width()<=0) return CDRF_SKIPDEFAULT;
+				const int state=dc->SaveDC();
+				dc->IntersectClipRect(rect);
+				dc->FillSolidRect(rect,(draw->uItemState&CDIS_HOT)?RGB(53,57,63):face);
+				dc->FillSolidRect(rect.right-1,rect.top,1,rect.Height(),RGB(66,69,74));
+				wchar_t title[128]={};
+				HDITEM item={};
+				item.mask=HDI_TEXT|HDI_FORMAT;
+				item.pszText=title; item.cchTextMax=_countof(title);
+				Header_GetItem(header,(int)draw->dwItemSpec,&item);
+				auto font=reinterpret_cast<HFONT>(::SendMessageW(header,WM_GETFONT,0,0));
+				if(font) ::SelectObject(draw->hdc,font);
+				dc->SetTextColor(RGB(220,223,228)); dc->SetBkMode(TRANSPARENT);
+				rect.DeflateRect(5,0);
+				if(item.fmt&(HDF_SORTUP|HDF_SORTDOWN)) {
+					dc->DrawTextW((item.fmt&HDF_SORTUP)?L"\x25B2":L"\x25BC",rect,DT_RIGHT|DT_SINGLELINE|DT_VCENTER);
+					rect.right-=dc->GetTextExtent(L"\x25B2",1).cx+3;
+				}
+				if(rect.Width()>0) dc->DrawTextW(title,rect,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
+				dc->RestoreDC(state);
+				return CDRF_SKIPDEFAULT;
+			}
+		}
+	}
+	return ::DefSubclassProc(list,msg,wp,lp);
+}
+
+void CPlayerPlaylistBar::ThemePlaylist()
+{
+	const HWND list=m_list.GetSafeHwnd();
+	const bool dark=AfxGetAppSettings().bUseDarkTheme;
+	::SetWindowTheme(list,dark?L"DarkMode_Explorer":nullptr,nullptr);
+	if(dark) ::SetWindowSubclass(list,PlaylistHeaderProc,1,0);
+	else ::RemoveWindowSubclass(list,PlaylistHeaderProc,1);
+	m_list.SetBkColor(m_crBackground);
+	m_list.SetTextBkColor(m_crBackground);
+	m_list.RedrawWindow(nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_FRAME|RDW_ALLCHILDREN);
+}
+
 void CPlayerPlaylistBar::SetColor()
 {
 	if (AfxGetAppSettings().bUseDarkTheme) {
@@ -5729,6 +5848,7 @@ void CPlayerPlaylistBar::SetColor()
 		m_crBackground = RGB(255, 255, 255);      // background
 	}
 
+	if (::IsWindow(m_list.GetSafeHwnd())) ThemePlaylist();
 	if (IsWindow(m_FilterEdit.GetSafeHwnd())) {
 		if (AfxGetAppSettings().bUseDarkTheme) {
 			m_FilterEdit.SetBkColor(m_crBND);
@@ -5745,7 +5865,7 @@ int CPlayerPlaylistBar::TGetOffset()
 	CClientDC dc(this);
 	CDC mdc;
 	mdc.CreateCompatibleDC(&dc);
-	mdc.SelectObject(&m_font);
+	mdc.SelectObject(&tabFont);
 
 	int widthOffset = 0;
 	for (size_t i = 0; i < m_cntOffset; i++) {

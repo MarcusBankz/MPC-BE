@@ -131,6 +131,14 @@ private:
 	enum {COL_NAME, COL_TIME, COL_NUMBER, COL_FILENAME, COL_EXT, COL_RES, COL_BYTES, COL_PATH, FIELD_COUNT};
 	inline static constexpr LPCWSTR fieldNames[] = {L"Title",L"Duration",L"Playlist Number",L"Filename",L"Extension",L"Resolution",L"File Size",L"File Path"};
 	bool columnsActive=false;
+	int columnCount=0;
+	int columnField[FIELD_COUNT]={};
+	int savedOrder[FIELD_COUNT]={2,0,1,3,4,5,6,7};
+	int fillColumn=-1, fillBase=0, fillWidth=0;
+	void FitColumns();
+	void ThemePlaylist();
+	CFont tabFont;
+	int tabFontHeight=0;
 	bool layoutBusy=false;
 	int appliedFont=0, rowHeight=0, columnMask=-1, columnDpi=0;
 	unsigned displayedTab=0;
@@ -161,7 +169,6 @@ private:
 	CImageList m_fakeImageList;
 	CPlayerListCtrl m_list;
 
-	int m_nTimeColWidth = 0;
 	void ResizeListColumn();
 
 	void AddItem(std::list<CString>& fns, CSubtitleItemList* subs);
