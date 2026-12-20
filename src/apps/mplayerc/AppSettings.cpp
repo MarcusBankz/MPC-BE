@@ -1514,7 +1514,7 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_USE_FLYBAR, fFlybar);
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_USE_FLYBAR_ONTOP, fFlybarOnTop);
 	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_PLAYLISTFONTPERCENT, iPlsFontPercent, 100, 200);
-	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_TOOLBAR_SIZE, iToolbarSize, 24, 48);
+	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_TOOLBAR_SIZE, iToolbarSize, 12, 64);
 	iToolbarSize -= iToolbarSize % 4;
 
 	// Save analog capture settings

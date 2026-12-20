@@ -50,9 +50,6 @@ void CPPageInterface::DoDataExchange(CDataExchange* pDX)
 		DDX_Control(pDX, IDC_EDIT1, m_edSmartSeekSize);
 		DDX_Control(pDX, IDC_COMBO4, m_SmartSeekVR);
 		DDX_Check(pDX, IDC_CHECK_CHM, m_fChapterMarker);
-		return;
-	}
-	if (m_pageId == IDD_PREF_TOOLBAR) {
 		DDX_Check(pDX, IDC_CHECK_FLYBAR, m_fFlybar);
 		DDX_Control(pDX, IDC_CONTROLS_SIZE_COMBO, m_cbToolbarSize);
 		return;
@@ -198,15 +195,16 @@ void CPPageInterface::RevertPending()
 {
 	if (!GetSafeHwnd()) return;
 	const auto& s = AfxGetAppSettings();
-	if (m_pageId == IDD_PREF_TOOLBAR) {
+	if (m_pageId == IDD_PREF_TIMELINE) {
 		m_fFlybar = s.fFlybar;
 		m_cbToolbarSize.ResetContent();
-		for (unsigned i = 24; i <= 48; i += 4) {
+		for (unsigned i = 12; i <= 64; i += 4) {
 			const int row = m_cbToolbarSize.AddString(std::to_wstring(i).c_str());
-			m_cbToolbarSize.SetItemData(row, i);
-			if (i == s.iToolbarSize) m_cbToolbarSize.SetCurSel(row);
+			if (row >= 0) {
+				m_cbToolbarSize.SetItemData(row, i);
+				if (i == s.iToolbarSize) m_cbToolbarSize.SetCurSel(row);
+			}
 		}
-	} else if (m_pageId == IDD_PREF_TIMELINE) {
 		m_seekBarText.SetCurSel(s.iSeekBarTextStyle);
 		if (m_seekBarText.GetCurSel() == CB_ERR) m_seekBarText.SetCurSel(TEXTBAR_TITLE);
 		m_fUseTimeTooltip = s.fUseTimeTooltip;
@@ -256,7 +254,7 @@ BOOL CPPageInterface::OnApply()
 	if (m_pageId != IDD_PPAGEINTERFACE) {
 		auto& s = AfxGetAppSettings();
 		auto pFrame = AfxGetMainFrame();
-		if (m_pageId == IDD_PREF_TOOLBAR) {
+		if (m_pageId == IDD_PREF_TIMELINE) {
 			s.fFlybar = !!m_fFlybar;
 			if (m_cbToolbarSize.GetCurSel() != CB_ERR) {
 				const int toolbarSize = static_cast<int>(GetCurItemData(m_cbToolbarSize));
@@ -270,7 +268,6 @@ BOOL CPPageInterface::OnApply()
 			}
 			if (s.fFlybar && !pFrame->m_wndFlyBar) pFrame->CreateFlyBar();
 			else if (!s.fFlybar && pFrame->m_wndFlyBar) pFrame->DestroyFlyBar();
-		} else if (m_pageId == IDD_PREF_TIMELINE) {
 			s.iSeekBarTextStyle = m_seekBarText.GetCurSel();
 			s.fUseTimeTooltip		= !!m_fUseTimeTooltip;
 			s.nTimeTooltipPosition	= m_TimeTooltipPosition.GetCurSel();

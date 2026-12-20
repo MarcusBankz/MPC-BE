@@ -162,7 +162,6 @@ private:
 	CPPageMouse           m_mouse;
 
 	CPPageInterface       m_interface;
-	CPPageInterface m_toolbarPrefs{IDD_PREF_TOOLBAR};
 	CPPageInterface m_timelinePrefs{IDD_PREF_TIMELINE};
 	CPPageInterface m_playlistAppearancePrefs{IDD_PREF_PLAYLIST_APPEARANCE};
 	CPPageOSD             m_osd;

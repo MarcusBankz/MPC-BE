@@ -695,6 +695,7 @@ UINT CPPageSheet::ResolvePageId(UINT idPage)
 	if (idPage == IDD_PPAGELOGO) return IDD_PPAGEINTERFACE;
 	if (idPage == IDD_PPAGEDVD) return IDD_PPAGEPLAYBACK;
 	if (idPage == IDD_PREF_TRANSFORM) return IDD_PREF_HISTORY;
+	if (idPage == IDD_PREF_TOOLBAR) return IDD_PREF_TIMELINE;
 	return idPage;
 }
 
@@ -720,7 +721,6 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_storagePrefs);
 	AddPage(&m_interface);
 	AddPage(&m_menuPrefs);
-	AddPage(&m_toolbarPrefs);
 	AddPage(&m_timelinePrefs);
 
 	AddPage(&m_windowsize);
@@ -839,8 +839,7 @@ BOOL CPPageSheet::OnInitDialog()
 			{ &m_interface, L"Interface::Theme & Appearance" },
 
 			{ &m_menuPrefs, L"Interface::Menus & Title Bar" },
-			{ &m_toolbarPrefs, L"Interface::Playback Toolbar" },
-			{ &m_timelinePrefs, L"Interface::Timeline & Seek Bar" },
+			{ &m_timelinePrefs, L"Interface::Playback Toolbar & Timeline" },
 			{ &m_windowsize, L"Interface::Window Sizing & Behavior" },
 			{ &m_fullscreen, L"Interface::Fullscreen" },
 			{ &m_playback, L"Playback::General Playback" },
@@ -1009,12 +1008,11 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Disable Open Disc menu" },
 		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Hide playlist in fullscreen" },
 		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Similar files | Next on error | Skip invalid files | Determine duration" },
-		{ IDD_PREF_TOOLBAR, L"Controls size | Toolbar size" },
 		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size | Show tooltips | Show search bar" },
 		{ IDD_PREF_HISTORY, L"History | Keep history | Maximum number of entries | Number of recent files | Remember DVD position | Remember file position | Remember last Pan-n-Scan Zoom | Remember video rotation between videos | Remember main playlist | Remember selected tracks in playlist | Display title for URL in recent files" },
 		{ IDD_PREF_STORAGE, L"Location of settings | Windows registry | User profile | Player folder | Reset All Settings | Export Settings" },
 		{ IDD_PREF_MENUS, L"Title bar text | Upcoming Video Indicator | Only when preloading is enabled | Always | Off" },
-		{ IDD_PREF_TIMELINE, L"Seek bar text | Time tooltips | Preview | Size relative to screen width | Online | Chapter markers | Preview interval" },
+		{ IDD_PREF_TIMELINE, L"Playback Toolbar | Timeline & Seek Bar | Controls size | Toolbar size | Flybar | Seek bar text | Time tooltips | Preview | Size relative to screen width | Online | Chapter markers | Preview interval" },
 		{ IDD_PREF_SPEED, L"Playback speed increments | Do not reset speed for session" },
 		{ IDD_PREF_VOLUME_STEPS, L"Volume | Balance | Amplification | Maximum volume | Allow dangerous levels | Small | Medium | Large | Volume increments" },
 		{ IDD_PREF_SHADERS, L"Video Processing | Shaders | Pre-resize | Post-resize | Shader Combiner | Shader Editor" },
@@ -1280,7 +1278,7 @@ void CPPageSheet::UpdateRevertPage()
 		}
 		auto* activePage = GetPage(index);
 		bool enabled = activePage == &m_abPrefs && m_abPrefs.IsWindowVisible() && m_abPrefs.HasPending();
-		if (activePage == &m_internalfilters || activePage == &m_videoDecodingPrefs || activePage == &m_audioDecodingPrefs || activePage == &m_repeatPrefs || activePage == &m_videoSizingPrefs || activePage == &m_volumePrefs || activePage == &m_audio || activePage == &m_soundprocessing || activePage == &m_substyle || activePage == &m_subtitles || activePage == &m_subMisc || activePage == &m_mouse || activePage == &m_misc || activePage == &m_sync || activePage == &m_videoNavPrefs || activePage == &m_webserver || activePage == &m_formats || activePage == &m_interface || activePage == &m_acceltbl || activePage == &m_video || activePage == &m_windowsize || activePage == &m_tuner || activePage == &m_fullscreen || activePage == &m_color || activePage == &m_externalfilters || activePage == &m_filterspriority || activePage == &m_osd || activePage == &m_youtube || activePage == &m_remotePrefs || activePage == &m_subPositionPrefs || activePage == &m_subSyncPrefs || activePage == &m_audioTrackPrefs || activePage == &m_playlistNavPrefs || activePage == &m_toolbarPrefs || activePage == &m_playlistAppearancePrefs || activePage == &m_player || activePage == &m_historyPrefs || activePage == &m_storagePrefs || activePage == &m_menuPrefs || activePage == &m_timelinePrefs || activePage == &m_playback || activePage == &m_speedPrefs || activePage == &m_seekingPrefs) {
+		if (activePage == &m_internalfilters || activePage == &m_videoDecodingPrefs || activePage == &m_audioDecodingPrefs || activePage == &m_repeatPrefs || activePage == &m_videoSizingPrefs || activePage == &m_volumePrefs || activePage == &m_audio || activePage == &m_soundprocessing || activePage == &m_substyle || activePage == &m_subtitles || activePage == &m_subMisc || activePage == &m_mouse || activePage == &m_misc || activePage == &m_sync || activePage == &m_videoNavPrefs || activePage == &m_webserver || activePage == &m_formats || activePage == &m_interface || activePage == &m_acceltbl || activePage == &m_video || activePage == &m_windowsize || activePage == &m_tuner || activePage == &m_fullscreen || activePage == &m_color || activePage == &m_externalfilters || activePage == &m_filterspriority || activePage == &m_osd || activePage == &m_youtube || activePage == &m_remotePrefs || activePage == &m_subPositionPrefs || activePage == &m_subSyncPrefs || activePage == &m_audioTrackPrefs || activePage == &m_playlistNavPrefs || activePage == &m_playlistAppearancePrefs || activePage == &m_player || activePage == &m_historyPrefs || activePage == &m_storagePrefs || activePage == &m_menuPrefs || activePage == &m_timelinePrefs || activePage == &m_playback || activePage == &m_speedPrefs || activePage == &m_seekingPrefs) {
 			const int section = SectionIndex(activePage);
 			enabled = m_dirtyPages.count(activePage) != 0;
 			if (m_sectionSwitch.GetSafeHwnd() && section >= 0) {
@@ -1367,7 +1365,6 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				else if (GetActivePage() == &m_subSyncPrefs) m_subSyncPrefs.RevertPending();
 				else if (GetActivePage() == &m_audioTrackPrefs) m_audioTrackPrefs.RevertPending();
 				else if (GetActivePage() == &m_playlistNavPrefs) m_playlistNavPrefs.RevertPending();
-				else if (GetActivePage() == &m_toolbarPrefs) m_toolbarPrefs.RevertPending();
 				else if (GetActivePage() == &m_playlistAppearancePrefs) m_playlistAppearancePrefs.RevertPending();
 				else if (GetActivePage() == &m_player) m_player.RevertPending();
 				else if (GetActivePage() == &m_historyPrefs) m_historyPrefs.RevertPending();
