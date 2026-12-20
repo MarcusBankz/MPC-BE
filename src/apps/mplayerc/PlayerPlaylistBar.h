@@ -82,6 +82,9 @@ class CPlaylist : public CList<CPlaylistItem>
 {
 protected:
 	POSITION m_pos = nullptr;
+	// POSITION belongs to this CList and expires when its node is removed.
+	std::vector<POSITION> shuffleBag;
+	INT_PTR shuffleCount = 0;
 
 public:
 	CPlaylist() = default;
@@ -128,6 +131,10 @@ private:
 	enum {COL_NAME, COL_TIME, COL_NUMBER, COL_FILENAME, COL_EXT, COL_RES, COL_BYTES, COL_PATH, FIELD_COUNT};
 	inline static constexpr LPCWSTR fieldNames[] = {L"Title",L"Duration",L"Playlist Number",L"Filename",L"Extension",L"Resolution",L"File Size",L"File Path"};
 	bool columnsActive=false;
+	bool layoutBusy=false;
+	int appliedFont=0, rowHeight=0, columnMask=-1, columnDpi=0;
+	unsigned displayedTab=0;
+	void CancelProbe();
 	void SaveColumns();
 	void ConfigureColumns();
 	void UpdateArrow();

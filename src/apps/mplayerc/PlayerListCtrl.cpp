@@ -531,7 +531,7 @@ int CPlayerListCtrl::HitTestEx(CPoint& point, int* col) const
 
 	for (int top = GetTopIndex(), bottom = GetBottomIndex(); top <= bottom; top++) {
 		CRect r;
-		GetItemRect(top, &r, LVIR_BOUNDS);
+		if (!GetItemRect(top, &r, LVIR_BOUNDS)) continue;
 
 		if (r.top <= point.y && point.y < r.bottom) {
 			for (int colnum = 0; colnum < nColumnCount; colnum++) {
@@ -554,23 +554,15 @@ int CPlayerListCtrl::HitTestEx(CPoint& point, int* col) const
 
 int CPlayerListCtrl::GetBottomIndex() const
 {
-	CRect r;
-	GetClientRect(r);
-
-	int nBottomIndex = GetTopIndex() + GetCountPerPage() - 1;
-
-	if (nBottomIndex >= GetItemCount()) {
-		nBottomIndex = GetItemCount() - 1;
-	} else if (nBottomIndex < GetItemCount()) {
-		CRect br;
-		GetItemRect(nBottomIndex, br, LVIR_BOUNDS);
-
-		if (br.bottom < r.bottom) {
-			nBottomIndex++;
-		}
-	}
-
-	return(nBottomIndex);
+	const int count=GetItemCount(), top=GetTopIndex();
+	if (count<=0 || top<0 || top>=count) return -1;
+	// A large thumbnail can leave zero fully visible rows.
+	const int page=std::max(1,GetCountPerPage());
+	int last=top+std::min(page,count-top)-1;
+	CRect client, row;
+	GetClientRect(client);
+	if (last+1<count && GetItemRect(last,row,LVIR_BOUNDS) && row.bottom<client.bottom) ++last;
+	return last;
 }
 
 CImageList* CPlayerListCtrl::CreateDragImageEx(LPPOINT lpPoint)
@@ -580,7 +572,7 @@ CImageList* CPlayerListCtrl::CreateDragImageEx(LPPOINT lpPoint)
 	}
 
 	CRect cSingleRect;
-	CRect cCompleteRect;
+	CRect cCompleteRect(0,0,0,0);
 
 	GetClientRect(cSingleRect);
 	int nWidth = cSingleRect.Width();
@@ -615,7 +607,7 @@ CImageList* CPlayerListCtrl::CreateDragImageEx(LPPOINT lpPoint)
 	CDC cMemDC;
 	CBitmap cBitmap;
 
-	if (!cMemDC.CreateCompatibleDC(&cDc)) {
+	if (cCompleteRect.IsRectEmpty() || !cMemDC.CreateCompatibleDC(&cDc)) {
 		return nullptr;
 	}
 
@@ -913,7 +905,7 @@ void CPlayerListCtrl::OnVScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
 		GetScrollInfo(SB_VERT, &si);
 
 		const auto newPos = (int)nPos;
-		if (newPos != si.nTrackPos) {
+		if (newPos != si.nTrackPos && si.nMax >= 0 && si.nMax < INT_MAX) {
 			CRect rc;
 			GetClientRect(&rc);
 			const int cy = si.nPage == 0 ? rc.bottom : rc.bottom * (si.nMax + 1) / si.nPage;
