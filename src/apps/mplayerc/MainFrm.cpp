@@ -9016,13 +9016,13 @@ void CMainFrame::OnViewRotate(UINT nID)
 		rotation %= 360;
 		ASSERT(rotation >= 0);
 
+		if(m_pCAP->GetRotation()==0) m_unrotatedDisplayAR=m_pCAP->GetVideoSizeAR();
 		hr = m_pCAP->SetRotation(rotation);
 		if (S_OK == hr) {
 			m_sessionRotationOffset = (rotation - m_iDefRotation + 360) % 360;
 			if (m_pCAP_preview) m_pCAP_preview->SetRotation(rotation);
-			if (!m_pMVRC) {
-				MoveVideoWindow(false, true); // refresh the fitted destination even when stopped
-			}
+			// Rotation changes the fitted destination even on renderers exposing MVRC.
+			MoveVideoWindow(false, true);
 
 			CString info;
 			info.Format(L"Rotation: %d\x00B0", rotation);
@@ -12098,11 +12098,19 @@ CSize CMainFrame::GetVideoSize()
 		  ? wh
 		  : CSize(MulDiv(wh.cy, arxy.cx, arxy.cy), wh.cy);
 
-	// Franky exposes original source dimensions and unrotated display AR.
-	// Other presenters may already return rotation-adjusted dimensions.
-	if (m_pCAP && m_clsidCAP == CLSID_FrankyAllocatorPresenter) {
-		const int rotation = m_pCAP->GetRotation();
-		if (rotation == 90 || rotation == 270) std::swap(ret.cx, ret.cy);
+	// Compare display ratios, not pixel dimensions. Some presenters already
+	// transpose their reported size on rotation, while others keep source AR.
+	if (m_pCAP && (m_pCAP->GetRotation()%180)!=0) {
+		const auto& src=m_unrotatedDisplayAR;
+		bool transpose=m_clsidCAP==CLSID_FrankyAllocatorPresenter;
+		if(src.cx>0 && src.cy>0 && src.cx!=src.cy && arxy.cx>0 && arxy.cy>0 &&
+			fKeepAspectRatio && !(ar.cx && ar.cy) && GetPlaybackMode()!=PM_DVD) {
+			const double ratio=double(arxy.cx)/arxy.cy;
+			const double original=double(src.cx)/src.cy;
+			if(std::abs(ratio/original-1.0)<0.001) transpose=true;
+			else if(std::abs(ratio*original-1.0)<0.001) transpose=false;
+		}
+		if(transpose) std::swap(ret.cx,ret.cy);
 	}
 
 	if (fCompMonDeskARDiff)
@@ -14396,6 +14404,8 @@ void CMainFrame::OpenSetupVideo()
 		m_bAudioOnly = false;
 	}
 
+	m_unrotatedDisplayAR.SetSize(0,0);
+	if(m_pCAP && m_pCAP->GetRotation()==0) m_unrotatedDisplayAR=m_pCAP->GetVideoSizeAR();
 	if (!AfxGetAppSettings().bRememberRotation) m_sessionRotationOffset = 0;
 	const int rotation = (m_iDefRotation + m_sessionRotationOffset + 360) % 360;
 	if (m_pCAP) {
@@ -22024,6 +22034,7 @@ BOOL CMainFrame::OpenYoutubePlaylist(const CString& url, BOOL bOnlyParse/* = FAL
 BOOL CMainFrame::AddSimilarFiles(std::list<CString>& fns)
 {
 	auto& s = AfxGetAppSettings();
+	if(fns.size()==1 && CPlayerPlaylistBar::IsSavedPlaylist(fns.front())) return FALSE;
 	if (!s.nAddSimilarFiles
 			|| fns.size() != 1
 			|| !::PathFileExistsW(fns.front())

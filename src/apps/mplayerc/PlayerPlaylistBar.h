@@ -36,6 +36,7 @@ public:
 	UINT manualRank = 0;
 	ULONGLONG fileBytes = 0, pixels = 0;
 	CString dimensions;
+	double previewAspect=16.0/9;
 	bool metadataReady = false;
 	CString m_label;
 	bool m_autolabel = false;
@@ -167,6 +168,33 @@ private:
 	void UpdateRowHeight();
 	afx_msg void OnDestroy();
 	CImageList m_fakeImageList;
+	// Separate presentation layer. Native row POSITIONs always belong to one tab.
+	class Gallery : public CWnd {
+	public:
+		CPlayerPlaylistBar* bar=nullptr;
+		struct Tile { unsigned tab; UINT id; int row; CRect box; };
+		std::vector<Tile> tiles;
+		std::shared_ptr<PlaylistThumbnails> images;
+		int offset=0, limit=0, selected=-1, reveal=-1;
+		bool horizontal=false;
+		void Paint();
+		void Choose(int index,bool play);
+		void ScrollTo(int value);
+		int Hit(CPoint point) const;
+		LRESULT WindowProc(UINT message,WPARAM wp,LPARAM lp) override;
+	} gallery;
+	CButton searchAll;
+	CToolTipCtrl searchHint;
+	CString query;
+	std::vector<unsigned> matchingTabs;
+	enum { Only=1, Uniform=2, Number=4, Resolution=8, Filename=16, Extension=32, Duration=64 };
+	int displayFlags=0, galleryLayout=0;
+	bool filteredTabs=false;
+	void SearchChanged();
+	void ToggleAll();
+	void SyncGallery();
+	void DrawOverlay(CDC& dc, CRect box, const CPlaylistItem& item);
+	void NewBasicTab(const CString& name, const CString& source);
 	CPlayerListCtrl m_list;
 
 	void ResizeListColumn();
@@ -438,6 +466,7 @@ public:
 
 	OpenMediaData* GetCurOMD(REFERENCE_TIME rtStart = INVALID_TIME);
 
+	static bool IsSavedPlaylist(const CString& path);
 	void LoadPlaylist(const CString& filename);
 	void SavePlaylist();
 

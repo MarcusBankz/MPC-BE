@@ -34,6 +34,13 @@ public:
 
 	CEdit m_namectrl;
 	CString m_name;
+	bool addMode=false, existing=false;
+	CString path;
+	CComboBox kind;
+	CEdit file;
+	CButton browse;
+	void OnKind();
+	void OnBrowse();
 
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);
