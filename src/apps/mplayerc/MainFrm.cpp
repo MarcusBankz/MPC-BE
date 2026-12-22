@@ -23223,7 +23223,7 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 	const auto now = GetTickCount64();
 	if (m_bouncePhase != BouncePhase::Stepping) {
 		if (m_bouncePhase == BouncePhase::Forward && position < b && m_captureA < 0
-				&& m_pCAP && m_clsidCAP == CLSID_EVRAllocatorPresenter
+				&& m_pCAP && (m_clsidCAP == CLSID_EVRAllocatorPresenter || m_clsidCAP == CLSID_FrankyAllocatorPresenter)
 				&& m_pCAP->SetBounceRange(a, b)) {
 			m_captureA = a;
 			m_captureB = b;

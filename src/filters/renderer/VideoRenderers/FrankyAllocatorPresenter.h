@@ -20,6 +20,7 @@
 
 #pragma once
 
+#include "BounceCache.h"
 #include "AllocatorCommon.h"
 #include "AllocatorPresenterImpl.h"
 #include "SubPic/ISubRender.h"
@@ -36,7 +37,31 @@ namespace DSObjects
 		CComPtr<IUnknown> m_pFrankyRenderer;
 		bool m_bFrankyFullscreenControl = false;
 
+		struct Frame {
+			CComPtr<ID3D11Texture2D> dx11;
+			CComPtr<IDirect3DSurface9> dx9;
+		};
+		CCritSec m_bounceLock;
+		BounceCache<Frame> m_frames;
+		Frame m_current;
+		// Borrowed only for the duration of the renderer's device registration.
+		ID3D11Device* m_device11 = nullptr;
+		IDirect3DDevice9* m_device9 = nullptr;
+		bool m_enabled = false, m_replaying = false;
+		ULONGLONG m_pendingSince = 0;
+		REFERENCE_TIME m_displayTime = 0, m_segment = 0;
+		double m_rate = 1.0;
+		size_t m_frameBytes = 0;
+		UINT m_width = 0, m_height = 0, m_format = 0;
+
+		void ClearBounce();
+		bool Transfer11(Frame& frame);
+		bool Transfer9(Frame& frame);
+		REFERENCE_TIME ProcessBounce(REFERENCE_TIME time);
+
 	public:
+		bool SetBounceRange(REFERENCE_TIME a, REFERENCE_TIME b) override;
+		bool PresentBounce(REFERENCE_TIME target) override;
 		CFrankyAllocatorPresenter(HWND hWnd, HRESULT& hr, CString& _Error);
 		virtual ~CFrankyAllocatorPresenter();
 

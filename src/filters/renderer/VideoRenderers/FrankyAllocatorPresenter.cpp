@@ -20,6 +20,7 @@
 
 #include "stdafx.h"
 #include "FrankyAllocatorPresenter.h"
+#include <cmath>
 #include "SubPic/DX9SubPic.h"
 #include "SubPic/DX11SubPic.h"
 #include "SubPic/SubPicQueueImpl.h"
@@ -71,6 +72,12 @@ STDMETHODIMP CFrankyAllocatorPresenter::NonDelegatingQueryInterface(REFIID riid,
 
 HRESULT CFrankyAllocatorPresenter::SetDevice(IDirect3DDevice9* pD3DDev)
 {
+	{
+		CAutoLock lock(&m_bounceLock);
+		ClearBounce();
+		m_device9 = pD3DDev;
+		if (pD3DDev) m_device11 = nullptr;
+	}
 	if (!pD3DDev) {
 		// release all resources
 		m_pSubPicQueue.Release();
@@ -111,6 +118,150 @@ HRESULT CFrankyAllocatorPresenter::SetDevice(IDirect3DDevice9* pD3DDev)
 	return hr;
 }
 
+// Franky calls us on its rendering thread with the video target bound, before
+// subtitle blending. Keep independent system-memory copies, never swap-chain
+// buffers. All GPU commands stay in the callback, including paused redraws.
+void CFrankyAllocatorPresenter::ClearBounce()
+{
+	m_frames.clear();
+	m_current = {};
+	m_replaying = false;
+	m_pendingSince = 0;
+	m_frameBytes = 0;
+}
+
+bool CFrankyAllocatorPresenter::SetBounceRange(REFERENCE_TIME a, REFERENCE_TIME b)
+{
+	CAutoLock lock(&m_bounceLock);
+	ClearBounce();
+	m_frames.range(a, b);
+	m_segment = g_tSegmentStart;
+	m_rate = g_dRate;
+	m_enabled = a < b && (m_device11 || m_device9);
+	return m_enabled;
+}
+
+bool CFrankyAllocatorPresenter::PresentBounce(REFERENCE_TIME target)
+{
+	{
+		CAutoLock lock(&m_bounceLock);
+		if (!m_enabled || m_segment != g_tSegmentStart || m_rate != g_dRate) return false;
+		// Some renderer versions queue redraws. Allow one outstanding request.
+		if (m_pendingSince) return GetTickCount64() - m_pendingSince < 100;
+		Frame next;
+		if (!m_frames.sample(target, next, m_displayTime)) return false;
+		if (!next.dx11 && !next.dx9) return m_replaying;
+		m_current = next;
+		m_replaying = true;
+		m_pendingSince = GetTickCount64();
+	}
+	// cmd_redraw may synchronously re-enter Render11 or RenderEx3.
+	if (!Paint(true)) return false;
+	CAutoLock lock(&m_bounceLock);
+	return m_enabled && m_replaying;
+}
+
+bool CFrankyAllocatorPresenter::Transfer11(Frame& frame)
+{
+	CComPtr<ID3D11DeviceContext> context;
+	m_device11->GetImmediateContext(&context);
+	CComPtr<ID3D11RenderTargetView> view;
+	context->OMGetRenderTargets(1, &view, nullptr);
+	if (!view) return false;
+	CComPtr<ID3D11Resource> resource;
+	view->GetResource(&resource);
+	CComQIPtr<ID3D11Texture2D> target(resource);
+	if (!target) return false;
+	D3D11_TEXTURE2D_DESC d = {};
+	target->GetDesc(&d);
+	if (d.SampleDesc.Count != 1 || d.ArraySize != 1 || d.MipLevels != 1
+			|| d.Usage != D3D11_USAGE_DEFAULT || FAILED(m_device11->GetDeviceRemovedReason())) return false;
+	if (m_frameBytes && (m_width != d.Width || m_height != d.Height || m_format != UINT(d.Format))) return false;
+	if (m_replaying) {
+		if (!frame.dx11) return false;
+		context->CopyResource(target, frame.dx11);
+		return SUCCEEDED(m_device11->GetDeviceRemovedReason());
+	}
+
+	if (!frame.dx11) {
+		d.Usage = D3D11_USAGE_STAGING;
+		d.BindFlags = d.MiscFlags = 0;
+		d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+		if (FAILED(m_device11->CreateTexture2D(&d, nullptr, &frame.dx11))) return false;
+	}
+	context->CopyResource(frame.dx11, target);
+	// Measure actual row alignment once. Later copies remain asynchronous.
+	if (!m_frameBytes) {
+		D3D11_MAPPED_SUBRESOURCE mapped = {};
+		if (FAILED(context->Map(frame.dx11, 0, D3D11_MAP_READ, 0, &mapped))) return false;
+		m_frameBytes = size_t(mapped.RowPitch) * d.Height;
+		context->Unmap(frame.dx11, 0);
+		m_width = d.Width;
+		m_height = d.Height;
+		m_format = UINT(d.Format);
+	}
+	return true;
+}
+
+bool CFrankyAllocatorPresenter::Transfer9(Frame& frame)
+{
+	CComPtr<IDirect3DSurface9> target;
+	D3DSURFACE_DESC d = {};
+	if (FAILED(m_device9->GetRenderTarget(0, &target)) || FAILED(target->GetDesc(&d))
+			|| d.MultiSampleType != D3DMULTISAMPLE_NONE) return false;
+	if (m_frameBytes && (m_width != d.Width || m_height != d.Height || m_format != UINT(d.Format))) return false;
+	if (m_replaying) {
+		return frame.dx9 && SUCCEEDED(m_device9->UpdateSurface(frame.dx9, nullptr, target, nullptr));
+	}
+	if (!frame.dx9 && FAILED(m_device9->CreateOffscreenPlainSurface(d.Width, d.Height,
+			d.Format, D3DPOOL_SYSTEMMEM, &frame.dx9, nullptr))) return false;
+	if (FAILED(m_device9->GetRenderTargetData(target, frame.dx9))) return false;
+	if (!m_frameBytes) {
+		D3DLOCKED_RECT rect = {};
+		if (FAILED(frame.dx9->LockRect(&rect, nullptr, D3DLOCK_READONLY))) return false;
+		if (FAILED(frame.dx9->UnlockRect()) || rect.Pitch <= 0) return false;
+		m_frameBytes = size_t(rect.Pitch) * d.Height;
+		m_width = d.Width;
+		m_height = d.Height;
+		m_format = UINT(d.Format);
+	}
+	return true;
+}
+
+REFERENCE_TIME CFrankyAllocatorPresenter::ProcessBounce(REFERENCE_TIME time)
+{
+	CAutoLock lock(&m_bounceLock);
+	if (!m_enabled) return -1;
+	if (m_segment != g_tSegmentStart || m_rate != g_dRate) {
+		ClearBounce();
+		m_segment = g_tSegmentStart;
+		m_rate = g_dRate;
+	}
+	const auto pts = m_segment + std::llround((time - m_segment) * m_rate);
+	if (!m_replaying && !m_frames.accepts(pts)) return -1;
+	try {
+		auto frame = m_replaying ? m_current : m_frames.acquire();
+		bool ready = true;
+		if (!frame.dx11 && !frame.dx9) {
+			MEMORYSTATUSEX memory = {};
+			memory.dwLength = sizeof(memory);
+			ready = GlobalMemoryStatusEx(&memory) && memory.ullAvailPhys >= 512ull * 1024 * 1024;
+		}
+		if (ready && (m_device11 ? Transfer11(frame) : m_device9 && Transfer9(frame))) {
+			if (m_replaying) {
+				m_pendingSince = 0;
+				return m_displayTime;
+			}
+			if (m_frames.append(pts, frame, m_frameBytes)) return -1;
+		}
+	} catch (const std::bad_alloc&) {
+		// Continue normal presentation and let the player use reverse seeks.
+	}
+	m_enabled = false;
+	ClearBounce();
+	return -1;
+}
+
 // ISubRenderCallback4
 
 HRESULT CFrankyAllocatorPresenter::RenderEx3(REFERENCE_TIME rtStart,
@@ -122,9 +273,12 @@ HRESULT CFrankyAllocatorPresenter::RenderEx3(REFERENCE_TIME rtStart,
 											const double videoStretchFactor,
 											int xOffsetInPixels, DWORD flags)
 {
+	const auto replayTime = ProcessBounce(rtStart);
 	CheckPointer(m_pSubPicQueue, E_UNEXPECTED);
 
-	if (!g_bExternalSubtitleTime) {
+	if (replayTime >= 0) {
+		SetTime(replayTime);
+	} else if (!g_bExternalSubtitleTime) {
 		if (g_bExternalSubtitle && g_dRate != 0.0) {
 			const REFERENCE_TIME sampleTime = rtStart - g_tSegmentStart;
 			SetTime(g_tSegmentStart + sampleTime * g_dRate);
@@ -144,6 +298,12 @@ HRESULT CFrankyAllocatorPresenter::RenderEx3(REFERENCE_TIME rtStart,
 
 HRESULT CFrankyAllocatorPresenter::SetDevice11(ID3D11Device* pD3DDev)
 {
+	{
+		CAutoLock lock(&m_bounceLock);
+		ClearBounce();
+		m_device11 = pD3DDev;
+		if (pD3DDev) m_device9 = nullptr;
+	}
 	if (!pD3DDev) {
 		// release all resources
 		m_pSubPicQueue.Release();
