@@ -29,6 +29,7 @@
 
 namespace {
 constexpr UINT WM_PREF_REFRESH_FOOTER = WM_APP + 0x5A1;
+constexpr UINT WM_PREF_LAYOUT = WM_APP + 0x5A2;
 // Native page initialization and restoration can emit EN_CHANGE/CBN_SELCHANGE.
 // Preserve the outer guard during nested property-sheet messages.
 class ScopedPageRefresh {
@@ -1301,12 +1302,13 @@ void CPPageSheet::UpdateSectionSwitch()
 	const int active = GetActiveIndex();
 	const int section = active >= 0 && active < GetPageCount() ? SectionIndex(GetPage(active)) : -1;
 	if (section < 0) {
-		m_sectionSwitch.ShowWindow(SW_HIDE);
+		if(m_sectionSwitch.IsWindowVisible()) m_sectionSwitch.ShowWindow(SW_HIDE);
 		return;
 	}
 	const wchar_t* labels[] = { L"Synchronization >", L"< Renderer settings", L"Source filter priority >", L"< External filters" };
-	m_sectionSwitch.SetWindowText(labels[section]);
-	m_sectionSwitch.ShowWindow(SW_SHOW);
+	CString label; m_sectionSwitch.GetWindowText(label);
+	if(label!=labels[section]) m_sectionSwitch.SetWindowText(labels[section]);
+	if(!m_sectionSwitch.IsWindowVisible()) m_sectionSwitch.ShowWindow(SW_SHOW);
 }
 
 void CPPageSheet::UpdateModifiedPage(HWND page, bool modified)
@@ -1387,21 +1389,39 @@ void CPPageSheet::UpdateRevertPage()
 
 // Scroll only the active property page. Keep the tree, search box and
 // modeless footer outside the viewport and preserve the page's tab order.
+// The stored offset describes the physical displacement, not the scrollbar
+// position (which Windows may clamp when the viewport changes).
+static int PreferenceOffset(HWND page)
+{
+	return static_cast<int>(reinterpret_cast<INT_PTR>(::GetPropW(page,L"MPC.Options.Offset")));
+}
+
 static void ScrollPreferencePage(HWND page,int target)
 {
 	SCROLLINFO info={sizeof(info),SIF_ALL};
 	if(!::GetScrollInfo(page,SB_VERT,&info)) return;
-	const int pos=std::clamp(target,0,std::max(0,info.nMax+1-int(info.nPage)));
-	if(pos==info.nPos) return;
-	::SetScrollPos(page,SB_VERT,pos,TRUE);
-	::ScrollWindow(page,0,info.nPos-pos,nullptr,nullptr);
-	::InvalidateRect(page,nullptr,TRUE);
+	const int pos=std::clamp(target,info.nMin,std::max(info.nMin,info.nMax+1-int(info.nPage)));
+	if(pos!=info.nPos) ::SetScrollPos(page,SB_VERT,pos,TRUE);
+	const int actual=::GetScrollPos(page,SB_VERT);
+	const int old=PreferenceOffset(page);
+	if(actual==old) return;
+	// Move immediate children without scrolling stale pixels in the viewport.
+	for(HWND child=::GetWindow(page,GW_CHILD);child;child=::GetWindow(child,GW_HWNDNEXT)) {
+		RECT r; if(!::GetWindowRect(child,&r)) continue;
+		::MapWindowPoints(nullptr,page,reinterpret_cast<POINT*>(&r),2);
+		::SetWindowPos(child,nullptr,r.left,r.top+old-actual,0,0,
+			SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
+	}
+	if(actual) ::SetPropW(page,L"MPC.Options.Offset",reinterpret_cast<HANDLE>(static_cast<INT_PTR>(actual)));
+	else ::RemovePropW(page,L"MPC.Options.Offset");
+	::InvalidateRect(page,nullptr,FALSE);
 }
 
 static LRESULT CALLBACK PreferenceViewport(HWND page,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR)
 {
 	if(msg==WM_NCDESTROY) {
 		::RemovePropW(page,L"MPC.Options.ScrollTheme");
+		::RemovePropW(page,L"MPC.Options.Offset");
 		::RemoveWindowSubclass(page,PreferenceViewport,id);
 	}
 	if((msg==WM_VSCROLL && !lp) || msg==WM_MOUSEWHEEL) {
@@ -1434,8 +1454,20 @@ static UINT OptionsDpi(HWND wnd)
 	return dpi?dpi:96;
 }
 
+// Resolve the saved monitor before scaling logical dimensions. Load Shcore
+// dynamically to retain compatibility with older Windows versions.
+static UINT OptionsMonitorDpi(HMONITOR monitor,UINT fallback)
+{
+	using MonitorDpiFn=HRESULT (WINAPI*)(HMONITOR,int,UINT*,UINT*);
+	static const HMODULE module=::LoadLibraryW(L"shcore.dll");
+	static const auto get=module?reinterpret_cast<MonitorDpiFn>(::GetProcAddress(module,"GetDpiForMonitor")):nullptr;
+	UINT x=0,y=0;
+	return get && SUCCEEDED(get(monitor,0,&x,&y)) && y ? y : fallback;
+}
+
 void CPPageSheet::RestoreBounds(CWnd* owner)
 {
+	ScopedPageRefresh restoring(restoringBounds);
 	CenterWindow(owner);
 	auto page=GetActivePage();
 	if(!page || !page->GetSafeHwnd()) return;
@@ -1445,62 +1477,102 @@ void CPPageSheet::RestoreBounds(CWnd* owner)
 	ModifyStyle(0,WS_THICKFRAME|WS_MAXIMIZEBOX|WS_CLIPCHILDREN,SWP_FRAMECHANGED);
 	GetWindowRect(window);
 	minimumWindow=CSize(1,1);
-	LayoutOptions();
-	int x=window.left,y=window.top,w=std::max<int>(minimumWindow.cx,window.Width()),h=window.Height();
+	int x=window.left,y=window.top,w=window.Width(),h=window.Height();
 	auto& profile=AfxGetProfile();
 	profile.ReadInt(L"Options window",L"Left",x,-100000,100000);
 	profile.ReadInt(L"Options window",L"Top",y,-100000,100000);
-	int logicalW=0,logicalH=0;
-	if(profile.ReadInt(L"Options window",L"Width96",logicalW,1,32768) &&
-		profile.ReadInt(L"Options window",L"Height96",logicalH,1,32768)) {
-		w=MulDiv(logicalW,optionsDpi,96);
-		h=MulDiv(logicalH,optionsDpi,96);
-	}
-	CRect desired(x,y,x+w,y+h);
+	int logicalW=MulDiv(w,96,optionsDpi),logicalH=MulDiv(h,96,optionsDpi);
+	profile.ReadInt(L"Options window",L"Width96",logicalW,1,32768);
+	profile.ReadInt(L"Options window",L"Height96",logicalH,1,32768);
+	const HMONITOR destination=::MonitorFromPoint(POINT{x,y},MONITOR_DEFAULTTONEAREST);
+	const UINT targetDpi=OptionsMonitorDpi(destination,optionsDpi);
+	w=MulDiv(logicalW,targetDpi,96);
+	h=MulDiv(logicalH,targetDpi,96);
 	MONITORINFO monitor={sizeof(monitor)};
-	if(::GetMonitorInfoW(::MonitorFromRect(desired,MONITOR_DEFAULTTONEAREST),&monitor)) {
+	if(::GetMonitorInfoW(destination,&monitor)) {
 		CRect work=monitor.rcWork;
-		w=std::min(work.Width(),std::max<int>(minimumWindow.cx,w));
-		h=std::min(work.Height(),std::max<int>(minimumWindow.cy,h));
+		w=std::min(work.Width(),std::max(MulDiv(792,targetDpi,96),w));
+		h=std::min(work.Height(),std::max(MulDiv(390,targetDpi,96),h));
 		x=std::clamp<int>(x,work.left,work.right-w);
 		y=std::clamp<int>(y,work.top,work.bottom-h);
 	}
 	SetWindowPos(nullptr,x,y,w,h,SWP_NOZORDER|SWP_NOACTIVATE);
-	LayoutOptions();
+	optionsDpi=OptionsDpi(m_hWnd);
+	QueueOptionsLayout();
+}
+
+void CPPageSheet::QueueOptionsLayout()
+{
+	if(destroyingOptions || !GetSafeHwnd() || !minimumWindow.cx) return;
+	layoutPending=true;
+	if(!layoutPosted && !resizing && !dpiTransitionInProgress)
+		layoutPosted=PostMessage(WM_PREF_LAYOUT)!=FALSE;
 }
 
 void CPPageSheet::LayoutOptions()
 {
-	if(resizing || !minimumWindow.cx || IsIconic()) return;
-	resizing=true;
+	if(resizing || dpiTransitionInProgress || restoringBounds) {
+		layoutPending=true;
+		return;
+	}
+	if(!minimumWindow.cx || IsIconic() || destroyingOptions) return;
+	layoutPending=false;
+	ScopedPageRefresh layoutGuard(resizing);
+	optionsDpi=OptionsDpi(m_hWnd);
 	CRect client;
 	GetClientRect(client);
 	// Rebuild from the current sheet client rectangle. A DPI transition
 	// can already have moved the children before WM_SIZE reaches MFC.
 	auto px=[&](int n){return MulDiv(n,optionsDpi,96);};
 	const int w=client.Width(),h=client.Height(),gap=px(8),bh=px(26),bw=px(82);
-	const int footer=h-gap-bh, bottom=footer-gap;
-	const int treeWidth=std::clamp(w/4,px(180),px(340));
+	if(w<=0 || h<=0) return;
+	const int footer=std::max(gap,h-gap-bh), bottom=std::max(gap,footer-gap);
+	const int treeWidth=std::min(std::clamp(w/4,px(180),px(340)),std::max(1,w/3));
 	const int left=treeWidth+2*gap;
 	CRect window; GetWindowRect(window);
 	minimumWindow=CSize(px(792)+window.Width()-w,px(390)+window.Height()-h);
-	auto place=[](CWnd* child,int x,int y,int width,int height) {
-		if(child && child->GetSafeHwnd())
-			child->SetWindowPos(nullptr,x,y,std::max(1,width),std::max(1,height),SWP_NOZORDER|SWP_NOACTIVATE);
+	MONITORINFO monitor={sizeof(monitor)};
+	if(::GetMonitorInfoW(::MonitorFromWindow(m_hWnd,MONITOR_DEFAULTTONEAREST),&monitor)) {
+		minimumWindow.cx=std::min<LONG>(minimumWindow.cx,monitor.rcWork.right-monitor.rcWork.left);
+		minimumWindow.cy=std::min<LONG>(minimumWindow.cy,monitor.rcWork.bottom-monitor.rcWork.top);
+	}
+	struct Placement { HWND hwnd; CRect rect; };
+	Placement moves[9];
+	int count=0;
+	auto place=[&](CWnd* child,int x,int y,int width,int height) {
+		if(!child || !child->GetSafeHwnd()) return;
+		HWND hwnd=child->GetSafeHwnd();
+		CRect requested(x,y,x+std::max(1,width),y+std::max(1,height)), actual;
+		if(!::GetWindowRect(hwnd,&actual)) return;
+		::MapWindowPoints(nullptr,::GetParent(hwnd),reinterpret_cast<POINT*>(&actual),2);
+		if(actual!=requested) moves[count++]={hwnd,requested};
 	};
 	place(&m_preferencesSearch,gap,gap,treeWidth,bh);
 	const int treeY=m_preferencesSearch.GetSafeHwnd()?2*gap+bh:gap;
 	place(GetPageTreeControl(),gap,treeY,treeWidth,bottom-treeY);
 	place(GetDlgItem(0xffff),left,gap,w-left-gap,bottom-gap);
 	place(&m_revertPage,gap,footer,px(124),bh);
-	const int buttons=w-3*(bw+gap);
+	const int buttons=std::max(gap,w-3*(bw+gap));
 	place(&m_sectionSwitch,2*gap+px(124),footer,buttons-3*gap-px(124),bh);
 	place(&m_modelessOK,buttons,footer,bw,bh);
 	place(&m_modelessCancel,buttons+bw+gap,footer,bw,bh);
 	place(&m_modelessApply,buttons+2*(bw+gap),footer,bw,bh);
+	// All chrome controls share the sheet as parent.
+	const UINT flags=SWP_NOZORDER|SWP_NOACTIVATE;
+	HDWP batch=count?::BeginDeferWindowPos(count):nullptr;
+	for(int i=0;batch && i<count;++i) {
+		const auto& m=moves[i];
+		batch=::DeferWindowPos(batch,m.hwnd,nullptr,m.rect.left,m.rect.top,m.rect.Width(),m.rect.Height(),flags);
+	}
+	if(count && (!batch || !::EndDeferWindowPos(batch))) {
+		for(int i=0;i<count;++i) {
+			const auto& m=moves[i];
+			::SetWindowPos(m.hwnd,nullptr,m.rect.left,m.rect.top,m.rect.Width(),m.rect.Height(),flags);
+		}
+	}
 	auto page=GetActivePage();
 	if(page && page->GetSafeHwnd()) {
-		CRect view(left+gap,gap+px(34),w-2*gap,bottom-gap);
+		CRect view(left+gap,gap+px(34),std::max(left+gap+1,w-2*gap),std::max(gap+px(34)+1,bottom-gap));
 		HWND wnd=page->GetSafeHwnd();
 		if(!::GetPropW(wnd,L"MPC.Options.ScrollTheme")) {
 			DarkTheme::ThemeScrollbars(wnd,DarkTheme::IsActive());
@@ -1510,40 +1582,65 @@ void CPPageSheet::LayoutOptions()
 		CRect units(0,0,296,page==&m_playlistAppearancePrefs?400:264);
 		::MapDialogRect(wnd,&units);
 		int content=units.Height();
-		const int previous=::GetScrollPos(wnd,SB_VERT);
+		const int previous=PreferenceOffset(wnd);
 		for(HWND item=::GetWindow(wnd,GW_CHILD);item;item=::GetWindow(item,GW_HWNDNEXT)) {
 			if(!(::GetWindowLongW(item,GWL_STYLE)&WS_VISIBLE)) continue;
 			CRect bounds; ::GetWindowRect(item,&bounds);
 			::MapWindowPoints(nullptr,wnd,reinterpret_cast<POINT*>(&bounds),2);
 			content=std::max(content,int(bounds.bottom)+previous+gap);
 		}
-		const int height=std::max(1,view.Height());
-		ScrollPreferencePage(wnd,std::min(::GetScrollPos(wnd,SB_VERT),std::max(0,content-height)));
-		page->MoveWindow(view);
-		SCROLLINFO info={sizeof(info),SIF_RANGE|SIF_PAGE};
-		info.nMax=content-1;
+		CRect actual;
+		page->GetWindowRect(actual);
+		::MapWindowPoints(nullptr,::GetParent(wnd),reinterpret_cast<POINT*>(&actual),2);
+		if(actual!=view) page->SetWindowPos(nullptr,view.left,view.top,view.Width(),view.Height(),flags);
+		CRect viewport; page->GetClientRect(viewport);
+		const int height=std::max(1,viewport.Height());
+		SCROLLINFO info={sizeof(info),SIF_RANGE|SIF_PAGE|SIF_POS};
+		info.nMax=std::max(0,content-1);
 		info.nPage=height;
+		info.nPos=std::clamp(previous,0,std::max(0,content-height));
 		::SetScrollInfo(wnd,SB_VERT,&info,TRUE);
+		ScrollPreferencePage(wnd,info.nPos);
 	}
-	resizing=false;
 }
 
 LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 {
 	if(modelessOptions && GetSafeHwnd()) {
 		if(message==WM_DPICHANGED && lParam && minimumWindow.cx) {
-			optionsDpi=HIWORD(wParam);
-			resizing=true;
-			const CRect suggested=*reinterpret_cast<RECT*>(lParam);
-			auto result=__super::WindowProc(message,wParam,lParam);
-			SetWindowPos(nullptr,suggested.left,suggested.top,suggested.Width(),suggested.Height(),SWP_NOZORDER|SWP_NOACTIVATE);
-			resizing=false;
-			LayoutOptions();
-			QueueFooterRefresh();
-			RedrawWindow(nullptr,nullptr,RDW_FRAME|RDW_INVALIDATE|RDW_ALLCHILDREN);
+			if(dpiTransitionInProgress) return __super::WindowProc(message,wParam,lParam);
+			LRESULT result;
+			{
+				ScopedPageRefresh transition(dpiTransitionInProgress);
+				const CRect suggested=*reinterpret_cast<RECT*>(lParam);
+				CRect before; GetWindowRect(before);
+				// Unscroll before native DPI processing so offsets are not scaled twice.
+				for(int i=0;i<GetPageCount();++i) {
+					HWND page=GetPage(i)->GetSafeHwnd();
+					if(page && PreferenceOffset(page)) ScrollPreferencePage(page,0);
+				}
+				result=__super::WindowProc(message,wParam,lParam);
+				if(!GetSafeHwnd()) return result;
+				CRect actual; GetWindowRect(actual);
+				// Native processing owns geometry when it has already moved the sheet.
+				if(actual==before && actual!=suggested && !restoringBounds)
+					SetWindowPos(nullptr,suggested.left,suggested.top,suggested.Width(),suggested.Height(),SWP_NOZORDER|SWP_NOACTIVATE);
+				optionsDpi=OptionsDpi(m_hWnd);
+			}
+			QueueOptionsLayout();
 			return result;
 		}
-		if(message==WM_DESTROY && minimumWindow.cx && !IsIconic() && !IsZoomed()) {
+		if(message==WM_PREF_LAYOUT) {
+			layoutPosted=false;
+			if(layoutPending) LayoutOptions();
+			if(layoutPending && !restoringBounds && !dpiTransitionInProgress && !resizing && !IsIconic()) QueueOptionsLayout();
+			return 0;
+		}
+		if(message==WM_DESTROY) {
+			destroyingOptions=true;
+			layoutPending=false;
+		}
+		if(message==WM_DESTROY && minimumWindow.cx && !dpiTransitionInProgress && !restoringBounds && !IsIconic() && !IsZoomed()) {
 			CRect r; GetWindowRect(r);
 			auto& profile=AfxGetProfile();
 			profile.WriteInt(L"Options window",L"Left",r.left);
@@ -1559,7 +1656,6 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 			RefreshModifiedPages();
 			UpdateRevertPage();
 			UpdateSectionSwitch();
-			LayoutOptions();
 			return 0;
 		}
 		if (message == WM_COMMAND && LOWORD(wParam) == 0x7F04 && m_sectionSwitch.GetSafeHwnd() && reinterpret_cast<HWND>(lParam) == m_sectionSwitch.GetSafeHwnd()) {
@@ -1661,7 +1757,10 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				AfxGetMainFrame()->PostMessage(WM_SAVESETTINGS);
 				if (close) DestroyWindow();
 			}
-			if (GetSafeHwnd()) UpdateRevertPage();
+			if (GetSafeHwnd()) {
+				UpdateRevertPage();
+				QueueOptionsLayout();
+			}
 			return 0;
 		}
 	}
@@ -1681,7 +1780,7 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		result = __super::WindowProc(message,wParam,lParam);
 	}
 	if (modelessOptions && GetSafeHwnd()) {
-		if(message==WM_SIZE && wParam!=SIZE_MINIMIZED) LayoutOptions();
+		if(message==WM_SIZE && wParam!=SIZE_MINIMIZED) QueueOptionsLayout();
 		if(message==WM_GETMINMAXINFO && minimumWindow.cx && !resizing && lParam) {
 			auto& size=reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize;
 			size.x=minimumWindow.cx;
@@ -1696,13 +1795,17 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 				if (selection->itemNew.hItem && static_cast<int>(tree->GetItemData(selection->itemNew.hItem)) >= 0)
 					ClearPreferenceHighlight();
 				QueueFooterRefresh();
+				QueueOptionsLayout();
 			}
 		}
 		if (message == PSM_CHANGED || message == PSM_UNCHANGED) {
 			UpdateModifiedPage(reinterpret_cast<HWND>(wParam), message == PSM_CHANGED);
 			QueueFooterRefresh();
 		}
-		if (message == PSM_SETCURSEL || message == PSM_SETCURSELID) QueueFooterRefresh();
+		if (message == PSM_SETCURSEL || message == PSM_SETCURSELID) {
+			QueueFooterRefresh();
+			QueueOptionsLayout();
+		}
 	}
 	return result;
 }

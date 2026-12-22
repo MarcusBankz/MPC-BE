@@ -244,6 +244,12 @@ private:
 	CSize minimumWindow{0,0};
 	UINT optionsDpi=96;
 	bool resizing=false;
+	bool dpiTransitionInProgress=false;
+	bool layoutPosted=false;
+	bool layoutPending=false;
+	bool restoringBounds=false;
+	bool destroyingOptions=false;
+	void QueueOptionsLayout();
 	void LayoutOptions();
 	CButton m_modelessOK, m_modelessCancel, m_modelessApply;
 	CEdit m_preferencesSearch;
