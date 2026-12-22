@@ -1751,7 +1751,14 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 			// sees Enter. Only the explicit footer button may close it.
 			if(close && ::GetFocus()!=m_modelessOK.GetSafeHwnd() &&
 				(!lParam || (::GetKeyState(VK_RETURN)&0x8000))) return 0;
-			if (SendMessage(PSM_APPLY) && GetSafeHwnd()) {
+			SetRedraw(FALSE);
+			const bool applied=SendMessage(PSM_APPLY)!=0;
+			if(GetSafeHwnd()) {
+				LayoutOptions();
+				SetRedraw(TRUE);
+				RedrawWindow(nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);
+			}
+			if (applied && GetSafeHwnd()) {
 				FinishPreviews(true);
 				ClearModifiedPages();
 				AfxGetMainFrame()->PostMessage(WM_SAVESETTINGS);

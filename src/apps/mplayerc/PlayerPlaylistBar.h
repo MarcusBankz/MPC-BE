@@ -132,7 +132,7 @@ class CPlayerPlaylistBar : public CPlayerBar
 	DECLARE_DYNAMIC(CPlayerPlaylistBar)
 
 private:
-	enum {COL_NAME, COL_TIME, COL_NUMBER, COL_FILENAME, COL_EXT, COL_RES, COL_BYTES, COL_PATH, FIELD_COUNT};
+	enum {COL_NAME, COL_TIME, COL_NUMBER, COL_FILENAME, COL_EXT, COL_RES, COL_BYTES, COL_PATH, FIELD_COUNT, SORT_ORIENTATION=FIELD_COUNT+1};
 	inline static constexpr LPCWSTR fieldNames[] = {L"Title",L"Duration",L"Playlist Number",L"Filename",L"Extension",L"Resolution",L"File Size",L"File Path"};
 	bool columnsActive=false;
 	int columnCount=0;
@@ -179,6 +179,7 @@ private:
 		std::vector<Tile> tiles;
 		std::shared_ptr<PlaylistThumbnails> images;
 		int offset=0, limit=0, selected=-1, reveal=-1;
+		int anchor=-1;
 		bool horizontal=false;
 		CToolTipCtrl hint;
 		int hovered=-1;
