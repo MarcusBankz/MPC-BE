@@ -301,7 +301,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnUpdateCompactABCommand)
 	ON_COMMAND_RANGE(ID_AB_AUTO_TOGGLE, ID_AB_ONLY_TOGGLE, OnCompactABMode)
-	ON_COMMAND_RANGE(ID_NX_THUMB_UP, ID_NX_PIN_CONTROLS, OnNXCommand)
+	ON_COMMAND_RANGE(ID_NX_THUMB_UP, ID_PLWIN_OPAQUE, OnNXCommand)
 	ON_COMMAND_RANGE(ID_AB_SWITCH_TOGGLE, ID_AB_SWITCH_TOGGLE, OnCompactABMode)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnUpdateCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnUpdateABRepeat)
@@ -1794,6 +1794,7 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
 
 void CMainFrame::OnDestroy()
 {
+	m_wndPlaylistBar.ShutdownStandalone();
 	WTSUnRegisterSessionNotification();
 
 	ShowTrayIcon(false);
@@ -1863,11 +1864,12 @@ void CMainFrame::OnClose()
 
 	if (!s.bResetSettings) {
 		for (const auto& pDockingBar : m_dockingbarsVisible) {
-			ShowControlBar(pDockingBar, TRUE, FALSE);
+			ShowControlBarInternal(pDockingBar,TRUE);
 		}
 
 		SaveControlBars();
 	}
+	m_wndPlaylistBar.ShutdownStandalone();
 
 	CloseMedia();
 
@@ -3165,7 +3167,7 @@ void CMainFrame::OnSysCommand(UINT nID, LPARAM lParam)
 		m_dockingbarsVisible.clear();
 		for (const auto& pDockingBar : m_dockingbars) {
 			if (IsWindow(pDockingBar->m_hWnd) && pDockingBar->IsFloating() && pDockingBar->IsWindowVisible()) {
-				ShowControlBar(pDockingBar, FALSE, FALSE);
+				ShowControlBarInternal(pDockingBar,FALSE);
 				m_dockingbarsVisible.emplace_back(pDockingBar);
 			}
 		}
@@ -6745,7 +6747,7 @@ LRESULT CMainFrame::OnRestore(WPARAM wParam, LPARAM lParam)
 			SetForegroundWindow();
 
 			for (const auto& pDockingBar : m_dockingbarsVisible) {
-				ShowControlBar(pDockingBar, TRUE, FALSE);
+				ShowControlBarInternal(pDockingBar,TRUE);
 			}
 			m_dockingbarsVisible.clear();
 
@@ -8581,8 +8583,11 @@ void CMainFrame::OnUpdateViewSubresync(CCmdUI* pCmdUI)
 
 void CMainFrame::OnViewPlaylist()
 {
-	if(m_wndPlaylistBar.IsWindowVisible() && m_wndPlaylistBar.IsFloating()) {
-		if(auto* frame=m_wndPlaylistBar.GetParentFrame(); frame && ::GetForegroundWindow()!=frame->GetSafeHwnd()) { frame->SetForegroundWindow(); m_wndPlaylistBar.SetFocus(); return; }
+	if(m_wndPlaylistBar.IsStandalone()) {
+		auto frame=m_wndPlaylistBar.GetParentFrame();
+		m_wndPlaylistBar.ShowStandalone(!frame || !frame->IsWindowVisible() || frame->IsIconic() ||
+			::GetForegroundWindow()!=frame->GetSafeHwnd());
+		return;
 	}
 	ShowControlBarInternal(&m_wndPlaylistBar, !m_wndPlaylistBar.IsWindowVisible());
 	if (m_wndPlaylistBar.IsWindowVisible()) {
@@ -22441,6 +22446,10 @@ const bool CMainFrame::GetFromClipboard(std::list<CString>& sl) const
 
 void CMainFrame::ShowControlBarInternal(CControlBar* pBar, BOOL bShow)
 {
+	if(pBar==&m_wndPlaylistBar && m_wndPlaylistBar.IsStandalone()) {
+		m_wndPlaylistBar.ShowStandalone(!!bShow);
+		return;
+	}
 	if (bShow && m_bFullScreen && m_bIsMPCVRExclusiveMode) {
 		return;
 	}
@@ -22875,6 +22884,10 @@ void CMainFrame::RefreshFullscreenControls()
 
 void CMainFrame::OnNXCommand(UINT id)
 {
+	if(id>=ID_PLWIN_DOCK && id<=ID_PLWIN_OPAQUE) {
+		m_wndPlaylistBar.WindowCommand(id);
+		return;
+	}
 	if(id==ID_NX_PIN_CONTROLS) {
 		auto& s=AfxGetAppSettings();
 		if(!s.pinControls && s.fShowBarsWhenFullScreen && s.nShowBarsWhenFullScreenTimeOut<0)

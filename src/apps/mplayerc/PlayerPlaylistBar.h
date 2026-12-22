@@ -124,6 +124,8 @@ struct PlaylistProbe;
 class OpenMediaData;
 class CMainFrame;
 
+class CPlaylistWindow;
+
 class CPlayerPlaylistBar : public CPlayerBar
 {
 	DECLARE_DYNAMIC(CPlayerPlaylistBar)
@@ -243,7 +245,10 @@ private:
 	int m_preferredDock = AFX_IDW_DOCKBAR_RIGHT;
 	bool m_neverSnap = true;
 	CPoint m_lastFloatingPoint = CPoint(-1,-1);
-	HWND m_playlistThemedFrame = nullptr;
+	friend class CPlaylistWindow;
+	std::unique_ptr<CPlaylistWindow> standalone;
+	bool detached=false;
+	bool transferring=false;
 	void ToggleManualDock();
 	void SelectManualDock(CPoint point);
 
@@ -407,10 +412,11 @@ public:
 	bool SearchTarget(HWND wnd) const { return wnd && wnd==m_FilterEdit.GetSafeHwnd(); }
 	friend class CPPageInterface;
 	void ApplyFloatingAppearance();
-	void AcceptFloatingSize(int cx,int cy) {
-		// Match the two-pixel overlap on both edges of the MFC dock bar.
-		if(cx>0 && cy>0) m_szFloat=CSize(std::max<int>(m_szMinFloat.cx,cx+4),std::max<int>(m_szMinFloat.cy,cy+4));
-	}
+	bool IsStandalone() const { return detached; }
+	void ShowStandalone(bool visible);
+	void ShutdownStandalone();
+	void WindowCommand(UINT command);
+	void AttachWindowMenu(CMenu& menu);
 	void SavePresentation();
 	bool ManualDockOnly() const override { return m_neverSnap; }
 	void SetNeverSnap(bool enabled);
@@ -421,9 +427,6 @@ public:
 	inline static constexpr const wchar_t* ViewNames[] = {L"Text only", L"Small", L"Medium", L"Large", L"Custom"};
 	static int ViewWidth();
 	static void ZoomText();
-	void SnapFloatingFrame(HWND wnd,UINT msg,WPARAM wp,LPARAM lp);
-	CRect snapRestore{0,0,0,0}, snapStart{0,0,0,0};
-	bool snapped=false;
 	void ApplyPlaylistView();
 	void AdjustPlaylistSize(UINT id);
 	void SetPlaylistView(int view);
@@ -505,6 +508,7 @@ public:
 	void AddSubtitleToCurrent(const CString& fn);
 
 protected:
+	LRESULT WindowProc(UINT msg,WPARAM wp,LPARAM lp) override;
 	virtual BOOL PreCreateWindow(CREATESTRUCT& cs);
 	virtual BOOL PreTranslateMessage(MSG* pMsg);
 

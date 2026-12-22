@@ -348,7 +348,7 @@ void CCompactPlaylistDockPrefs::SyncDock()
 	if (!GetSafeHwnd()) return;
 	auto& bar = AfxGetMainFrame()->m_wndPlaylistBar;
 	CheckRadioButton(IDC_RADIO1, IDC_RADIO2, bar.PreferredDockSide() == AFX_IDW_DOCKBAR_LEFT ? IDC_RADIO1 : IDC_RADIO2);
-	CheckDlgButton(IDC_CHECK1, bar.IsFloating() ? BST_CHECKED : BST_UNCHECKED);
+	CheckDlgButton(IDC_CHECK1, bar.IsStandalone() ? BST_CHECKED : BST_UNCHECKED);
 	CheckDlgButton(IDC_NX_SCREEN_SNAP,AfxGetAppSettings().playlistSnap);
 	CheckDlgButton(IDC_CHECK3, bar.ManualDockOnly() ? BST_CHECKED : BST_UNCHECKED);
 	CheckDlgButton(IDC_CHECK2, AfxGetAppSettings().bHidePlaylistFullScreen ? BST_CHECKED : BST_UNCHECKED);
@@ -366,7 +366,7 @@ BOOL CCompactPlaylistDockPrefs::OnCommand(WPARAM w, LPARAM l)
 	if (l && HIWORD(w) == BN_CLICKED) {
 		auto& bar = AfxGetMainFrame()->m_wndPlaylistBar;
 		auto& s=AfxGetAppSettings();
-		Preview(1,[side=bar.PreferredDockSide(),floating=!!bar.IsFloating(),manual=bar.ManualDockOnly(),
+		Preview(1,[side=bar.PreferredDockSide(),floating=!!bar.IsStandalone(),manual=bar.ManualDockOnly(),
 			hide=s.bHidePlaylistFullScreen,snap=s.playlistSnap] {
 			auto& target=AfxGetMainFrame()->m_wndPlaylistBar;
 			AfxGetAppSettings().playlistSnap=snap;

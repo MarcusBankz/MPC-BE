@@ -303,6 +303,7 @@
     <ClInclude Include="PlayerListCtrl.h" />
     <ClInclude Include="PlayerNavigationBar.h" />
     <ClInclude Include="PlayerPlaylistBar.h" />
+    <ClInclude Include="PlaylistWindow.h" />
     <ClInclude Include="PlayerSeekBar.h" />
     <ClInclude Include="PlayerShaderEditorBar.h" />
     <ClInclude Include="PlayerStatusBar.h" />

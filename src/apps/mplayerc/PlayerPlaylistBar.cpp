@@ -41,6 +41,7 @@
 #include "./Controls/MenuEx.h"
 #include "TorrentInfo.h"
 #include "PlayerYouTube.h"
+#include "PlaylistWindow.h"
 
 #define ID_PLSMENU_ADD_PLAYLIST    2001
 #define ID_PLSMENU_ADD_EXPLORER    2002
@@ -877,7 +878,7 @@ void CPlayerPlaylistBar::OnDestroy()
 int CPlayerPlaylistBar::ThumbnailHeight()
 {
 	if (m_nCurPlayListIndex >= m_tabs.size() || GetCurTab().type != PL_BASIC) return 0;
-	return AfxGetAppSettings().playlistView ? m_pMainFrame->ScaleY(MulDiv(ViewWidth(),9,16)) : 0;
+	return AfxGetAppSettings().playlistView ? ScaleY(MulDiv(ViewWidth(),9,16)) : 0;
 }
 
 void CPlayerPlaylistBar::UpdateRowHeight()
@@ -885,8 +886,8 @@ void CPlayerPlaylistBar::UpdateRowHeight()
 	const int preview = ThumbnailHeight();
 	const auto mask=AfxGetAppSettings().playlistInfo;
 	const int lines=!!(mask&5) + !!(mask&8) + !!(mask&114) + !!(mask&128);
-	const int height = preview ? std::max(preview,lines*(m_iTFontSize+m_pMainFrame->ScaleY(5))) + m_pMainFrame->ScaleY(8)
-	                           : m_iTFontSize + m_pMainFrame->ScaleY(4);
+	const int height = preview ? std::max(preview,lines*(m_iTFontSize+ScaleY(5))) + ScaleY(8)
+	                           : m_iTFontSize + ScaleY(4);
 	if (preview && !m_thumbnails) m_thumbnails = std::make_shared<PlaylistThumbnails>(m_list.GetSafeHwnd());
 	if (!preview && m_thumbnails) {
 		m_thumbnails->Close();
@@ -904,10 +905,10 @@ void CPlayerPlaylistBar::UpdateRowHeight()
 	const auto& s=AfxGetAppSettings();
 	const bool text=GetCurTab().type==PL_BASIC && !s.playlistView;
 	const int maskNow=text ? (s.playlistColumns | (s.playlistHeader<<8)) : 0;
-	if (maskNow!=columnMask || columnDpi!=m_pMainFrame->ScaleX(96)) {
+	if (maskNow!=columnMask || columnDpi!=ScaleX(96)) {
 		ConfigureColumns();
 		columnMask=maskNow;
-		columnDpi=m_pMainFrame->ScaleX(96);
+		columnDpi=ScaleX(96);
 	}
 }
 
@@ -989,6 +990,7 @@ void CPlayerPlaylistBar::ScaleFontInternal()
 
 	auto& lf = ncm.lfMessageFont;
 	lf.lfHeight = m_pMainFrame->ScaleSystemToMonitorY(lf.lfHeight);
+	if(detached) lf.lfHeight=MulDiv(lf.lfHeight,standalone->Dpi(),m_pMainFrame->ScaleY(96));
 	tabFontHeight = abs(lf.lfHeight);
 	CFont uiFont;
 	if (uiFont.CreateFontIndirectW(&lf)) {
@@ -1012,7 +1014,7 @@ void CPlayerPlaylistBar::ScaleFontInternal()
 
 	UpdateRowHeight();
 
-	m_nSearchBarHeight = m_pMainFrame->ScaleY(20);
+	m_nSearchBarHeight = ScaleY(20);
 }
 
 void CPlayerPlaylistBar::ScaleFont()
@@ -1083,7 +1085,11 @@ BOOL CPlayerPlaylistBar::PreCreateWindow(CREATESTRUCT& cs)
 
 BOOL CPlayerPlaylistBar::PreTranslateMessage(MSG* pMsg)
 {
-	if(pMsg->message==WM_KEYDOWN && IsFloating() && !SearchTarget(pMsg->hwnd) &&
+	if(detached && pMsg->message==WM_KEYDOWN && pMsg->wParam==VK_ESCAPE && standalone->Fullscreen()) {
+		standalone->Mode(ID_PLWIN_FULLSCREEN);
+		return TRUE;
+	}
+	if(pMsg->message==WM_KEYDOWN && detached && !SearchTarget(pMsg->hwnd) &&
 		::TranslateAcceleratorW(m_pMainFrame->GetSafeHwnd(),AfxGetAppSettings().hAccel,pMsg)) return TRUE;
 
 	UINT action=0;
@@ -1095,7 +1101,7 @@ BOOL CPlayerPlaylistBar::PreTranslateMessage(MSG* pMsg)
 	}
 	if(action) {
 		WORD command=AssignedMouseToCmd(action,GET_KEYSTATE_WPARAM(pMsg->wParam));
-		if(command>=ID_NX_THUMB_UP && command<=ID_NX_TEXT_RESET) {
+		if((command>=ID_NX_THUMB_UP && command<=ID_NX_TEXT_RESET) || (command>=ID_PLWIN_DOCK && command<=ID_PLWIN_OPAQUE)) {
 			m_pMainFrame->SendMessageW(WM_COMMAND,command);
 			return TRUE;
 		}
@@ -1328,12 +1334,12 @@ COLORREF CPlayerPlaylistBar::ColorThemeRGB(const int iR, const int iG, const int
 
 int CPlayerPlaylistBar::ScaleX(const int x) const
 {
-	return m_pMainFrame->ScaleX(x);
+	return detached ? MulDiv(x,standalone->Dpi(),96) : m_pMainFrame->ScaleX(x);
 }
 
 int CPlayerPlaylistBar::ScaleY(const int y) const
 {
-	return m_pMainFrame->ScaleY(y);
+	return detached ? MulDiv(y,standalone->Dpi(),96) : m_pMainFrame->ScaleY(y);
 }
 
 void CPlayerPlaylistBar::LoadState(CFrameWnd *pParent)
@@ -1355,16 +1361,18 @@ void CPlayerPlaylistBar::LoadState(CFrameWnd *pParent)
 	}
 
 	__super::LoadState(pParent);
+	if(side==AFX_IDW_DOCKBAR_FLOAT) ToggleManualDock();
 }
 
 void CPlayerPlaylistBar::SaveState()
 {
 	__super::SaveState();
+	if(standalone) standalone->Save();
 
 	const CString section = L"ToolBars\\" + m_strSettingName;
 	AfxGetProfile().WriteInt(section,L"PreferredDock",m_preferredDock);
 	AfxGetProfile().WriteBool(section,L"NeverSnap",m_neverSnap);
-	if(!IsFloating() && m_lastFloatingPoint!=CPoint(-1,-1)) { AfxGetProfile().WriteInt(section,L"DockPosX",m_lastFloatingPoint.x); AfxGetProfile().WriteInt(section,L"DockPosY",m_lastFloatingPoint.y); }
+	if(!detached && m_lastFloatingPoint!=CPoint(-1,-1)) { AfxGetProfile().WriteInt(section,L"DockPosX",m_lastFloatingPoint.x); AfxGetProfile().WriteInt(section,L"DockPosY",m_lastFloatingPoint.y); }
 	AfxGetProfile().WriteBool(section, L"Visible", IsWindowVisible() || m_bVisible || (AfxGetAppSettings().bHidePlaylistFullScreen && m_bHiddenDueToFullscreen));
 }
 
@@ -2842,7 +2850,7 @@ void CPlayerPlaylistBar::ConfigureColumns()
 		if(!(mask&(1<<field))) continue;
 		CString key; key.Format(L"Width%d",field);
 		AfxGetProfile().ReadInt(L"Playlist Columns",key,widths[field],24,4096);
-		int width=m_pMainFrame->ScaleX(widths[field]);
+		int width=ScaleX(widths[field]);
 		if(count==0 && columnCount) {
 			LVCOLUMN col={};
 			col.mask=LVCF_TEXT|LVCF_WIDTH;
@@ -2881,7 +2889,7 @@ void CPlayerPlaylistBar::FitColumns()
 	fillWidth=columnsActive ? std::max(fillBase,client.Width()-others) : client.Width();
 	if(ThumbnailHeight()) {
 		const int text=AfxGetAppSettings().playlistInfo ? std::max(240,22*m_iTFontSize) : 0;
-		fillWidth=std::max(fillWidth,m_pMainFrame->ScaleX(ViewWidth()+18)+text);
+		fillWidth=std::max(fillWidth,ScaleX(ViewWidth()+18)+text);
 	}
 	if(current!=fillWidth) m_list.SetColumnWidth(target,fillWidth);
 }
@@ -3408,60 +3416,87 @@ void CPlayerPlaylistBar::SetPreferredDockSide(int side)
 {
 	if (side != AFX_IDW_DOCKBAR_LEFT && side != AFX_IDW_DOCKBAR_RIGHT) return;
 	m_preferredDock = side;
-	if (!IsFloating() && GetParent()->GetDlgCtrlID() != side) {
+	if (!detached && GetParent()->GetDlgCtrlID() != side) {
 		m_pMainFrame->DockControlBar(this, m_preferredDock);
 		m_pMainFrame->RecalcLayout();
 	}
 	m_pMainFrame->SyncPlaylistDockPreferences();
 }
 
-void CPlayerPlaylistBar::SnapFloatingFrame(HWND wnd,UINT msg,WPARAM wp,LPARAM lp)
+void CPlayerPlaylistBar::ApplyFloatingAppearance()
 {
-	if(!AfxGetAppSettings().playlistSnap || !IsFloating()) { snapped=false; return; }
-	if(msg==WM_ENTERSIZEMOVE) {
-		::GetWindowRect(wnd,&snapStart);
+	if(detached) standalone->Appearance();
+}
+
+void CPlayerPlaylistBar::ShowStandalone(bool visible)
+{
+	if(!detached) return;
+	m_bVisible=visible;
+	if(visible) {
+		ShowWindow(SW_SHOWNA);
+		standalone->Present(true);
+	} else {
+		standalone->Present(false);
+		ShowWindow(SW_HIDE);
+	}
+}
+
+void CPlayerPlaylistBar::ShutdownStandalone()
+{
+	if(!standalone) return;
+	// Return ownership of the child HWND to the player before destroying
+	// the host. SaveState already wrote the user's preferred window mode.
+	if(detached && GetSafeHwnd()) {
+		transferring=true;
+		standalone->ShowWindow(SW_HIDE);
+		ShowWindow(SW_HIDE);
+		detached=false;
+		m_pMainFrame->DockControlBar(this,m_preferredDock);
+		transferring=false;
+	}
+	if(standalone->GetSafeHwnd()) standalone->DestroyWindow();
+	standalone.reset();
+}
+
+void CPlayerPlaylistBar::WindowCommand(UINT id)
+{
+	if(transferring) return;
+	if(id==ID_PLWIN_DOCK) {
+		ToggleManualDock();
+		if(detached && !IsWindowVisible()) ShowStandalone(true);
 		return;
 	}
-	if(msg==WM_EXITSIZEMOVE) {
-		CRect rect;
-		::GetWindowRect(wnd,&rect);
-		MONITORINFO monitor={sizeof(monitor)};
-		if(::GetMonitorInfoW(::MonitorFromWindow(wnd,MONITOR_DEFAULTTONEAREST),&monitor))
-			snapped=snapped && rect.top==monitor.rcWork.top && rect.bottom==monitor.rcWork.bottom;
-		return;
+	if(!detached) SetManualFloating(true);
+	if(!detached) return;
+	if(!IsWindowVisible() || standalone->IsIconic()) ShowStandalone(true);
+	auto& s=AfxGetAppSettings();
+	switch(id) {
+	case ID_PLWIN_FULLSCREEN: case ID_PLWIN_BORDERLESS: standalone->Mode(id); break;
+	case ID_PLWIN_PIN: s.playlistPinned=!s.playlistPinned; break;
+	case ID_PLWIN_FADE_UP: s.playlistOpacity=std::min(100,s.playlistOpacity+5); break;
+	case ID_PLWIN_FADE_DOWN: s.playlistOpacity=std::max(20,s.playlistOpacity-5); break;
+	case ID_PLWIN_OPAQUE: s.playlistOpacity=100; break;
 	}
-	if(!lp || snapStart.IsRectEmpty() || (msg!=WM_MOVING && msg!=WM_SIZING)) return;
-	auto& r=*reinterpret_cast<RECT*>(lp);
-	POINT cursor;
-	if(!::GetCursorPos(&cursor)) return;
-	MONITORINFO mi={sizeof(mi)};
-	if(!::GetMonitorInfoW(::MonitorFromPoint(cursor,MONITOR_DEFAULTTONEAREST),&mi)) return;
-	const auto& work=mi.rcWork;
-	const int gap=m_pMainFrame->ScaleX(12);
-	const bool moving=msg==WM_MOVING;
-	const bool left=moving && (abs(cursor.x-work.left)<=gap || abs(r.left-work.left)<=gap);
-	const bool right=moving && (abs(cursor.x-work.right)<=gap || abs(r.right-work.right)<=gap);
-	const bool top=!moving && (wp==WMSZ_TOP || wp==WMSZ_TOPLEFT || wp==WMSZ_TOPRIGHT) && abs(r.top-work.top)<=gap;
-	const bool bottom=!moving && (wp==WMSZ_BOTTOM || wp==WMSZ_BOTTOMLEFT || wp==WMSZ_BOTTOMRIGHT) && abs(r.bottom-work.bottom)<=gap;
-	if(left || right || top || bottom) {
-		if(!snapped) snapRestore=snapStart;
-		snapped=true;
-		if(!moving) {
-			if(top) r.top=work.top;
-			if(bottom) r.bottom=work.bottom;
-			return;
-		}
-		const LONG width=std::min<LONG>(snapStart.Width(),work.right-work.left);
-		r.left=left?work.left:right?work.right-width:std::clamp<LONG>(snapStart.left,work.left,work.right-width);
-		r.right=r.left+width; r.top=work.top; r.bottom=work.bottom;
-	} else if(snapped && moving && !snapRestore.IsRectEmpty()) {
-		const LONG height=std::min<LONG>(snapRestore.Height(),work.bottom-work.top);
-		r.top=std::clamp<LONG>(cursor.y-gap,work.top,work.bottom-height);
-		r.bottom=r.top+height;
-		const LONG width=std::min<LONG>(snapRestore.Width(),work.right-work.left);
-		r.left=std::clamp<LONG>(r.left,work.left,work.right-width);
-		r.right=r.left+width;
-	} else if(!moving) snapped=false;
+	ApplyFloatingAppearance();
+	m_pMainFrame->SyncPlaylistDockPreferences();
+}
+
+void CPlayerPlaylistBar::AttachWindowMenu(CMenu& menu)
+{
+	CMenu window;
+	window.CreatePopupMenu();
+	auto item=[&](UINT id,LPCWSTR label,bool checked=false) {
+		window.AppendMenuW(MF_STRING|(checked?MF_CHECKED:0),id,label);
+	};
+	item(ID_PLWIN_DOCK,detached?L"Dock to player":L"Open standalone window");
+	item(ID_PLWIN_FULLSCREEN,L"Fullscreen",detached && standalone->Fullscreen());
+	item(ID_PLWIN_BORDERLESS,L"Borderless",detached && standalone->Borderless());
+	window.AppendMenuW(MF_SEPARATOR);
+	item(ID_PLWIN_PIN,L"Always on top",!!AfxGetAppSettings().playlistPinned);
+	item(ID_PLWIN_FADE_UP,L"Increase opacity");
+	item(ID_PLWIN_FADE_DOWN,L"Decrease opacity");
+	item(ID_PLWIN_OPAQUE,L"Reset opacity");
+	menu.AppendMenuW(MF_POPUP,(UINT_PTR)window.Detach(),L"Playlist window");
 }
 
 void CPlayerPlaylistBar::SetNeverSnap(bool enabled)
@@ -3472,7 +3507,7 @@ void CPlayerPlaylistBar::SetNeverSnap(bool enabled)
 
 void CPlayerPlaylistBar::SetManualFloating(bool floating)
 {
-	if (!!IsFloating() != floating) ToggleManualDock();
+	if (detached != floating) ToggleManualDock();
 }
 
 void CPlayerPlaylistBar::SetPlaylistDisplayOptions(bool tooltips, bool search)
@@ -3509,19 +3544,35 @@ void CPlayerPlaylistBar::SetHideInFullscreen(bool enabled)
 
 void CPlayerPlaylistBar::ToggleManualDock()
 {
-	if (IsFloating()) {
-		if (auto* frame=GetParentFrame()) { CRect r; frame->GetWindowRect(&r); m_lastFloatingPoint=r.TopLeft(); }
+	if(transferring || !GetSafeHwnd()) return;
+	const bool visible=m_bVisible || !!IsWindowVisible();
+	if(!detached) {
+		if(!standalone) standalone=std::make_unique<CPlaylistWindow>(*this);
+		if(!standalone->Initialize()) return;
+	}
+	transferring=true;
+	ShowWindow(SW_HIDE);
+	if(detached) {
+		standalone->Save();
+		standalone->Present(false);
+		detached=false;
 		m_pMainFrame->DockControlBar(this,m_preferredDock);
 	} else {
-		const auto side=GetParent()->GetDlgCtrlID();
+		const int side=GetParent()->GetDlgCtrlID();
 		if(side==AFX_IDW_DOCKBAR_LEFT || side==AFX_IDW_DOCKBAR_RIGHT) m_preferredDock=side;
-		CPoint p=m_lastFloatingPoint;
-		if(p==CPoint(-1,-1)) { CRect r; m_pMainFrame->GetWindowRect(&r); p=CPoint(r.right,r.top); }
-		MONITORINFO mi={sizeof(mi)};
-		if(::GetMonitorInfoW(::MonitorFromPoint(p,MONITOR_DEFAULTTONEAREST),&mi)) { p.x=std::clamp<LONG>(p.x,mi.rcWork.left,mi.rcWork.right-40); p.y=std::clamp<LONG>(p.y,mi.rcWork.top,mi.rcWork.bottom-40); }
-		m_pMainFrame->FloatControlBar(this,p);
+		detached=true;
+		if(!standalone->Attach()) {
+			detached=false;
+			m_pMainFrame->DockControlBar(this,m_preferredDock);
+		}
 	}
+	m_bVisible=visible;
+	if(visible) ShowWindow(SW_SHOWNA);
+	ScaleFont();
 	m_pMainFrame->RecalcLayout();
+	if(detached) standalone->Present(visible);
+	else if(visible) SetFocus();
+	transferring=false;
 	m_pMainFrame->SyncPlaylistDockPreferences();
 }
 
@@ -3533,25 +3584,24 @@ void CPlayerPlaylistBar::SelectManualDock(CPoint point)
 	const auto cmd=menu.TrackPopupMenu(TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,this);
 	if(!cmd) return;
 	SetPreferredDockSide(cmd == 1 ? AFX_IDW_DOCKBAR_LEFT : AFX_IDW_DOCKBAR_RIGHT);
+	SetManualFloating(false);
+}
+
+LRESULT CPlayerPlaylistBar::WindowProc(UINT msg,WPARAM wp,LPARAM lp)
+{
+	// The standalone frame owns the only caption, close button and resize
+	// border. Do not let the previous dock's gripper intercept client clicks.
+	if(detached) {
+		if(msg==WM_NCHITTEST) return HTCLIENT;
+		if(msg==WM_NCCALCSIZE || msg==WM_NCPAINT) return 0;
+	}
+	return __super::WindowProc(msg,wp,lp);
 }
 
 void CPlayerPlaylistBar::OnWindowPosChanged(WINDOWPOS* lpwndpos)
 {
 	__super::OnWindowPosChanged(lpwndpos);
-	if (IsFloating()) {
-		CFrameWnd* frame = GetParentFrame();
-		if (frame && frame != m_pMainFrame && frame->GetSafeHwnd()!=m_playlistThemedFrame) {
-			m_playlistThemedFrame=frame->GetSafeHwnd();
-			if(DarkTheme::IsActive()) {
-				DarkTheme::EnableForWindow(m_playlistThemedFrame);
-				const COLORREF caption=RGB(32,32,32), text=RGB(210,210,210), border=RGB(46,48,52);
-				::DwmSetWindowAttribute(m_playlistThemedFrame,34,&border,sizeof(border));
-				::DwmSetWindowAttribute(m_playlistThemedFrame,35,&caption,sizeof(caption));
-				::DwmSetWindowAttribute(m_playlistThemedFrame,36,&text,sizeof(text));
-			}
-		}
-	} else m_playlistThemedFrame=nullptr;
-
+	if(transferring) return;
 	if (lpwndpos->flags & SWP_HIDEWINDOW) {
 		m_bVisible = false;
 		if(::GetForegroundWindow()==m_pMainFrame->GetSafeHwnd()) m_pMainFrame->SetFocus();
@@ -3685,7 +3735,7 @@ void CPlayerPlaylistBar::OnDrawItem(int nIDCtl, LPDRAWITEMSTRUCT lpDrawItemStruc
 		int saved=dc->SaveDC();
 		CRect r=lpDrawItemStruct->rcItem;
 		dc->FillSolidRect(r,m_crBND);
-		const int side=std::min(r.Height(),m_pMainFrame->ScaleY(14));
+		const int side=std::min(r.Height(),ScaleY(14));
 		CRect square(r.left,r.CenterPoint().y-side/2,r.left+side,r.CenterPoint().y-side/2+side);
 		dc->DrawFrameControl(square,DFC_BUTTON,DFCS_BUTTONCHECK|(allTabs?DFCS_CHECKED:0));
 		r.left+=side+4;
@@ -3784,8 +3834,8 @@ void CPlayerPlaylistBar::OnDrawItem(int nIDCtl, LPDRAWITEMSTRUCT lpDrawItemStruc
 	CString time = pli.GetLabel(1);
 	const int preview = ThumbnailHeight();
 	if (preview && m_thumbnails) {
-		const int pad = m_pMainFrame->ScaleX(6);
-		const int width=m_pMainFrame->ScaleX(ViewWidth());
+		const int pad = ScaleX(6);
+		const int width=ScaleX(ViewWidth());
 		const int mid = rcItem.CenterPoint().y;
 		CRect box(rcItem.left+pad, mid-preview/2, rcItem.left+pad+width, mid-preview/2+preview);
 		const CStringW& path = pli.m_fi.GetPath();
@@ -4496,11 +4546,13 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 		m.AppendMenuW(MF_STRING | MF_ENABLED | (s.bPlaylistDetermineDuration ? MF_CHECKED : MF_UNCHECKED), M_DURATION, ResStr(IDS_PLAYLIST_DETERMINEDURATION));
 	}
 
+	AttachWindowMenu(m);
 	m_pMainFrame->SetColorMenu(m);
 
 	bTMenuPopup=true;
 	int nID = (int)m.TrackPopupMenu(TPM_LEFTBUTTON | TPM_RETURNCMD, p.x, p.y, this);
 	bTMenuPopup=false;
+	if(nID>=ID_PLWIN_DOCK && nID<=ID_PLWIN_OPAQUE) { WindowCommand(nID); return; }
 	if(nID>=100 && nID<=111) {
 		if(nID>=110) {
 			filteredTabs=nID==111;
@@ -4966,7 +5018,7 @@ void CPlayerPlaylistBar::TCalcLayout()
 	CRect rcTabBar;
 	GetClientRect(&rcTabBar);
 
-	rcTabBar.bottom = rcTabBar.top + tabFontHeight + m_pMainFrame->ScaleY(WIDTH_TABBUTTON / 2);
+	rcTabBar.bottom = rcTabBar.top + tabFontHeight + ScaleY(WIDTH_TABBUTTON / 2);
 	rcTabBar.DeflateRect(2, 1, 2, 1);
 
 	const int wSysButton = rcTabBar.Height();
@@ -5029,7 +5081,7 @@ void CPlayerPlaylistBar::TCalcLayout()
 	const CSize cz(width + (SysVersion::IsWin8orLater() ? m_pMainFrame->GetSystemMetricsDPI(SM_CXVSCROLL) : SM_CXVSCROLL),
 				   rcTabBar.Height() * 3 + (AfxGetAppSettings().bShowPlaylistSearchBar ? m_nSearchBarHeight * 2 : 0));
 	m_szMinHorz = m_szMinVert = cz;
-	m_szMinFloat=CSize(std::max<int>(m_pMainFrame->ScaleX(220),cz.cx),cz.cy);
+	m_szMinFloat=CSize(std::max<int>(ScaleX(220),cz.cx),cz.cy);
 }
 
 void CPlayerPlaylistBar::TCalcREdit()
@@ -5045,7 +5097,7 @@ void CPlayerPlaylistBar::TCalcREdit()
 		CRect rc(rcTabBar);
 		rc.DeflateRect(3, 1);
 		rc.top = rc.bottom - m_nSearchBarHeight + 2;
-		int area=m_pMainFrame->ScaleX(46);
+		int area=ScaleX(46);
 		searchAll.MoveWindow(rc.right-area,rc.top,area,rc.Height());
 		m_FilterEdit.MoveWindow(rc.left,rc.top,std::max(0,rc.Width()-area),rc.Height());
 	}
@@ -5246,6 +5298,7 @@ void CPlayerPlaylistBar::TOnMenu(bool bUnderCursor)
 	auto dockBarID = GetParent()->GetDlgCtrlID();
 
 	menu.AppendMenuW(MF_SEPARATOR);
+	AttachWindowMenu(menu);
 	CMenu positionPlaylistSubMenu;
 	positionPlaylistSubMenu.CreatePopupMenu();
 
@@ -5288,6 +5341,7 @@ void CPlayerPlaylistBar::TOnMenu(bool bUnderCursor)
 
 	bTMenuPopup = false;
 
+	if(nID>=ID_PLWIN_DOCK && nID<=ID_PLWIN_OPAQUE) { WindowCommand(nID); return; }
 	if(nID>=moveBase && nID<=moveBase+3) {
 		MoveTab(target,nID==moveBase?target-1:nID==moveBase+1?target+1:nID==moveBase+2?0:m_tabs.size()-1);
 		return;
@@ -5416,57 +5470,12 @@ void CPlayerPlaylistBar::TOnMenu(bool bUnderCursor)
 				}
 				break;
 			case ID_PLSMENU_POSITION_FLOAT:
-				if (dockBarID != AFX_IDW_DOCKBAR_FLOAT) {
-					auto pMainFrame = AfxGetMainFrame();
-
-					CRect rectMain;
-					pMainFrame->GetWindowRect(rectMain);
-					CPoint p(rectMain.right, rectMain.top);
-
-					CRect rectDesktop;
-					GetDesktopWindow()->GetWindowRect(&rectDesktop);
-
-					CRect rect;
-					GetWindowRect(rect);
-
-					if (p.x < rectDesktop.left) {
-						p.x = rectDesktop.left;
-					}
-
-					if (p.y < rectDesktop.top) {
-						p.y = rectDesktop.top;
-					}
-
-					if (p.x + rect.Width() > rectDesktop.right) {
-						p.x = rectDesktop.left;
-					}
-
-					if (p.y + rect.Height() > rectDesktop.bottom) {
-						p.y = rectDesktop.top;
-					}
-
-					pMainFrame->m_wndToolBar.m_pDockSite->FloatControlBar(this, p);
-				}
+				SetManualFloating(true);
 				break;
 			case ID_PLSMENU_POSITION_LEFT:
-				if (dockBarID != AFX_IDW_DOCKBAR_LEFT) {
-					AfxGetMainFrame()->m_wndToolBar.m_pDockSite->DockControlBar(this, AFX_IDW_DOCKBAR_LEFT);
-				}
-				break;
-			case ID_PLSMENU_POSITION_TOP:
-				if (dockBarID != AFX_IDW_DOCKBAR_TOP) {
-					AfxGetMainFrame()->m_wndToolBar.m_pDockSite->DockControlBar(this, AFX_IDW_DOCKBAR_TOP);
-				}
-				break;
 			case ID_PLSMENU_POSITION_RIGHT:
-				if (dockBarID != AFX_IDW_DOCKBAR_RIGHT) {
-					AfxGetMainFrame()->m_wndToolBar.m_pDockSite->DockControlBar(this, AFX_IDW_DOCKBAR_RIGHT);
-				}
-				break;
-			case ID_PLSMENU_POSITION_BOTTOM:
-				if (dockBarID != AFX_IDW_DOCKBAR_BOTTOM) {
-					AfxGetMainFrame()->m_wndToolBar.m_pDockSite->DockControlBar(this, AFX_IDW_DOCKBAR_BOTTOM);
-				}
+				SetPreferredDockSide(nID==ID_PLSMENU_POSITION_LEFT?AFX_IDW_DOCKBAR_LEFT:AFX_IDW_DOCKBAR_RIGHT);
+				SetManualFloating(false);
 				break;
 			case 0:
 			default:
@@ -6400,7 +6409,7 @@ void CPlayerPlaylistBar::Gallery::Paint()
 	const bool showSource=combined && !only && AfxGetAppSettings().showPlaylistSource;
 	const int caption=mode && !only ? line*(showSource?2:1) : 0;
 	horizontal=mode==1;
-	const int width=bar->m_pMainFrame->ScaleX(bar->ViewWidth());
+	const int width=bar->ScaleX(bar->ViewWidth());
 	const int height=std::max(1,bar->ThumbnailHeight());
 	const int gap=3;
 	struct Source { const CPlaylistItem* item; size_t tab; double ratio; bool playing; int row;
