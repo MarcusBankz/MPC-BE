@@ -4115,7 +4115,7 @@ void CPlayerPlaylistBar::OnTimer(UINT_PTR nIDEvent)
 	if(nIDEvent==74) {
 		KillTimer(74); resizePending=false;
 		TCalcLayout(); ResizeListColumn(); TCalcREdit();
-		Invalidate(FALSE);
+		CWnd::Invalidate(FALSE);
 		return;
 	}
 	if(nIDEvent==73) { ScanFolders(); return; }
