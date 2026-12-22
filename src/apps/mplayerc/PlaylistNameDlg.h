@@ -34,7 +34,10 @@ public:
 
 	CEdit m_namectrl;
 	CString m_name;
-	bool addMode=false, existing=false;
+	bool addMode=false, existing=false, folder=false;
+	int flags=0;
+	CButton choices[3];
+	void OnOK() override;
 	CString path;
 	CComboBox kind;
 	CEdit file;

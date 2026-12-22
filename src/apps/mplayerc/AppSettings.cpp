@@ -286,6 +286,11 @@ void CAppSettings::CreateCommands()
 	addcmd(ID_PLWIN_FADE_DOWN, IDS_PLWIN_FADE_DOWN);
 	addcmd(ID_PLWIN_OPAQUE, IDS_PLWIN_OPAQUE);
 	addcmd(ID_OPEN_HOTKEY_PREFS, IDS_OPEN_HOTKEY_PREFS);
+	addcmd(ID_FOLDER_REFRESH,IDS_FOLDER_REFRESH);
+	addcmd(ID_FOLDER_OPEN,IDS_FOLDER_OPEN);
+	addcmd(ID_FOLDER_UP,IDS_FOLDER_UP);
+	addcmd(ID_FOLDER_ROOT,IDS_FOLDER_ROOT);
+
 
 
 
@@ -850,6 +855,7 @@ void CAppSettings::ResetSettings()
 	playlistOpacity = 100;
 	captionScale = 100;
 	showPlaylistSource = 1;
+	folderDefaults=93; folderOrder=3;
 	playlistColors.fill(-1);
 
 
@@ -1580,6 +1586,8 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 		CString key; key.Format(L"PlaylistColor%d",i);
 		profile.ReadInt(L"MPC-NX",key,playlistColors[i],-1,0xffffff);
 	}
+	profile.ReadInt(L"MPC-NX",L"FolderDefaults",folderDefaults,0,127);
+	profile.ReadInt(L"MPC-NX",L"FolderSort",folderOrder,0,7);
 	profile.ReadInt(L"MPC-NX", L"showPlaylistSource", showPlaylistSource, 0, 1);
 	profile.ReadInt(L"MPC-NX", L"playlistOpacity", playlistOpacity, 20, 100);
 	profile.ReadInt(L"MPC-NX", L"playlistSnap", playlistSnap, 0, 1);
@@ -1974,6 +1982,8 @@ void CAppSettings::SaveSettings()
 		CString key; key.Format(L"PlaylistColor%d",i);
 		profile.WriteInt(L"MPC-NX",key,playlistColors[i]);
 	}
+	profile.WriteInt(L"MPC-NX",L"FolderDefaults",folderDefaults);
+	profile.WriteInt(L"MPC-NX",L"FolderSort",folderOrder);
 	profile.WriteInt(L"MPC-NX", L"showPlaylistSource", showPlaylistSource);
 	profile.WriteInt(L"MPC-NX", L"playlistOpacity", playlistOpacity);
 	profile.WriteInt(L"MPC-NX", L"playlistSnap", playlistSnap);

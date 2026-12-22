@@ -301,7 +301,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnUpdateCompactABCommand)
 	ON_COMMAND_RANGE(ID_AB_AUTO_TOGGLE, ID_AB_ONLY_TOGGLE, OnCompactABMode)
-	ON_COMMAND_RANGE(ID_NX_THUMB_UP, ID_OPEN_HOTKEY_PREFS, OnNXCommand)
+	ON_COMMAND_RANGE(ID_NX_THUMB_UP, ID_FOLDER_ROOT, OnNXCommand)
 	ON_COMMAND_RANGE(ID_AB_SWITCH_TOGGLE, ID_AB_SWITCH_TOGGLE, OnCompactABMode)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnUpdateCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnUpdateABRepeat)
@@ -18843,7 +18843,7 @@ void CMainFrame::ShowOptions(int idPage)
 	AfxGetAppSettings().iSelectedVideoRenderer=-1;
 	m_optionsWindow=std::make_unique<CPPageSheet>(ResStr(IDS_OPTIONS_CAPTION),this,idPage);
 	m_optionsWindow->modelessOptions=true;
-	if(!m_optionsWindow->Create(this,WS_POPUP|WS_CAPTION|WS_SYSMENU|WS_VISIBLE,WS_EX_DLGMODALFRAME)) {
+	if(!m_optionsWindow->Create(this,WS_POPUP|WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_MAXIMIZEBOX|WS_CLIPCHILDREN,0)) {
 		m_optionsWindow.reset(); return;
 	}
 	m_optionsWindow->RestoreBounds(this);
@@ -22886,6 +22886,11 @@ void CMainFrame::RefreshFullscreenControls()
 
 void CMainFrame::OnNXCommand(UINT id)
 {
+	if(id>=ID_FOLDER_REFRESH && id<=ID_FOLDER_ROOT) {
+		if(id==ID_FOLDER_OPEN && !m_wndPlaylistBar.IsWindowVisible()) ShowControlBarInternal(&m_wndPlaylistBar,TRUE);
+		m_wndPlaylistBar.FolderCommand(id);
+		return;
+	}
 	if(id==ID_OPEN_HOTKEY_PREFS) {
 		ShowOptions(IDD_PPAGEACCELTBL);
 		return;

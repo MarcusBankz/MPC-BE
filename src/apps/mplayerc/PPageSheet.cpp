@@ -343,6 +343,32 @@ BOOL CCompactSettingPrefs::OnInitDialog()
 	return TRUE;
 }
 
+BOOL CFolderPrefs::OnInitDialog()
+{
+	CPPageBase::OnInitDialog();
+	const auto& s=AfxGetAppSettings();
+	for(int i=0;i<7;++i) CheckDlgButton(IDC_FOLDER_OPT0+i,(s.folderDefaults>>i)&1);
+	for(auto name:{L"Title",L"Duration",L"Original order",L"Filename",L"Extension",L"Resolution",L"File size",L"Path"})
+		SendDlgItemMessage(IDC_FOLDER_ORDER,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(name));
+	SendDlgItemMessage(IDC_FOLDER_ORDER,CB_SETCURSEL,s.folderOrder);
+	return TRUE;
+}
+
+BOOL CFolderPrefs::OnCommand(WPARAM w,LPARAM l)
+{
+	if(l && (HIWORD(w)==BN_CLICKED || HIWORD(w)==CBN_SELCHANGE)) SetModified();
+	return CPPageBase::OnCommand(w,l);
+}
+
+BOOL CFolderPrefs::OnApply()
+{
+	auto& s=AfxGetAppSettings();
+	s.folderDefaults=0;
+	for(int i=0;i<7;++i) if(IsDlgButtonChecked(IDC_FOLDER_OPT0+i)) s.folderDefaults|=1<<i;
+	s.folderOrder=std::clamp(int(SendDlgItemMessage(IDC_FOLDER_ORDER,CB_GETCURSEL)),0,7);
+	return CPPageBase::OnApply();
+}
+
 void CCompactPlaylistDockPrefs::SyncDock()
 {
 	if (!GetSafeHwnd()) return;
@@ -775,6 +801,7 @@ CPPageSheet::CPPageSheet(LPCWSTR pszCaption, CWnd* pParentWnd, UINT idPage)
 	AddPage(&m_subSyncPrefs);
 	AddPage(&m_playlistAppearancePrefs);
 	AddPage(&m_playlistDockPrefs);
+	AddPage(&folderPrefs);
 	AddPage(&m_playlistNavPrefs);
 	AddPage(&m_osd);
 	AddPage(&m_osdInfoPrefs);
@@ -890,6 +917,7 @@ BOOL CPPageSheet::OnInitDialog()
 			{ &m_subSyncPrefs, L"Subtitles::Synchronization" },
 			{ &m_playlistAppearancePrefs, L"Playlist::Appearance & Thumbnails" },
 			{ &m_playlistDockPrefs, L"Playlist::Docking & Window Behavior" },
+			{ &folderPrefs,L"Playlist::Folder" },
 			{ &m_playlistNavPrefs, L"Playlist::Navigation & File Handling" },
 			{ &m_osd, L"On-Screen Display::General Behavior & Appearance" },
 			{ &m_osdInfoPrefs, L"On-Screen Display::Displayed Information & Notifications" },
@@ -1036,6 +1064,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEAUDIO, L"Audio renderer | Properties | Dual output" },
 		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Small stereo speakers | Default" },
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Disable Open Disc menu" },
+		{ IDD_PREF_FOLDER,L"Folder playlists | Show folders | Include subfolders | Automatically refresh | Supported media | Folders first | Hide empty folders | Remember last directory | Sort" },
 		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Never Snap | Snap floating playlist to screen edges | Hide playlist in fullscreen" },
 		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Similar files | Next on error | Skip invalid files | Determine duration" },
 		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size | Show tooltips | Show search bar | Playlist View | Thumbnails | Text only | Small | Medium | Large | Custom | Thumbnail size | Text size | Auto-scale text with thumbnails | Automatic text scaling | Horizontal strip | Vertical list | Justified grid | Thumbnail only | Uniform width | Overlays | Filename | Extension | Duration | Always on top | Pin | Opacity | Search all tabs | Source playlist | Playlist colors | Playlist text | Thumbnail information | Thumbnail overlays | Currently playing | Selected item | Selection outline | Text view columns | Filtered tabs | Zoom out to text only | Step | Columns | Resolution | File size | File path" },
@@ -1397,6 +1426,14 @@ static LRESULT CALLBACK PreferenceViewport(HWND page,UINT msg,WPARAM wp,LPARAM l
 	return ::DefSubclassProc(page,msg,wp,lp);
 }
 
+static UINT OptionsDpi(HWND wnd)
+{
+	using DpiFn=UINT (WINAPI*)(HWND);
+	static const auto get=reinterpret_cast<DpiFn>(::GetProcAddress(::GetModuleHandleW(L"user32.dll"),"GetDpiForWindow"));
+	const UINT dpi=get?get(wnd):0;
+	return dpi?dpi:96;
+}
+
 void CPPageSheet::RestoreBounds(CWnd* owner)
 {
 	CenterWindow(owner);
@@ -1404,20 +1441,21 @@ void CPPageSheet::RestoreBounds(CWnd* owner)
 	if(!page || !page->GetSafeHwnd()) return;
 	CRect client,window;
 	GetClientRect(client);
-	originalClient=lastClient=client.Size();
-	page->GetWindowRect(pageArea);
-	ScreenToClient(pageArea);
-	ModifyStyle(0,WS_THICKFRAME|WS_MAXIMIZEBOX,SWP_FRAMECHANGED);
+	optionsDpi=OptionsDpi(m_hWnd);
+	ModifyStyle(0,WS_THICKFRAME|WS_MAXIMIZEBOX|WS_CLIPCHILDREN,SWP_FRAMECHANGED);
 	GetWindowRect(window);
-	GetClientRect(client);
-	minimumWindow=CSize(originalClient.cx+window.Width()-client.Width()+::GetSystemMetrics(SM_CXVSCROLL),
-		window.Height()-pageArea.Height()/3);
-	int x=window.left,y=window.top,w=minimumWindow.cx,h=window.Height();
+	minimumWindow=CSize(1,1);
+	LayoutOptions();
+	int x=window.left,y=window.top,w=std::max<int>(minimumWindow.cx,window.Width()),h=window.Height();
 	auto& profile=AfxGetProfile();
 	profile.ReadInt(L"Options window",L"Left",x,-100000,100000);
 	profile.ReadInt(L"Options window",L"Top",y,-100000,100000);
-	profile.ReadInt(L"Options window",L"Width",w,1,32768);
-	profile.ReadInt(L"Options window",L"Height",h,1,32768);
+	int logicalW=0,logicalH=0;
+	if(profile.ReadInt(L"Options window",L"Width96",logicalW,1,32768) &&
+		profile.ReadInt(L"Options window",L"Height96",logicalH,1,32768)) {
+		w=MulDiv(logicalW,optionsDpi,96);
+		h=MulDiv(logicalH,optionsDpi,96);
+	}
 	CRect desired(x,y,x+w,y+h);
 	MONITORINFO monitor={sizeof(monitor)};
 	if(::GetMonitorInfoW(::MonitorFromRect(desired,MONITOR_DEFAULTTONEAREST),&monitor)) {
@@ -1437,36 +1475,47 @@ void CPPageSheet::LayoutOptions()
 	resizing=true;
 	CRect client;
 	GetClientRect(client);
-	const int dx=client.Width()-lastClient.cx,dy=client.Height()-lastClient.cy;
-	lastClient=client.Size();
-	auto adjust=[&](CWnd* control,int x,int y,int w,int h) {
-		if(!control || !control->GetSafeHwnd() || (!x && !y && !w && !h)) return;
-		CRect rect;
-		control->GetWindowRect(rect);
-		ScreenToClient(rect);
-		control->MoveWindow(rect.left+x,rect.top+y,rect.Width()+w,rect.Height()+h);
+	// Rebuild from the current sheet client rectangle. A DPI transition
+	// can already have moved the children before WM_SIZE reaches MFC.
+	auto px=[&](int n){return MulDiv(n,optionsDpi,96);};
+	const int w=client.Width(),h=client.Height(),gap=px(8),bh=px(26),bw=px(82);
+	const int footer=h-gap-bh, bottom=footer-gap;
+	const int treeWidth=std::clamp(w/4,px(180),px(340));
+	const int left=treeWidth+2*gap;
+	CRect window; GetWindowRect(window);
+	minimumWindow=CSize(px(792)+window.Width()-w,px(390)+window.Height()-h);
+	auto place=[](CWnd* child,int x,int y,int width,int height) {
+		if(child && child->GetSafeHwnd())
+			child->SetWindowPos(nullptr,x,y,std::max(1,width),std::max(1,height),SWP_NOZORDER|SWP_NOACTIVATE);
 	};
-	adjust(GetPageTreeControl(),0,0,0,dy);
-	adjust(GetDlgItem(0xffff),0,0,dx,dy);
-	adjust(&m_revertPage,0,dy,0,0);
-	adjust(&m_sectionSwitch,0,dy,dx,0);
-	for(auto button:{&m_modelessOK,&m_modelessCancel,&m_modelessApply}) adjust(button,dx,dy,0,0);
+	place(&m_preferencesSearch,gap,gap,treeWidth,bh);
+	const int treeY=m_preferencesSearch.GetSafeHwnd()?2*gap+bh:gap;
+	place(GetPageTreeControl(),gap,treeY,treeWidth,bottom-treeY);
+	place(GetDlgItem(0xffff),left,gap,w-left-gap,bottom-gap);
+	place(&m_revertPage,gap,footer,px(124),bh);
+	const int buttons=w-3*(bw+gap);
+	place(&m_sectionSwitch,2*gap+px(124),footer,buttons-3*gap-px(124),bh);
+	place(&m_modelessOK,buttons,footer,bw,bh);
+	place(&m_modelessCancel,buttons+bw+gap,footer,bw,bh);
+	place(&m_modelessApply,buttons+2*(bw+gap),footer,bw,bh);
 	auto page=GetActivePage();
 	if(page && page->GetSafeHwnd()) {
-		CRect view=pageArea;
-		view.right+=client.Width()-originalClient.cx;
-		view.bottom+=client.Height()-originalClient.cy;
+		CRect view(left+gap,gap+px(34),w-2*gap,bottom-gap);
 		HWND wnd=page->GetSafeHwnd();
 		if(!::GetPropW(wnd,L"MPC.Options.ScrollTheme")) {
 			DarkTheme::ThemeScrollbars(wnd,DarkTheme::IsActive());
 			::SetPropW(wnd,L"MPC.Options.ScrollTheme",wnd);
 		}
 		::SetWindowSubclass(wnd,PreferenceViewport,1,0);
-		int content=pageArea.Height();
-		if(page==&m_playlistAppearancePrefs) {
-			CRect units(0,0,0,400);
-			::MapDialogRect(wnd,&units);
-			content=std::max(content,units.Height());
+		CRect units(0,0,296,page==&m_playlistAppearancePrefs?400:264);
+		::MapDialogRect(wnd,&units);
+		int content=units.Height();
+		const int previous=::GetScrollPos(wnd,SB_VERT);
+		for(HWND item=::GetWindow(wnd,GW_CHILD);item;item=::GetWindow(item,GW_HWNDNEXT)) {
+			if(!(::GetWindowLongW(item,GWL_STYLE)&WS_VISIBLE)) continue;
+			CRect bounds; ::GetWindowRect(item,&bounds);
+			::MapWindowPoints(nullptr,wnd,reinterpret_cast<POINT*>(&bounds),2);
+			content=std::max(content,int(bounds.bottom)+previous+gap);
 		}
 		const int height=std::max(1,view.Height());
 		ScrollPreferencePage(wnd,std::min(::GetScrollPos(wnd,SB_VERT),std::max(0,content-height)));
@@ -1482,13 +1531,25 @@ void CPPageSheet::LayoutOptions()
 LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 {
 	if(modelessOptions && GetSafeHwnd()) {
+		if(message==WM_DPICHANGED && lParam && minimumWindow.cx) {
+			optionsDpi=HIWORD(wParam);
+			resizing=true;
+			const CRect suggested=*reinterpret_cast<RECT*>(lParam);
+			auto result=__super::WindowProc(message,wParam,lParam);
+			SetWindowPos(nullptr,suggested.left,suggested.top,suggested.Width(),suggested.Height(),SWP_NOZORDER|SWP_NOACTIVATE);
+			resizing=false;
+			LayoutOptions();
+			QueueFooterRefresh();
+			RedrawWindow(nullptr,nullptr,RDW_FRAME|RDW_INVALIDATE|RDW_ALLCHILDREN);
+			return result;
+		}
 		if(message==WM_DESTROY && minimumWindow.cx && !IsIconic() && !IsZoomed()) {
 			CRect r; GetWindowRect(r);
 			auto& profile=AfxGetProfile();
 			profile.WriteInt(L"Options window",L"Left",r.left);
 			profile.WriteInt(L"Options window",L"Top",r.top);
-			profile.WriteInt(L"Options window",L"Width",r.Width());
-			profile.WriteInt(L"Options window",L"Height",r.Height());
+			profile.WriteInt(L"Options window",L"Width96",MulDiv(r.Width(),96,optionsDpi));
+			profile.WriteInt(L"Options window",L"Height96",MulDiv(r.Height(),96,optionsDpi));
 		}
 		// Reject spurious native dirty messages before they reach the property sheet.
 		// Do not clear previously pending edits when switching pages.
@@ -1621,7 +1682,7 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 	}
 	if (modelessOptions && GetSafeHwnd()) {
 		if(message==WM_SIZE && wParam!=SIZE_MINIMIZED) LayoutOptions();
-		if(message==WM_GETMINMAXINFO && minimumWindow.cx && lParam) {
+		if(message==WM_GETMINMAXINFO && minimumWindow.cx && !resizing && lParam) {
 			auto& size=reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize;
 			size.x=minimumWindow.cx;
 			size.y=minimumWindow.cy;

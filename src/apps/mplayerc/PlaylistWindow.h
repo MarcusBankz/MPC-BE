@@ -5,6 +5,45 @@
 class CPlaylistWindow final : public CFrameWnd
 {
 	CPlayerPlaylistBar& bar;
+	// Register the actual child surfaces too. OLE can resolve a list
+	// or gallery HWND directly while the standalone host is active.
+	class Files final : public COleDropTarget {
+	public:
+		CPlayerPlaylistBar* target=nullptr;
+		bool bound=false;
+		void Bind(CWnd* wnd,CPlayerPlaylistBar& playlist) {
+			target=&playlist;
+			bound=!!Register(wnd);
+		}
+		void Unbind() {
+			if(bound) Revoke();
+			bound=false;
+			target=nullptr;
+		}
+		DROPEFFECT OnDragOver(CWnd*,COleDataObject* data,DWORD,CPoint) override {
+			return target && target->IsStandalone() && !target->ReadOnlyTab() &&
+				data->IsDataAvailable(CF_HDROP)?DROPEFFECT_COPY:DROPEFFECT_NONE;
+		}
+		DROPEFFECT OnDragEnter(CWnd* wnd,COleDataObject* data,DWORD keys,CPoint point) override {
+			return OnDragOver(wnd,data,keys,point);
+		}
+		BOOL OnDrop(CWnd* wnd,COleDataObject* data,DROPEFFECT,CPoint point) override {
+			if(!OnDragOver(wnd,data,0,point)) return FALSE;
+			HGLOBAL copy=data->GetGlobalData(CF_HDROP);
+			if(!copy) return FALSE;
+			auto drop=reinterpret_cast<HDROP>(copy);
+			std::list<CString> names;
+			const UINT count=::DragQueryFileW(drop,UINT_MAX,nullptr,0);
+			for(UINT i=0;i<count;++i) {
+				CString path=GetDragQueryFileName(drop,i);
+				if(!path.IsEmpty()) names.push_back(path);
+			}
+			::GlobalFree(copy);
+			if(names.empty()) return FALSE;
+			target->DropFiles(names);
+			return TRUE;
+		}
+	} listFiles,galleryFiles,barFiles;
 	CFileDropTarget dropTarget;
 	bool registered=false;
 	CControlBar* site=nullptr;
@@ -207,12 +246,20 @@ public:
 		profile.WriteBool(section,L"Borderless",borderless);
 		profile.WriteBool(section,L"Fullscreen",full);
 	}
+	void UnbindFiles() {
+		listFiles.Unbind();
+		galleryFiles.Unbind();
+		barFiles.Unbind();
+	}
 	bool Attach() {
 		site->SetDlgCtrlID(AFX_IDW_DOCKBAR_LEFT);
 		DockControlBar(&bar,AFX_IDW_DOCKBAR_LEFT);
 		if(::GetParent(bar.GetSafeHwnd())!=site->GetSafeHwnd()) return false;
 		// Tell sizecbar to omit its docked gripper and edge trackers.
 		site->SetDlgCtrlID(AFX_IDW_DOCKBAR_FLOAT);
+		barFiles.Bind(&bar,bar);
+		listFiles.Bind(&bar.m_list,bar);
+		galleryFiles.Bind(&bar.gallery,bar);
 		site->ShowWindow(SW_SHOWNA);
 		RecalcLayout();
 		return true;
@@ -286,6 +333,7 @@ protected:
 			return 0;
 		}
 		case WM_DESTROY:
+			UnbindFiles();
 			if(registered) { dropTarget.Revoke(); registered=false; }
 			break;
 		case WM_CLOSE:

@@ -121,6 +121,7 @@ public:
 
 class PlaylistThumbnails;
 struct PlaylistProbe;
+struct FolderScan;
 class OpenMediaData;
 class CMainFrame;
 
@@ -207,6 +208,11 @@ private:
 	void SyncGallery();
 	void DrawOverlay(CDC& dc, CRect box, const CPlaylistItem& item);
 	void NewBasicTab(const CString& name, const CString& source);
+	void AddTabDialog(int kind);
+	void ScanFolders();
+	void EnterFolder(CString path);
+	void ApplyFolder(size_t index);
+	void DrawFolder(CDC& dc,CRect rect,const CPlaylistItem& item);
 	CPlayerListCtrl m_list;
 
 	void ResizeListColumn();
@@ -249,7 +255,7 @@ private:
 	friend class CPlaylistWindow;
 	std::unique_ptr<CPlaylistWindow> standalone;
 	bool detached=false;
-	bool transferring=false;
+	bool transferring=false,resizePending=false;
 	void ToggleManualDock();
 	void SelectManualDock(CPoint point);
 
@@ -299,6 +305,13 @@ private:
 		unsigned id = 0;               // unique id
 		WORD sort = 0;                 // sorted flag
 
+		CString root,location;
+		int folderFlags=0;
+		ULONGLONG nextScan=0;
+		bool unavailable=false;
+		std::shared_ptr<FolderScan> scan, snapshot;
+		bool Folder() const { return type==PL_EXPLORER && !root.IsEmpty(); }
+		bool Browser() const { return type==PL_BASIC || Folder(); }
 		std::vector<file_data_t> directory;
 		std::vector<file_data_t> files;
 	};
@@ -417,6 +430,8 @@ public:
 	void ShowStandalone(bool visible);
 	void ShutdownStandalone();
 	void WindowCommand(UINT command);
+	void FolderCommand(UINT command);
+	bool ReadOnlyTab() const { return m_nCurPlayListIndex<m_tabs.size() && m_tabs[m_nCurPlayListIndex].Folder(); }
 	void AttachWindowMenu(CMenu& menu);
 	void SavePresentation();
 	bool ManualDockOnly() const override { return m_neverSnap; }

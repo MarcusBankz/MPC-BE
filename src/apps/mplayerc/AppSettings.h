@@ -760,6 +760,7 @@ public:
 	int playlistOpacity = 100;
 	int captionScale = 100;
 	int showPlaylistSource = 1;
+	int folderDefaults=93, folderOrder=3;
 	enum PlaylistInk { ListText, ThumbInfo, OverlayText, PlayingText, SelectedText, SelectionBorder, InkCount };
 	std::array<int,InkCount> playlistColors{{-1,-1,-1,-1,-1,-1}};
 	COLORREF PlaylistColor(int slot,COLORREF fallback) const {

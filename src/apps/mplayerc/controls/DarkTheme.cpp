@@ -2099,11 +2099,75 @@ namespace DarkTheme
 		g_bAppAllowed = false;
 	}
 
+	// Keep native range, tracking, keyboard and accessibility behavior.
+	// Some Windows builds leave non-client bars light on custom classes.
+	static LRESULT CALLBACK ScrollbarPaint(HWND wnd,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR)
+	{
+		if(msg==WM_NCDESTROY) ::RemoveWindowSubclass(wnd,ScrollbarPaint,id);
+		const auto result=::DefSubclassProc(wnd,msg,wp,lp);
+		switch(msg) {
+		case WM_NCPAINT: case WM_PAINT: case WM_NCMOUSEMOVE: case WM_NCMOUSELEAVE:
+		case WM_VSCROLL: case WM_HSCROLL: case WM_MOUSEWHEEL: case WM_NCLBUTTONDOWN:
+			break;
+		default: return result;
+		}
+		if(!::IsWindowVisible(wnd)) return result;
+		const auto style=::GetWindowLongW(wnd,GWL_STYLE);
+		if(!(style&(WS_VSCROLL|WS_HSCROLL))) return result;
+		CRect bounds; ::GetWindowRect(wnd,&bounds);
+		HDC hdc=::GetWindowDC(wnd);
+		if(!hdc) return result;
+		auto dc=CDC::FromHandle(hdc);
+		CPoint cursor; ::GetCursorPos(&cursor);
+		for(bool vertical:{false,true}) {
+			if(!(style&(vertical?WS_VSCROLL:WS_HSCROLL))) continue;
+			SCROLLBARINFO si={sizeof(si)};
+			if(!::GetScrollBarInfo(wnd,vertical?OBJID_VSCROLL:OBJID_HSCROLL,&si) ||
+				(si.rgstate[0]&STATE_SYSTEM_INVISIBLE)) continue;
+			CRect track=si.rcScrollBar;
+			const bool hot=track.PtInRect(cursor);
+			track.OffsetRect(-bounds.left,-bounds.top);
+			if(track.IsRectEmpty()) continue;
+			const int saved=dc->SaveDC();
+			dc->IntersectClipRect(track);
+			dc->FillSolidRect(track,RGB(30,31,35));
+			CRect thumb=track;
+			if(vertical) { thumb.top+=si.xyThumbTop; thumb.bottom=track.top+si.xyThumbBottom; }
+			else { thumb.left+=si.xyThumbTop; thumb.right=track.left+si.xyThumbBottom; }
+			thumb.DeflateRect(3,3);
+			if(!thumb.IsRectEmpty() && !(si.rgstate[0]&STATE_SYSTEM_UNAVAILABLE))
+				dc->FillSolidRect(thumb,hot?RGB(163,160,174):RGB(104,104,116));
+			if(si.dxyLineButton>0) {
+				CPen pen(PS_SOLID,1,RGB(180,180,189));
+				auto old=dc->SelectObject(&pen);
+				for(int dir:{-1,1}) {
+					auto p=track.CenterPoint();
+					const int d=si.dxyLineButton/2;
+					if(vertical) {
+						p.y=dir<0?track.top+d:track.bottom-d;
+						dc->MoveTo(p.x-3,p.y-dir); dc->LineTo(p.x,p.y+2*dir); dc->LineTo(p.x+3,p.y-dir);
+					} else {
+						p.x=dir<0?track.left+d:track.right-d;
+						dc->MoveTo(p.x-dir,p.y-3); dc->LineTo(p.x+2*dir,p.y); dc->LineTo(p.x-dir,p.y+3);
+					}
+				}
+				dc->SelectObject(old);
+			}
+			dc->RestoreDC(saved);
+		}
+		::ReleaseDC(wnd,hdc);
+		return result;
+	}
+
 	void ThemeScrollbars(HWND wnd,bool dark) {
 		if(!wnd) return;
 		LoadApi();
 		if(g_bApiOk && pAllowDarkModeForWindow) pAllowDarkModeForWindow(wnd,dark);
 		SetWindowTheme(wnd,dark?L"DarkMode_Explorer":nullptr,nullptr);
+		HIGHCONTRASTW hc={sizeof(hc)};
+		if(::SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof(hc),&hc,0) && (hc.dwFlags&HCF_HIGHCONTRASTON)) dark=false;
+		if(dark) ::SetWindowSubclass(wnd,ScrollbarPaint,0x753,0);
+		else ::RemoveWindowSubclass(wnd,ScrollbarPaint,0x753);
 	}
 
 	void EnableForWindow(HWND hWnd) {

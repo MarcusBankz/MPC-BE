@@ -20,6 +20,8 @@
 
 #include "stdafx.h"
 #include "PlaylistNameDlg.h"
+#include "MainFrm.h"
+#include <afxdlgs.h>
 #include "controls/DarkTheme.h"
 
 IMPLEMENT_DYNAMIC(CPlaylistNameDlg, CCmdUIDialog)
@@ -48,12 +50,13 @@ BOOL CPlaylistNameDlg::OnInitDialog()
 
 	if(addMode) {
 		SetWindowTextW(L"Add Playlist");
+		SetDlgItemText(IDOK,L"Add");
 		CRect window,edit;
 		GetWindowRect(window);
 		m_namectrl.GetWindowRect(edit);
 		ScreenToClient(edit);
 		const int row=edit.Height()+8;
-		const int extra=2*row;
+		const int extra=5*row;
 		SetWindowPos(nullptr,0,0,window.Width(),window.Height()+extra,SWP_NOMOVE|SWP_NOZORDER);
 		for(CWnd* child=GetWindow(GW_CHILD);child;child=child->GetNextWindow()) {
 			CRect r; child->GetWindowRect(r); ScreenToClient(r);
@@ -64,7 +67,8 @@ BOOL CPlaylistNameDlg::OnInitDialog()
 		kind.SetFont(GetFont());
 		kind.AddString(L"General Playlist");
 		kind.AddString(L"Existing Playlist");
-		kind.SetCurSel(existing?1:0);
+		kind.AddString(L"Folder");
+		kind.SetCurSel(folder?2:existing?1:0);
 		edit.OffsetRect(0,row);
 		int split=edit.right-4*edit.Height();
 		file.CreateEx(WS_EX_CLIENTEDGE,L"EDIT",L"",style|ES_READONLY|ES_AUTOHSCROLL,
@@ -72,6 +76,14 @@ BOOL CPlaylistNameDlg::OnInitDialog()
 		file.SetFont(GetFont());
 		browse.Create(L"Browse...",style|BS_PUSHBUTTON,CRect(split,edit.top,edit.right,edit.bottom),this,0x7E53);
 		browse.SetFont(GetFont());
+		flags=AfxGetAppSettings().folderDefaults;
+		const wchar_t* labels[]={L"Show folders",L"Include files from subfolders",L"Automatically refresh"};
+		for(int i=0;i<3;++i) {
+			edit.OffsetRect(0,row);
+			choices[i].Create(labels[i],WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,edit,this,0x7E54+i);
+			choices[i].SetFont(GetFont());
+			choices[i].SetCheck((flags>>i)&1);
+		}
 		OnKind();
 	}
 	DarkTheme::ThemeDialog(GetSafeHwnd());
@@ -89,19 +101,41 @@ void CPlaylistNameDlg::OnUpdateOk(CCmdUI *pCmdUI)
 {
 	UpdateData();
 
-	pCmdUI->Enable(!m_name.IsEmpty() && (!existing || !path.IsEmpty()));
+	pCmdUI->Enable(!m_name.IsEmpty() && (!(existing || folder) || !path.IsEmpty()));
 }
 
 void CPlaylistNameDlg::OnKind()
 {
+	folder=kind.GetCurSel()==2;
 	existing=kind.GetCurSel()==1;
-	file.EnableWindow(existing);
-	browse.EnableWindow(existing);
-	file.SetWindowTextW(existing?path.GetString():L"");
+	path.Empty();
+	for(auto& choice:choices) choice.ShowWindow(folder?SW_SHOWNA:SW_HIDE);
+	file.EnableWindow(existing || folder);
+	browse.EnableWindow(existing || folder);
+	file.SetWindowTextW(L"");
+}
+
+void CPlaylistNameDlg::OnOK()
+{
+	if(addMode && (folder || existing) && path.IsEmpty()) return;
+	if(folder) {
+		flags&=~7;
+		for(int i=0;i<3;++i) if(choices[i].GetCheck()) flags|=1<<i;
+	}
+	__super::OnOK();
 }
 
 void CPlaylistNameDlg::OnBrowse()
 {
+	if(folder) {
+		CFolderPickerDialog picker(nullptr,OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR,this);
+		if(picker.DoModal()!=IDOK) return;
+		path=picker.GetPathName();
+		file.SetWindowTextW(path);
+		CString label=path; label.TrimRight(L"\\");
+		m_namectrl.SetWindowTextW(label.Mid(label.ReverseFind(L'\\')+1));
+		return;
+	}
 	CFileDialog dlg(TRUE,nullptr,nullptr,OFN_FILEMUSTEXIST|OFN_HIDEREADONLY|OFN_NOCHANGEDIR,
 		L"Saved playlists|*.mpcpl;*.m3u;*.m3u8;*.pls;*.asx;*.dpl||",this);
 	if(dlg.DoModal()!=IDOK) return;

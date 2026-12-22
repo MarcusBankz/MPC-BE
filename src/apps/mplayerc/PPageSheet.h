@@ -59,6 +59,13 @@ protected:
 private:
 	bool m_loading = false;
 };
+class CFolderPrefs : public CPPageBase {
+public:
+	CFolderPrefs():CPPageBase(IDD_PREF_FOLDER) {}
+	BOOL OnInitDialog() override;
+	BOOL OnCommand(WPARAM w,LPARAM l) override;
+	BOOL OnApply() override;
+};
 class CCompactPlaylistDockPrefs : public CPPageBase {
 public:
 	CCompactPlaylistDockPrefs() : CPPageBase(IDD_PREF_PLAYLIST_DOCK) {}
@@ -176,6 +183,7 @@ private:
 	CCompactSettingPrefs m_videoNavPrefs{IDD_PREF_VIDEO_NAV};
 	CCompactSettingPrefs m_playlistNavPrefs{IDD_PREF_PLAYLIST_NAV};
 	CCompactPlaylistDockPrefs m_playlistDockPrefs;
+	CFolderPrefs folderPrefs;
 
 	CPPageCapture         m_tuner;
 	CPPageYoutube         m_youtube;
@@ -233,8 +241,8 @@ public:
 	void RefreshSubtitleDependencies();
 	BOOL PreTranslateMessage(MSG* msg) override;
 private:
-	CSize originalClient{0,0}, lastClient{0,0}, minimumWindow{0,0};
-	CRect pageArea{0,0,0,0};
+	CSize minimumWindow{0,0};
+	UINT optionsDpi=96;
 	bool resizing=false;
 	void LayoutOptions();
 	CButton m_modelessOK, m_modelessCancel, m_modelessApply;
