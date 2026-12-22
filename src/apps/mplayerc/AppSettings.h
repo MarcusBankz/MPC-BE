@@ -304,6 +304,25 @@ class wmcmd : public ACCEL
 public:
 	DWORD dwname;
 	UINT appcmd;
+	ACCEL extraKeys[2] = {};
+	ACCEL& KeySlot(int slot) { return slot == 0 ? static_cast<ACCEL&>(*this) : extraKeys[slot - 1]; }
+	const ACCEL& KeySlot(int slot) const { return slot == 0 ? static_cast<const ACCEL&>(*this) : extraKeys[slot - 1]; }
+	bool MatchesKey(WORD code, BYTE mods) const {
+		if (!code) return false;
+		for (int slot = 0; slot < 3; ++slot) {
+			const auto& a = KeySlot(slot);
+			if (a.key == code && (a.fVirt & (FCONTROL | FSHIFT | FALT)) == (mods & (FCONTROL | FSHIFT | FALT))) return true;
+		}
+		return false;
+	}
+	void AppendAccelerators(std::vector<ACCEL>& out) const {
+		for (int slot = 0; slot < 3; ++slot) {
+			auto a = KeySlot(slot);
+			if (!a.key) continue;
+			a.cmd = cmd;
+			out.push_back(a);
+		}
+	}
 	enum {
 		NONE,
 		LDOWN,
@@ -364,6 +383,7 @@ public:
 
 	void Restore() {
 		*(ACCEL*)this = backup_accel;
+		extraKeys[0] = extraKeys[1] = ACCEL{};
 		appcmd  = backup_appcmd;
 		mouse   = backup_mouse;
 		mouseFS = backup_mouseFS;
@@ -520,7 +540,7 @@ public:
 	CString			strWinLircAddr;
 	CWinLircClient	WinLircClient;
 	bool			bGlobalMedia;
-	int				AccelTblColWidths[6];
+	int				AccelTblColWidths[8];
 
 	// Mouse
 	UINT			nMouseLeftClick;

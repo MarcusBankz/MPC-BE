@@ -37,6 +37,8 @@ private:
 	enum {
 		COL_CMD,
 		COL_KEY,
+		COL_KEY2,
+		COL_KEY3,
 		COL_ID,
 		COL_APPCMD,
 		COL_RMCMD,

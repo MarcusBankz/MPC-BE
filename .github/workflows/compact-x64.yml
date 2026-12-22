@@ -1,7 +1,7 @@
 name: Compact x64 build
 on:
   push:
-    branches: [compact-custom, compact-ab-v2, preferences-v2.1, mpc-nx-v2.1.1-port-develop]
+    branches: [compact-custom, compact-ab-v2, preferences-v2.1, mpc-nx-v2.1.1-port-develop, mpc-nx-hotkey-accelerator]
   workflow_dispatch:
 permissions:
   contents: read
@@ -67,16 +67,16 @@ jobs:
           if (!$exe) { throw 'Player executable missing' }
           New-Item -ItemType Directory -Force artifacts | Out-Null
           # Preserve existing portable settings during A/B test builds.
-          if ($env:GITHUB_REF_NAME -in @('compact-ab-v2', 'preferences-v2.1', 'mpc-nx-v2.1.1-port-develop')) {
+          if ($env:GITHUB_REF_NAME -in @('compact-ab-v2', 'preferences-v2.1', 'mpc-nx-v2.1.1-port-develop', 'mpc-nx-hotkey-accelerator')) {
             Get-ChildItem $exe.DirectoryName -Recurse -File -Filter 'mpc-be64.ini' | Remove-Item -Force
           } else {
             New-Item -ItemType File -Force (Join-Path $exe.DirectoryName 'mpc-be64.ini') | Out-Null
           }
           Copy-Item -Path "$($exe.DirectoryName)\*" -Destination artifacts -Recurse -Force
-          if ($env:GITHUB_REF_NAME -in @('compact-ab-v2', 'preferences-v2.1', 'mpc-nx-v2.1.1-port-develop') -and (Get-ChildItem artifacts -Recurse -File -Filter 'mpc-be64.ini')) { throw 'Test package contains a settings file' }
+          if ($env:GITHUB_REF_NAME -in @('compact-ab-v2', 'preferences-v2.1', 'mpc-nx-v2.1.1-port-develop', 'mpc-nx-hotkey-accelerator') -and (Get-ChildItem artifacts -Recurse -File -Filter 'mpc-be64.ini')) { throw 'Test package contains a settings file' }
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref_name == 'mpc-nx-v2.1.1-port-develop' && 'MPC-NX v2.1.1 Portable' || github.ref_name == 'preferences-v2.1' && 'MPC-BE x64 - Preferences development checkpoint' || 'MPC-BE 1.9.3 x64 - Custom V2.0.6.7' }}
+          name: ${{ github.ref_name == 'mpc-nx-hotkey-accelerator' && 'MPC-NX Hotkey Accelerator Portable' || github.ref_name == 'mpc-nx-v2.1.1-port-develop' && 'MPC-NX v2.1.1 Portable' || github.ref_name == 'preferences-v2.1' && 'MPC-BE x64 - Preferences development checkpoint' || 'MPC-BE 1.9.3 x64 - Custom V2.0.6.7' }}
           path: artifacts/
           include-hidden-files: true
           if-no-files-found: error

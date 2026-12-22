@@ -166,19 +166,18 @@ BOOL CPPageAccelTbl::PreTranslateMessage(MSG* pMsg)
 
 void CPPageAccelTbl::UpdateKeyDupFlags()
 {
-	for (int row = 0; row < m_list.GetItemCount(); row++) {
-		auto itemData = (ITEMDATA*)m_list.GetItemData(row);
-		const wmcmd& wc = m_wmcmds[itemData->index];
-
-		itemData->flag &= ~DUP_KEY;
-
-		if (wc.key) {
-			for (size_t j = 0; j < m_wmcmds.size(); j++) {
-				if (itemData->index == j) { continue; }
-
-				if (wc.key == m_wmcmds[j].key && (wc.fVirt & (FCONTROL | FALT | FSHIFT)) == (m_wmcmds[j].fVirt & (FCONTROL | FALT | FSHIFT))) {
-					itemData->flag |= DUP_KEY;
-					break;
+	for (int row = 0; row < m_list.GetItemCount(); ++row) {
+		auto item = (ITEMDATA*)m_list.GetItemData(row);
+		item->flag &= ~DUP_KEY;
+		const auto& wc = m_wmcmds[item->index];
+		for (int slot = 0; slot < 3; ++slot) {
+			const auto& a = wc.KeySlot(slot);
+			if (!a.key) continue;
+			for (size_t j = 0; j < m_wmcmds.size(); ++j) {
+				for (int other = 0; other < 3; ++other) {
+					if (j == item->index && slot == other) continue;
+					const auto& b = m_wmcmds[j].KeySlot(other);
+					if (a.key == b.key && (a.fVirt & (FCONTROL | FALT | FSHIFT)) == (b.fVirt & (FCONTROL | FALT | FSHIFT))) item->flag |= DUP_KEY;
 				}
 			}
 		}
@@ -616,7 +615,9 @@ BOOL CPPageAccelTbl::OnInitDialog()
 		}
 
 		m_list.InsertColumn(COL_CMD, ResStr(IDS_AG_COMMAND), LVCFMT_LEFT);
-		m_list.InsertColumn(COL_KEY, ResStr(IDS_AG_KEY), LVCFMT_LEFT);
+		m_list.InsertColumn(COL_KEY, ResStr(IDS_AG_KEY) + L" 1", LVCFMT_LEFT);
+		m_list.InsertColumn(COL_KEY2, ResStr(IDS_AG_KEY) + L" 2", LVCFMT_LEFT);
+		m_list.InsertColumn(COL_KEY3, ResStr(IDS_AG_KEY) + L" 3", LVCFMT_LEFT);
 		m_list.InsertColumn(COL_ID, L"ID", LVCFMT_LEFT);
 		m_list.InsertColumn(COL_APPCMD, ResStr(IDS_AG_APP_COMMAND), LVCFMT_LEFT);
 		m_list.InsertColumn(COL_RMCMD, L"RemoteCmd", LVCFMT_LEFT);
@@ -669,10 +670,8 @@ BOOL CPPageAccelTbl::OnApply()
 
 	s.wmcmds = m_wmcmds;
 
-	std::vector<ACCEL> Accel(m_wmcmds.size());
-	for (size_t i = 0; i < Accel.size(); i++) {
-		Accel[i] = m_wmcmds[i];
-	}
+	std::vector<ACCEL> Accel;
+	for (const auto& wc : m_wmcmds) wc.AppendAccelerators(Accel);
 	if (s.hAccel) {
 		DestroyAcceleratorTable(s.hAccel);
 	}
@@ -734,7 +733,7 @@ void CPPageAccelTbl::OnBeginlabeleditList(NMHDR* pNMHDR, LRESULT* pResult)
 		return;
 	}
 
-	if (pItem->iSubItem == COL_KEY || pItem->iSubItem == COL_APPCMD
+	if ((pItem->iSubItem >= COL_KEY && pItem->iSubItem <= COL_KEY3) || pItem->iSubItem == COL_APPCMD
 			|| pItem->iSubItem == COL_RMCMD || pItem->iSubItem == COL_RMREPCNT) {
 		*pResult = TRUE;
 	}
@@ -761,21 +760,24 @@ void CPPageAccelTbl::OnDolabeleditList(NMHDR* pNMHDR, LRESULT* pResult)
 	int nSel = -1;
 
 	switch (pItem->iSubItem) {
-		case COL_KEY: {
+		case COL_KEY:
+		case COL_KEY2:
+		case COL_KEY3: {
+			const auto& a = wc.KeySlot(pItem->iSubItem - COL_KEY);
 			m_list.ShowInPlaceWinHotkey(pItem->iItem, pItem->iSubItem);
 			CWinHotkeyCtrl* pWinHotkey = (CWinHotkeyCtrl*)m_list.GetDlgItem(IDC_WINHOTKEY1);
 			UINT cod = 0, mod = 0;
 
-			if (wc.fVirt & FALT) {
+			if (a.fVirt & FALT) {
 				mod |= MOD_ALT;
 			}
-			if (wc.fVirt & FCONTROL) {
+			if (a.fVirt & FCONTROL) {
 				mod |= MOD_CONTROL;
 			}
-			if (wc.fVirt & FSHIFT) {
+			if (a.fVirt & FSHIFT) {
 				mod |= MOD_SHIFT;
 			}
-			cod = wc.key;
+			cod = a.key;
 			pWinHotkey->SetWinHotkey(cod, mod);
 			break;
 		}
@@ -814,19 +816,23 @@ void CPPageAccelTbl::OnEndlabeleditList(NMHDR* pNMHDR, LRESULT* pResult)
 	wmcmd& wc = m_wmcmds[itemData->index];
 
 	switch (pItem->iSubItem) {
-		case COL_KEY: {
+		case COL_KEY:
+		case COL_KEY2:
+		case COL_KEY3: {
+			auto& a = wc.KeySlot(pItem->iSubItem - COL_KEY);
 			UINT cod, mod;
 			CWinHotkeyCtrl* pWinHotkey = (CWinHotkeyCtrl*)m_list.GetDlgItem(IDC_WINHOTKEY1);
 			pWinHotkey->GetWinHotkey(&cod, &mod);
-			wc.fVirt = 0;
-			if (mod & MOD_ALT)     { wc.fVirt |= FALT; }
-			if (mod & MOD_CONTROL) { wc.fVirt |= FCONTROL; }
-			if (mod & MOD_SHIFT)   { wc.fVirt |= FSHIFT; }
-			wc.fVirt |= FVIRTKEY;
-			wc.key = cod;
+			a.fVirt = 0;
+			if (mod & MOD_ALT)     { a.fVirt |= FALT; }
+			if (mod & MOD_CONTROL) { a.fVirt |= FCONTROL; }
+			if (mod & MOD_SHIFT)   { a.fVirt |= FSHIFT; }
+			a.fVirt |= FVIRTKEY;
+			a.key = WORD(cod);
+			a.cmd = wc.cmd;
 			CString str;
 			HotkeyToString(cod, mod, str);
-			m_list.SetItemText(pItem->iItem, COL_KEY, str);
+			m_list.SetItemText(pItem->iItem, pItem->iSubItem, str);
 			*pResult = TRUE;
 			UpdateKeyDupFlags();
 		}
@@ -881,7 +887,7 @@ void CPPageAccelTbl::OnCustomdrawList( NMHDR* pNMHDR, LRESULT* pResult )
 		auto dup = itemData->flag;
 
 		const bool isDup = (pLVCD->iSubItem == COL_CMD && dup
-				|| pLVCD->iSubItem == COL_KEY && (dup & DUP_KEY)
+				|| (pLVCD->iSubItem >= COL_KEY && pLVCD->iSubItem <= COL_KEY3) && (dup & DUP_KEY)
 				|| pLVCD->iSubItem == COL_APPCMD && (dup & DUP_APPCMD)
 				|| pLVCD->iSubItem == COL_RMCMD && (dup & DUP_RMCMD));
 
@@ -982,6 +988,12 @@ void CPPageAccelTbl::SetupList()
 		repcnt.Format(L"%d", wc.rmrepcnt);
 
 		m_list.SetItemText(row, COL_KEY, hotkey);
+		for (int slot = 1; slot < 3; ++slot) {
+			CString label;
+			const auto& a = wc.KeySlot(slot);
+			if (a.key) HotkeyModToString(a.key, a.fVirt, label);
+			m_list.SetItemText(row, COL_KEY + slot, label);
+		}
 		m_list.SetItemText(row, COL_ID, id);
 		m_list.SetItemText(row, COL_APPCMD, MakeAppCommandLabel(wc.appcmd));
 		m_list.SetItemText(row, COL_RMCMD, CString(wc.rmcmd));
@@ -1049,11 +1061,17 @@ void CPPageAccelTbl::FilterList()
 
 			CString hotkey, id, name;
 
-			HotkeyModToString(wc.key, wc.fVirt, hotkey); hotkey.MakeLower();
+			for (int slot = 0; slot < 3; ++slot) {
+				const auto& a = wc.KeySlot(slot);
+				CString label;
+				if (a.key) HotkeyModToString(a.key, a.fVirt, label);
+				hotkey += L" " + label;
+			}
+			hotkey.MakeLower();
 			id.Format(L"%d", wc.cmd);
 			name = wc.GetName(); LowerCase(name);
 
-			if (searchKey ? (wc.key==searchKey && (wc.fVirt&(FCONTROL|FSHIFT|FALT))==searchMods)
+			if (searchKey ? wc.MatchesKey(searchKey, searchMods)
 				: (name.Find(filter) != -1 || hotkey.Find(filter) != -1 || id.Find(filter) != -1)) {
 				int row = m_list.InsertItem(m_list.GetItemCount(), wc.GetName(), COL_CMD);
 				auto itemData = std::make_unique<ITEMDATA>();

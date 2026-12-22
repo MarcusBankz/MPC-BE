@@ -1313,7 +1313,7 @@ protected:
 		if(msg->message==WM_KEYDOWN || msg->message==WM_SYSKEYDOWN) {
 			const BYTE mods=(GetKeyState(VK_CONTROL)<0?FCONTROL:0)|(GetKeyState(VK_SHIFT)<0?FSHIFT:0)|(GetKeyState(VK_MENU)<0?FALT:0);
 			for(const auto& cmd:AfxGetAppSettings().wmcmds) {
-				if((cmd.cmd==ID_AB_MANAGER || cmd.cmd==ID_AB_SAVE || cmd.cmd==ID_AB_PREVIOUS || cmd.cmd==ID_AB_NEXT || cmd.cmd==ID_AB_AUTO_TOGGLE || cmd.cmd==ID_AB_ONLY_TOGGLE || cmd.cmd==ID_AB_SWITCH_TOGGLE || cmd.cmd==ID_NX_IGNORE_TRANSFORM || (cmd.cmd>=ID_NX_SET_TRANSFORM && cmd.cmd<=ID_NX_PIN_CONTROLS)) && cmd.key==msg->wParam && (cmd.fVirt&(FCONTROL|FSHIFT|FALT))==mods) {
+				if((cmd.cmd==ID_AB_MANAGER || cmd.cmd==ID_AB_SAVE || cmd.cmd==ID_AB_PREVIOUS || cmd.cmd==ID_AB_NEXT || cmd.cmd==ID_AB_AUTO_TOGGLE || cmd.cmd==ID_AB_ONLY_TOGGLE || cmd.cmd==ID_AB_SWITCH_TOGGLE || cmd.cmd==ID_NX_IGNORE_TRANSFORM || (cmd.cmd>=ID_NX_SET_TRANSFORM && cmd.cmd<=ID_NX_PIN_CONTROLS)) && cmd.MatchesKey(WORD(msg->wParam), mods)) {
 					if(!(msg->lParam&(1L<<30))) frame->PostMessageW(WM_COMMAND,cmd.cmd);
 					return TRUE;
 				}

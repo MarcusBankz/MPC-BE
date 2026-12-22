@@ -1317,9 +1317,16 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 		}
 	}
 
-	std::vector<ACCEL> Accel(wmcmds.size());
-	for (size_t i = 0; i < Accel.size(); i++) {
-		Accel[i] = wmcmds[i];
+	std::vector<ACCEL> Accel;
+	for (auto& wc : wmcmds) {
+		CString name, value;
+		name.Format(L"CommandExtra%u", unsigned(wc.cmd));
+		unsigned k1 = 0, m1 = 0, k2 = 0, m2 = 0;
+		if (profile.ReadString(IDS_R_COMMANDS, name, value) && swscanf_s(value, L"%x %x %x %x", &k1, &m1, &k2, &m2) == 4) {
+			if (k1 <= 255) wc.extraKeys[0] = ACCEL{BYTE(FVIRTKEY | FNOINVERT | (m1 & (FALT | FSHIFT | FCONTROL))), WORD(k1), wc.cmd};
+			if (k2 <= 255) wc.extraKeys[1] = ACCEL{BYTE(FVIRTKEY | FNOINVERT | (m2 & (FALT | FSHIFT | FCONTROL))), WORD(k2), wc.cmd};
+		}
+		wc.AppendAccelerators(Accel);
 	}
 	hAccel = HandlerForCreateAcceleratorTable(Accel);
 
@@ -1677,15 +1684,15 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	// Option window
 	profile.ReadUInt(IDS_R_DLG_OPTIONS, IDS_RS_LASTUSEDPAGE, nLastUsedPage);
 	if (profile.ReadString(IDS_R_DLG_OPTIONS, IDS_R_ACCELCOLWIDTHS, str)) {
-		int ret = swscanf_s(str, L"%d;%d;%d;%d;%d;%d",
-			&AccelTblColWidths[0],
-			&AccelTblColWidths[1],
-			&AccelTblColWidths[2],
-			&AccelTblColWidths[3],
-			&AccelTblColWidths[4],
-			&AccelTblColWidths[5]
-		);
-		if (ret != std::size(AccelTblColWidths)) {
+		int widths[8] = {};
+		int ret = swscanf_s(str, L"%d;%d;%d;%d;%d;%d;%d;%d", &widths[0], &widths[1], &widths[2], &widths[3], &widths[4], &widths[5], &widths[6], &widths[7]);
+		if (ret == 6) {
+			AccelTblColWidths[0] = widths[0]; AccelTblColWidths[1] = widths[1];
+			AccelTblColWidths[2] = AccelTblColWidths[3] = 0;
+			for (int i = 2; i < 6; ++i) AccelTblColWidths[i + 2] = widths[i];
+		} else if (ret == 8) {
+			std::copy(std::begin(widths), std::end(widths), AccelTblColWidths);
+		} else {
 			ZeroMemory(AccelTblColWidths, sizeof(AccelTblColWidths));
 		}
 	}
@@ -2029,6 +2036,12 @@ void CAppSettings::SaveSettings()
 	profile.DeleteSection(IDS_R_COMMANDS);
 	unsigned n = 0;
 	for (const auto& wc : wmcmds) {
+		if (wc.extraKeys[0].key || wc.extraKeys[1].key) {
+			CString name, value;
+			name.Format(L"CommandExtra%u", unsigned(wc.cmd));
+			value.Format(L"%x %x %x %x", unsigned(wc.extraKeys[0].key), unsigned(wc.extraKeys[0].fVirt), unsigned(wc.extraKeys[1].key), unsigned(wc.extraKeys[1].fVirt));
+			profile.WriteString(IDS_R_COMMANDS, name, value);
+		}
 		if (wc.IsModified()) {
 			str.Format(L"CommandMod%u", n);
 			CString str2;

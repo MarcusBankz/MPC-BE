@@ -387,8 +387,8 @@ WORD AssignedKeyToCmd(UINT keyValue)
 	CAppSettings& s = AfxGetAppSettings();
 
 	for (const auto& wc : s.wmcmds) {
-		if (wc.key == keyValue) {
-			return wc.cmd;
+		for (int slot = 0; slot < 3; ++slot) {
+			if (wc.KeySlot(slot).key == keyValue) return wc.cmd;
 		}
 	}
 
