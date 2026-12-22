@@ -126,10 +126,113 @@ void CPlayerBar::OnWindowPosChanged(WINDOWPOS* lpwndpos)
 	ThemeMiniFrame(false);
 }
 
+// Mini-frame coordinates include the non-client border. Keep the system
+// buttons and a caption drag area free, including at narrow widths.
+struct PlaylistCaption {
+	CRect slider, pin;
+	CPoint origin;
+	explicit PlaylistCaption(HWND frame) {
+		CRect bounds;
+		::GetWindowRect(frame,&bounds);
+		origin=bounds.TopLeft();
+		POINT pt={};
+		::ClientToScreen(frame,&pt);
+		const int border=std::max(0,int(pt.x-origin.x));
+		const int bottom=int(pt.y-origin.y);
+		const int size=std::max(1,bottom-border);
+		const int right=bounds.Width()-border-3*size;
+		pin.SetRect(right-size,border,right,bottom);
+		slider.SetRect(std::max(2*size,right-6*size),border,pin.left-4,bottom);
+		if(pin.left<2*size || size<10) pin.SetRectEmpty();
+		if(pin.IsRectEmpty() || slider.Width()<size*2) slider.SetRectEmpty();
+	}
+	void Draw(HWND frame) const {
+		if(pin.IsRectEmpty()) return;
+		HDC h=::GetWindowDC(frame);
+		if(!h) return;
+		auto dc=CDC::FromHandle(h);
+		const auto& s=AfxGetAppSettings();
+		const COLORREF bg=DarkTheme::IsActive()?RGB(34,35,40) : ::GetSysColor(COLOR_ACTIVECAPTION);
+		const COLORREF ink=DarkTheme::IsActive()?RGB(222,222,229) : ::GetSysColor(COLOR_CAPTIONTEXT);
+		const COLORREF accent=RGB(181,99,255);
+		dc->FillSolidRect(pin,bg);
+		auto c=pin.CenterPoint();
+		const int a=std::max(2,pin.Height()/5);
+		const auto color=s.playlistPinned?accent:ink;
+		dc->FillSolidRect(c.x-a,c.y-a-2,2*a,2,color);
+		dc->FillSolidRect(c.x-a/2,c.y-a,a,a+1,color);
+		dc->FillSolidRect(c.x-a-1,c.y,2*a+2,2,color);
+		dc->FillSolidRect(c.x-1,c.y+2,2,a,color);
+		if(!slider.IsRectEmpty()) {
+			dc->FillSolidRect(slider,bg);
+			const int x=slider.left+4+MulDiv(slider.Width()-8,s.playlistOpacity-20,80);
+			dc->FillSolidRect(slider.left+4,c.y-1,slider.Width()-8,2,ink);
+			dc->FillSolidRect(slider.left+4,c.y-1,x-slider.left-4,2,accent);
+			dc->FillSolidRect(x-3,c.y-a,6,2*a+1,accent);
+		}
+		::ReleaseDC(frame,h);
+	}
+};
+
+void CPlayerPlaylistBar::ApplyFloatingAppearance()
+{
+	auto frame=GetParentFrame();
+	if(!IsFloating() || !frame || !frame->IsKindOf(RUNTIME_CLASS(CMiniDockFrameWnd))) return;
+	HWND wnd=frame->GetSafeHwnd();
+	const auto& s=AfxGetAppSettings();
+	auto ex=::GetWindowLongPtrW(wnd,GWL_EXSTYLE);
+	if(s.playlistOpacity<100) {
+		if(!(ex&WS_EX_LAYERED)) ::SetWindowLongPtrW(wnd,GWL_EXSTYLE,ex|WS_EX_LAYERED);
+		::SetLayeredWindowAttributes(wnd,0,BYTE(MulDiv(s.playlistOpacity,255,100)),LWA_ALPHA);
+	} else if(ex&WS_EX_LAYERED) {
+		::SetWindowLongPtrW(wnd,GWL_EXSTYLE,ex&~LONG_PTR(WS_EX_LAYERED));
+		::RedrawWindow(wnd,nullptr,nullptr,RDW_INVALIDATE|RDW_FRAME|RDW_ALLCHILDREN);
+	}
+	if(!!(ex&WS_EX_TOPMOST)!=!!s.playlistPinned)
+		::SetWindowPos(wnd,s.playlistPinned?HWND_TOPMOST:HWND_NOTOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER);
+	PlaylistCaption(wnd).Draw(wnd);
+}
+
 // Native MFC and replacement mini-frames can both start a dock drag
 // directly from their caption, bypassing the bar's mouse handlers.
 static LRESULT CALLBACK ManualDockCaption(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR)
 {
+	const HWND target=reinterpret_cast<HWND>(id);
+	constexpr auto dragging=L"MPC.NX.Playlist.Opacity";
+	if(msg==WM_CAPTURECHANGED || msg==WM_NCDESTROY) ::RemovePropW(wnd,dragging);
+	if(::IsChild(wnd,target)) {
+		auto* owner=DYNAMIC_DOWNCAST(CPlayerPlaylistBar,CWnd::FromHandlePermanent(target));
+		if(owner && owner->IsFloating()) {
+			if(msg==WM_NCPAINT || msg==WM_NCACTIVATE || msg==WM_SETTEXT || msg==WM_SIZE) {
+				auto result=::DefSubclassProc(wnd,msg,wp,lp);
+				if(::IsChild(wnd,target)) PlaylistCaption(wnd).Draw(wnd);
+				return result;
+			}
+			const bool tracking=(msg==WM_MOUSEMOVE || msg==WM_LBUTTONUP) && ::GetPropW(wnd,dragging);
+			if(tracking || msg==WM_NCLBUTTONDOWN || msg==WM_NCLBUTTONDBLCLK || msg==WM_NCHITTEST) {
+				PlaylistCaption ui(wnd);
+				CPoint point(lp);
+				if(tracking) ::ClientToScreen(wnd,&point);
+				point-=ui.origin;
+				if(msg==WM_NCHITTEST) {
+					if(ui.pin.PtInRect(point) || ui.slider.PtInRect(point)) return HTCAPTION;
+				} else if(tracking || ui.slider.PtInRect(point) || ui.pin.PtInRect(point)) {
+					auto& s=AfxGetAppSettings();
+					if(!tracking && ui.pin.PtInRect(point)) {
+						if(msg==WM_NCLBUTTONDOWN) s.playlistPinned=!s.playlistPinned;
+					} else {
+						if(msg==WM_NCLBUTTONDOWN && ::SetPropW(wnd,dragging,target)) ::SetCapture(wnd);
+						if(msg==WM_LBUTTONUP) ::ReleaseCapture();
+						if(!ui.slider.IsRectEmpty()) s.playlistOpacity=msg==WM_NCLBUTTONDBLCLK?100:
+							std::clamp(20+MulDiv(point.x-ui.slider.left-4,80,ui.slider.Width()-8),20,100);
+					}
+					owner->ApplyFloatingAppearance();
+					if(msg!=WM_MOUSEMOVE) AfxGetMainFrame()->SyncPlaylistDockPreferences();
+					return 0;
+				}
+			}
+		}
+	}
 	if(msg==WM_ENTERSIZEMOVE || msg==WM_EXITSIZEMOVE || msg==WM_MOVING || msg==WM_SIZING) {
 		HWND child=reinterpret_cast<HWND>(id);
 		auto* playlist=DYNAMIC_DOWNCAST(CPlayerPlaylistBar,CWnd::FromHandlePermanent(child));
@@ -203,6 +306,10 @@ void CPlayerBar::ThemeMiniFrame(bool bForce)
 		DarkTheme::DisableForWindow(hMiniFrame);
 	}
 	m_hThemedMiniFrame = hMiniFrame;
+	if(auto* playlist=DYNAMIC_DOWNCAST(CPlayerPlaylistBar,this)) {
+		pMiniFrame->ModifyStyle(0,WS_MAXIMIZEBOX|WS_SYSMENU,SWP_FRAMECHANGED);
+		playlist->ApplyFloatingAppearance();
+	}
 }
 
 void CPlayerBar::RefreshDarkTheme()

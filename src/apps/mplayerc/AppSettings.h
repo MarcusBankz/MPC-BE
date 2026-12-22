@@ -755,6 +755,8 @@ public:
 	int zoomMin = 100;
 	int zoomMax = 200;
 	int playlistSnap = 1;
+	int playlistPinned = 0;
+	int playlistOpacity = 100;
 
 
 	int				iToolbarSize;

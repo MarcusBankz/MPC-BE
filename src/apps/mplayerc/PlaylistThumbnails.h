@@ -51,6 +51,7 @@ class PlaylistThumbnails : public std::enable_shared_from_this<PlaylistThumbnail
 	};
 	struct Request {
 		std::weak_ptr<PlaylistThumbnails> owner;
+		int edge;
 		std::wstring path;
 	};
 
@@ -58,6 +59,8 @@ class PlaylistThumbnails : public std::enable_shared_from_this<PlaylistThumbnail
 	std::list<Entry> cache;
 	HWND list;
 	bool pending = false;
+	size_t capacity = 128;
+	int edge = 256;
 
 	static void CALLBACK Extract(PTP_CALLBACK_INSTANCE, void* context)
 	{
@@ -67,7 +70,7 @@ class PlaylistThumbnails : public std::enable_shared_from_this<PlaylistThumbnail
 			{
 				CComPtr<IShellItemImageFactory> factory;
 				if (SUCCEEDED(::SHCreateItemFromParsingName(request->path.c_str(), nullptr, IID_PPV_ARGS(&factory)))) {
-					factory->GetImage(SIZE{256,256}, SIIGBF_THUMBNAILONLY, &image->bitmap);
+					factory->GetImage(SIZE{request->edge,request->edge}, SIIGBF_THUMBNAILONLY, &image->bitmap);
 				}
 			}
 			::CoUninitialize();
@@ -80,7 +83,7 @@ class PlaylistThumbnails : public std::enable_shared_from_this<PlaylistThumbnail
 			if (!self->list) return;
 			self->cache.push_front({std::move(request->path), image,
 				::GetTickCount64() + (image->bitmap ? 300000 : 30000)});
-			if (self->cache.size() > 128) self->cache.pop_back();
+			while (self->cache.size() > self->capacity) self->cache.pop_back();
 			::InvalidateRect(self->list, nullptr, FALSE);
 		}
 	}
@@ -100,7 +103,7 @@ class PlaylistThumbnails : public std::enable_shared_from_this<PlaylistThumbnail
 			return cache.front().image;
 		}
 		if (!pending && list) {
-			auto request = new Request{shared_from_this(), path.GetString()};
+			auto request = new Request{shared_from_this(), edge, path.GetString()};
 			pending = !!::TrySubmitThreadpoolCallback(Extract, request, nullptr);
 			if (!pending) delete request;
 		}
@@ -109,6 +112,15 @@ class PlaylistThumbnails : public std::enable_shared_from_this<PlaylistThumbnail
 
 public:
 	explicit PlaylistThumbnails(HWND hwnd) : list(hwnd) {}
+	// Leave a scrolling margin so a dense viewport cannot evict its own
+	// first row on every completion. Request smaller images for dense grids.
+	void SetViewport(size_t visible) {
+		std::lock_guard<std::mutex> guard(lock);
+		capacity=std::clamp<size_t>(visible+32,128,2048);
+		edge=visible>512 ? 96 : visible>128 ? 160 : 256;
+		while(cache.size()>capacity) cache.pop_back();
+	}
+
 	void Close() {
 		std::lock_guard<std::mutex> guard(lock);
 		list = nullptr;

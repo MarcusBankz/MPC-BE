@@ -2144,6 +2144,8 @@ BOOL CMainFrame::PreCreateWindow(CREATESTRUCT& cs)
 
 BOOL CMainFrame::PreTranslateMessage(MSG* pMsg)
 {
+	if (pMsg->message>=WM_KEYFIRST && pMsg->message<=WM_KEYLAST && m_wndPlaylistBar.SearchTarget(pMsg->hwnd))
+		return FALSE;
 	if (pMsg->message == WM_KEYDOWN) {
 		if (pMsg->wParam == VK_ESCAPE) {
 			const bool bEscapeNotAssigned = !AssignedKeyToCmd(VK_ESCAPE);

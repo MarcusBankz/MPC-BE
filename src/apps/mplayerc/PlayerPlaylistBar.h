@@ -184,6 +184,7 @@ private:
 		LRESULT WindowProc(UINT message,WPARAM wp,LPARAM lp) override;
 	} gallery;
 	CButton searchAll;
+	afx_msg HBRUSH OnCtlColor(CDC* dc,CWnd* control,UINT type);
 	CToolTipCtrl searchHint;
 	CString query;
 	std::vector<unsigned> matchingTabs;
@@ -395,6 +396,10 @@ public:
 	~CPlayerPlaylistBar();
 
 	BOOL Create(CWnd* pParentWnd, UINT defDockBarID);
+	bool SearchTarget(HWND wnd) const { return wnd && wnd==m_FilterEdit.GetSafeHwnd(); }
+	friend class CPPageInterface;
+	void ApplyFloatingAppearance();
+	void SavePresentation();
 	bool ManualDockOnly() const override { return m_neverSnap; }
 	void SetNeverSnap(bool enabled);
 	int PreferredDockSide() const { return m_preferredDock; }

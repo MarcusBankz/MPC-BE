@@ -837,6 +837,8 @@ void CAppSettings::ResetSettings()
 	zoomMin = 100;
 	zoomMax = 200;
 	playlistSnap = 1;
+	playlistPinned = 0;
+	playlistOpacity = 100;
 
 
 	iToolbarSize = 24;
@@ -1560,6 +1562,8 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadInt(L"MPC-NX", L"zoomToText", zoomToText, 0, 1);
 	profile.ReadInt(L"MPC-NX", L"zoomMin", zoomMin, 50, 250);
 	profile.ReadInt(L"MPC-NX", L"zoomMax", zoomMax, 50, 250);
+	profile.ReadInt(L"MPC-NX", L"playlistPinned", playlistPinned, 0, 1);
+	profile.ReadInt(L"MPC-NX", L"playlistOpacity", playlistOpacity, 20, 100);
 	profile.ReadInt(L"MPC-NX", L"playlistSnap", playlistSnap, 0, 1);
 	zoomMax=std::max(zoomMin,zoomMax);
 
@@ -1946,6 +1950,8 @@ void CAppSettings::SaveSettings()
 	profile.WriteInt(L"MPC-NX", L"zoomToText", zoomToText);
 	profile.WriteInt(L"MPC-NX", L"zoomMin", zoomMin);
 	profile.WriteInt(L"MPC-NX", L"zoomMax", zoomMax);
+	profile.WriteInt(L"MPC-NX", L"playlistPinned", playlistPinned);
+	profile.WriteInt(L"MPC-NX", L"playlistOpacity", playlistOpacity);
 	profile.WriteInt(L"MPC-NX", L"playlistSnap", playlistSnap);
 
 
