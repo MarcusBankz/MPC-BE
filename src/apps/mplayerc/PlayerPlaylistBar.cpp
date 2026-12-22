@@ -2629,7 +2629,7 @@ void CPlayerPlaylistBar::ProbeRows()
 	const auto& s=AfxGetAppSettings();
 	const int field=GetCurTab().sort&255;
 	const int mask=s.playlistView ? s.playlistInfo : s.playlistColumns;
-	if(!(s.playlistView && (displayFlags&(Only|Uniform|Resolution|Duration))) && !(mask & ((1<<COL_RES)|(1<<COL_BYTES))) && field!=COL_RES && field!=COL_BYTES && field!=COL_TIME) {
+	if(!(s.playlistView && (displayFlags&(Only|Uniform|Resolution|Duration))) && !(mask & ((1<<COL_RES)|(1<<COL_BYTES))) && field!=COL_RES && field!=COL_BYTES && field!=COL_TIME && field!=SORT_ORIENTATION) {
 		CancelProbe();
 		return;
 	}
@@ -4489,7 +4489,7 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 		M_SKIPINVALID,
 		M_DURATION,
 		M_VIEW_FIRST,
-		M_VIEW_SETTINGS=50, M_HEADER, M_ASC, M_DESC, M_SORT_FIRST=60, M_COLUMN_FIRST=70
+		M_VIEW_SETTINGS=50, M_HEADER, M_ASC, M_DESC, M_DUPLICATES=55, M_SORT_FIRST=60, M_COLUMN_FIRST=70
 	};
 
 	CAppSettings& s = AfxGetAppSettings();
@@ -4501,6 +4501,7 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 		m.AppendMenuW(MF_SEPARATOR);
 		m.AppendMenuW(MF_STRING | (curPlayList.GetCount() ? MF_ENABLED : (MF_DISABLED | MF_GRAYED)), M_CLEAR, ResStr(IDS_PLAYLIST_CLEAR));
 		m.AppendMenuW(MF_STRING | (curPlayList.GetCount() ? MF_ENABLED : (MF_DISABLED | MF_GRAYED)), M_REMOVEMISSINGFILES, ResStr(IDS_PLAYLIST_REMOVEMISSINGFILES));
+		m.AppendMenuW(MF_STRING | (curPlayList.GetCount()>1 && !CombinedSearch() ? MF_ENABLED : MF_GRAYED), M_DUPLICATES, L"Remove Duplicates");
 		m.AppendMenuW(MF_SEPARATOR);
 	}
 	m.AppendMenuW(MF_STRING | (m_list.GetSelectedCount() ? MF_ENABLED : (MF_DISABLED | MF_GRAYED)), M_TOCLIPBOARD, ResStr(IDS_PLAYLIST_COPYTOCLIPBOARD) + L"\tCtrl+C");
@@ -4745,6 +4746,30 @@ void CPlayerPlaylistBar::OnContextMenu(CWnd* /*pWnd*/, CPoint p)
 				}
 			}
 			break;
+		case M_DUPLICATES: {
+			if(curTab.type!=PL_BASIC || ReadOnlyTab() || CombinedSearch()) break;
+			// Exact cached duration and case-insensitive filename; no disk deletion.
+			// Preserve the current item and entries with distinct attached tracks.
+			std::set<std::pair<std::wstring,REFERENCE_TIME>> seen;
+			auto key=[](const CPlaylistItem& item) {
+				CString name=GetFileName(item.m_fi.GetPath()); name.MakeLower();
+				return std::make_pair(std::wstring(name.GetString()),item.m_duration);
+			};
+			auto eligible=[](const CPlaylistItem& item) {
+				return item.m_type==CPlaylistItem::file && !item.m_bDirectory && item.m_fi.Valid() && item.m_duration>0 && item.m_auds.empty() && item.m_subs.empty() && !::PathIsURLW(item.m_fi.GetPath());
+			};
+			const auto current=curPlayList.GetPos();
+			if(current && eligible(curPlayList.GetAt(current))) seen.insert(key(curPlayList.GetAt(current)));
+			std::vector<int> duplicates;
+			for(int row=0;row<m_list.GetItemCount();++row) {
+				auto pos=FindPos(row);
+				if(!pos || pos==current) continue;
+				const auto& item=curPlayList.GetAt(pos);
+				if(eligible(item) && !seen.insert(key(item)).second) duplicates.push_back(row);
+			}
+			Remove(duplicates);
+			break;
+		}
 		case M_REMOVEMISSINGFILES:
 			RemoveMissingFiles();
 			break;
@@ -7074,7 +7099,7 @@ LRESULT CPlayerPlaylistBar::Gallery::WindowProc(UINT message,WPARAM wp,LPARAM lp
 	case WM_MOUSEWHEEL: case WM_MOUSEHWHEEL:
 		ScrollTo(offset+MulDiv(GET_WHEEL_DELTA_WPARAM(wp),message==WM_MOUSEWHEEL?-96:96,WHEEL_DELTA));
 		return 0;
-	case WM_GETDLGCODE: return DLGC_WANTARROWS;
+	case WM_GETDLGCODE: return DLGC_WANTARROWS|DLGC_WANTCHARS;
 	case WM_RBUTTONDOWN: {
 		const int hit=Hit(CPoint(lp));
 		if(hit>=0 && (tiles[hit].tab!=bar->displayedTab ||
@@ -7085,6 +7110,15 @@ LRESULT CPlayerPlaylistBar::Gallery::WindowProc(UINT message,WPARAM wp,LPARAM lp
 		CRect r; GetClientRect(r);
 		int page=horizontal?r.Width():r.Height();
 		switch(wp) {
+		case 'C':
+			if(::GetKeyState(VK_CONTROL)&0x8000) { bar->CopyToClipboard(); return 0; }
+			break;
+		case 'V':
+			if(::GetKeyState(VK_CONTROL)&0x8000) {
+				if(bar->GetCurTab().type==PL_BASIC) bar->PasteFromClipboard();
+				return 0;
+			}
+			break;
 		case 'A':
 			if((::GetKeyState(VK_CONTROL)&0x8000) && bar->query.IsEmpty()) {
 				bar->m_list.SetItemState(-1,LVIS_SELECTED,LVIS_SELECTED);
