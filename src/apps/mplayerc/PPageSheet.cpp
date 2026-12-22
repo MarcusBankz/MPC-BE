@@ -155,8 +155,8 @@ void CCompactABPrefs::SyncModes()
 {
 	if(!GetSafeHwnd()) return;
 	const auto& s=AfxGetAppSettings();
-	const UINT ids[] = {IDC_AB_AUTO, IDC_AB_ONLY, IDC_AB_SWITCH, IDC_AB_PAUSE, IDC_AB_IGNORE};
-	const bool current[] = {s.abAutomatic, s.abOnly, s.abSwitch, s.abPauseList, !!s.ignoreTransform};
+	const UINT ids[] = {IDC_AB_AUTO, IDC_AB_ONLY, IDC_AB_SWITCH, IDC_AB_PAUSE, IDC_AB_IGNORE, IDC_AB_BOUNCE};
+	const bool current[] = {s.abAutomatic, s.abOnly, s.abSwitch, s.abPauseList, !!s.ignoreTransform, s.abBounce};
 	for (size_t i = 0; i < _countof(ids); ++i) {
 		const bool checked = IsDlgButtonChecked(ids[i]) == BST_CHECKED;
 		// An unrelated live command must not erase an unapplied local edit.
@@ -200,6 +200,7 @@ void CCompactABPrefs::RefreshPending()
 		|| (IsDlgButtonChecked(IDC_AB_AUTO) == BST_CHECKED) != s.abAutomatic
 		|| (IsDlgButtonChecked(IDC_AB_ONLY) == BST_CHECKED) != s.abOnly
 		|| (IsDlgButtonChecked(IDC_AB_SWITCH) == BST_CHECKED) != s.abSwitch
+		|| (IsDlgButtonChecked(IDC_AB_BOUNCE) == BST_CHECKED) != s.abBounce
 		|| (IsDlgButtonChecked(IDC_AB_PAUSE) == BST_CHECKED) != s.abPauseList
 		|| (IsDlgButtonChecked(IDC_AB_IGNORE)==BST_CHECKED) != !!s.ignoreTransform;
 	SetModified(m_pending);
@@ -210,7 +211,7 @@ BOOL CCompactABPrefs::OnCommand(WPARAM w, LPARAM l)
 	const UINT id = LOWORD(w);
 	if (l && HIWORD(w)==BN_CLICKED && (id==IDC_AB_AUTO || id==IDC_AB_ONLY) && IsDlgButtonChecked(id)==BST_CHECKED)
 		CheckDlgButton(id==IDC_AB_AUTO ? IDC_AB_ONLY : IDC_AB_AUTO, BST_UNCHECKED);
-	if (l && ((LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE) || LOWORD(w)==IDC_AB_SWITCH || LOWORD(w)==IDC_AB_PAUSE || LOWORD(w)==IDC_AB_IGNORE) &&
+	if (l && ((LOWORD(w) >= IDC_AB_AUTO && LOWORD(w) <= IDC_AB_RATE) || LOWORD(w)==IDC_AB_SWITCH || LOWORD(w)==IDC_AB_BOUNCE || LOWORD(w)==IDC_AB_PAUSE || LOWORD(w)==IDC_AB_IGNORE) &&
 		(HIWORD(w) == BN_CLICKED || HIWORD(w) == EN_CHANGE)) RefreshPending();
 	return CPPageBase::OnCommand(w,l);
 }
@@ -230,6 +231,7 @@ BOOL CCompactABPrefs::OnApply()
 	s.abAutomatic = !s.abOnly && IsDlgButtonChecked(IDC_AB_AUTO) == BST_CHECKED;
 	s.abSwitch = IsDlgButtonChecked(IDC_AB_SWITCH) == BST_CHECKED;
 	s.ignoreTransform = IsDlgButtonChecked(IDC_AB_IGNORE)==BST_CHECKED;
+	s.abBounce = IsDlgButtonChecked(IDC_AB_BOUNCE) == BST_CHECKED;
 	s.abPauseList = IsDlgButtonChecked(IDC_AB_PAUSE) == BST_CHECKED;
 	s.abRepeats = repeats; if(value!=Rate2String(s.abRate)) s.abRate=std::round(rate*1000.0)/1000.0;
 	AfxGetMainFrame()->UpdateCompactABPreferences();

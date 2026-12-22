@@ -852,8 +852,9 @@ BEGIN
     EDITTEXT IDC_AB_RATE,210,86,66,14,ES_AUTOHSCROLL | WS_TABSTOP
     CONTROL "Pause video while A/B Segments List is open",IDC_AB_PAUSE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,116,270,12
     CONTROL "Ignore saved video transformations",IDC_AB_IGNORE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,134,270,12
-    GROUPBOX "Storage",IDC_STATIC,5,153,286,54
-    LTEXT "Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments.",IDC_STATIC,12,167,270,34
+    CONTROL "Bounce Playback (Experimental)",IDC_AB_BOUNCE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,152,270,12
+    GROUPBOX "Storage",IDC_STATIC,5,171,286,54
+    LTEXT "Each video folder has one MPC-BE Data subfolder containing a separate JSON file for each video with saved segments.",IDC_STATIC,12,185,270,34
 END
 
 IDD_COMPACT_AB_MANAGER DIALOGEX 0, 0, 330, 358
@@ -896,11 +897,13 @@ BEGIN
     PUSHBUTTON "Previous Segment",IDC_AB_PREVIOUS,7,169,102,15
     PUSHBUTTON "Play",IDC_AB_PLAY,114,169,102,15
     PUSHBUTTON "Next Segment",IDC_AB_NEXT,221,169,102,15
+    CONTROL "Allow bounce for this segment",IDC_AB_ALLOW_BOUNCE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,160,270,163,12
     CONTROL "Chronological order",IDC_AB_CHRONO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,270,150,12
     CONTROL "Automatically Play Saved A/B Segments",IDC_AB_AUTO,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,285,316,12
     CONTROL "Automatically Play Next Saved A/B Segment",IDC_AB_ONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,299,316,12
     CONTROL "Automatically Play Saved A/B Segments When Switching Videos",IDC_AB_SWITCH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,313,316,12
     CONTROL "Pause video while A-B Segments List is open",IDC_AB_PAUSE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,327,310,12
+    CONTROL "Bounce Playback (Experimental)",IDC_AB_BOUNCE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,341,202,12
     DEFPUSHBUTTON "OK",IDOK,217,341,50,15
     PUSHBUTTON "Cancel",IDCANCEL,273,341,50,15
     CONTROL "",IDC_AB_GRIP,"Static",SS_ETCHEDHORZ | SS_NOTIFY,7,129,316,6
@@ -3149,6 +3152,7 @@ BEGIN
     IDS_NX_TEXT_RESET "Playlist: Reset Text Size"
     IDS_NX_IGNORE_TRANSFORM "A/B: Toggle Ignore Saved Video Transformations"
     IDS_NX_FRANKY_SETTINGS "Open FrankyRenderer Settings"
+    IDS_AB_BOUNCE "A-B: Toggle Bounce Playback (Experimental)"
     IDS_AB_SWITCH_TOGGLE "A-B: Automatically Play Saved A/B Segments When Switching Videos"
     IDC_AB_AUTO "Play saved segments as you reach them.\nPlay normal footage between segments."
     IDC_AB_ONLY "Skip gaps after the last pass.\nSeek across segments with the remaining distance.\nOnly Repeat One wraps at the ends."

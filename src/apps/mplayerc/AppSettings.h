@@ -593,6 +593,7 @@ public:
 	bool			fRewind;
 	int				nSpeedStep;
 	bool			bSpeedNotReset;
+	bool abBounce = false;
 	bool abAutomatic = false, abOnly = false, abSwitch = false;
 	bool abPauseList = true;
 	bool bRememberRotation = true;

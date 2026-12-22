@@ -28,6 +28,7 @@ struct Segment {
     int repeats = 1; // 0 infinite, -1 skips playback
     std::wstring name;
     int beforeSkip = 1;
+    bool allowBounce = true;
     void adjustPasses(int delta) {
         if (!delta) {
             if (repeats == -1) repeats = beforeSkip;
