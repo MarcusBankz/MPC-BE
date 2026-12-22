@@ -20,6 +20,7 @@
  */
 
 #pragma once
+#include <set>
 
 #include <memory>
 #include "PlayerBar.h"
@@ -132,12 +133,31 @@ class CPlayerPlaylistBar : public CPlayerBar
 	DECLARE_DYNAMIC(CPlayerPlaylistBar)
 
 private:
-	enum {COL_NAME, COL_TIME, COL_NUMBER, COL_FILENAME, COL_EXT, COL_RES, COL_BYTES, COL_PATH, FIELD_COUNT, SORT_ORIENTATION=FIELD_COUNT+1};
-	inline static constexpr LPCWSTR fieldNames[] = {L"Title",L"Duration",L"Playlist Number",L"Filename",L"Extension",L"Resolution",L"File Size",L"File Path"};
+	enum {COL_NAME, COL_TIME, COL_NUMBER, COL_FILENAME, COL_EXT, COL_RES, COL_BYTES, COL_PATH, SORT_ORIENTATION, FIELD_COUNT};
+	inline static constexpr LPCWSTR fieldNames[] = {L"Title",L"Duration",L"Playlist Number",L"Filename",L"Extension",L"Resolution",L"File Size",L"File Path",L"Orientation"};
+	int orientationFilter=-1;
+	static int Orientation(const CPlaylistItem& item);
+	CRect CommandRect(int slot) const;
+	class Choices : public CListBox {
+	public:
+		CPlayerPlaylistBar* bar=nullptr;
+		unsigned tab=0;
+		int slot=0;
+		void Apply();
+		BOOL PreTranslateMessage(MSG* msg) override;
+		LRESULT WindowProc(UINT msg,WPARAM wp,LPARAM lp) override;
+	} choices;
+	void PopulateChoices();
+	void ShowCommands(int slot);
+	void RemoveDuplicates();
+	void SelectVisible();
+	std::vector<int> SelectedRows();
+	void RemoveSelected();
+	afx_msg void OnSelectionChanged(NMHDR*,LRESULT*);
 	bool columnsActive=false;
 	int columnCount=0;
 	int columnField[FIELD_COUNT]={};
-	int savedOrder[FIELD_COUNT]={2,0,1,3,4,5,6,7};
+	int savedOrder[FIELD_COUNT]={2,0,1,3,4,5,6,7,8};
 	int fillColumn=-1, fillBase=0, fillWidth=0;
 	void FitColumns();
 	void ThemePlaylist();
@@ -180,6 +200,7 @@ private:
 		std::shared_ptr<PlaylistThumbnails> images;
 		int offset=0, limit=0, selected=-1, reveal=-1;
 		int anchor=-1;
+		std::set<std::pair<unsigned,UINT>> results;
 		bool horizontal=false;
 		CToolTipCtrl hint;
 		int hovered=-1;
@@ -460,6 +481,12 @@ public:
 
 	std::vector<CPlaylist*> m_pls;
 	size_t m_nCurPlayListIndex = 0;
+	size_t PlaybackIndex() const;
+	CPlaylist& PlaybackList() const { return *m_pls[PlaybackIndex()]; }
+	int PlaybackCount(bool files=false) const;
+	bool AdvanceSingleFile(const CString& path);
+	void SetPlaybackOwner(bool playing);
+	bool TrackingMenu() const { return bTMenuPopup; }
 	CPlaylist& GetCurPlayList() const {
 		return *m_pls[m_nCurPlayListIndex];
 	}
@@ -474,10 +501,10 @@ public:
 	int GetSelIdx();
 	void SetSelIdx(int i, bool bUpdatePos = false);
 	bool IsAtEnd();
-	bool GetCur(CPlaylistItem& pli);
+	bool GetCur(CPlaylistItem& pli, bool playback=true);
 	CPlaylistItem* GetCur();
 	CString GetCurFileName();
-	bool SetNext();
+	bool SetNext(bool playback=true);
 	bool SetPrev();
 	void SetFirstSelected();
 	void SetFirst();

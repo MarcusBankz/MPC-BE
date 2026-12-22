@@ -707,7 +707,7 @@ private:
 	touchScreen m_touchScreen;
 
 public:
-	BOOL OpenCurPlaylistItem(REFERENCE_TIME rtStart = INVALID_TIME, BOOL bAddRecent = TRUE);
+	BOOL OpenCurPlaylistItem(REFERENCE_TIME rtStart = INVALID_TIME, BOOL bAddRecent = TRUE, bool playback = false);
 	BOOL OpenFile(const CString fname, REFERENCE_TIME rtStart = INVALID_TIME, BOOL bAddRecent = TRUE);
 	void OpenMedia(std::unique_ptr<OpenMediaData> pOMD);
 	void PlayFavoriteFile(SessionInfo fav);

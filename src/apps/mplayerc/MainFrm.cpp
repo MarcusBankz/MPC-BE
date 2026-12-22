@@ -1610,7 +1610,7 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
 
 	m_wndPlaylistBar.Create(this, AFX_IDW_DOCKBAR_RIGHT);
 	m_wndPlaylistBar.SetBarStyle(m_wndPlaylistBar.GetBarStyle() | CBRS_TOOLTIPS | CBRS_FLYBY | CBRS_SIZE_DYNAMIC);
-	m_wndPlaylistBar.EnableDocking(CBRS_ALIGN_LEFT|CBRS_ALIGN_RIGHT);
+	m_wndPlaylistBar.EnableDocking(CBRS_ALIGN_ANY);
 	m_wndPlaylistBar.SetHeight(100);
 	m_dockingbars.emplace_back(&m_wndPlaylistBar);
 
@@ -4037,7 +4037,7 @@ bool CMainFrame::GraphEventComplete()
 			SendMessageW(WM_COMMAND, ID_PLAY_PAUSE);
 		}
 	}
-	else if (m_wndPlaylistBar.GetCount(true) <= 1) {
+	else if (m_wndPlaylistBar.PlaybackCount(true) <= 1) {
 		m_nLoops++;
 
 		if (DoAfterPlaybackEvent()) {
@@ -4570,7 +4570,7 @@ LRESULT CMainFrame::OnPostOpen(WPARAM wParam, LPARAM lParam)
 	const auto& s = AfxGetAppSettings();
 
 	m_nAudioTrackStored = m_nSubtitleTrackStored = -1;
-	m_wndPlaylistBar.curPlayList.m_nSelectedAudioTrack = m_wndPlaylistBar.curPlayList.m_nSelectedSubtitleTrack = -1;
+	m_wndPlaylistBar.PlaybackList().m_nSelectedAudioTrack = m_wndPlaylistBar.PlaybackList().m_nSelectedSubtitleTrack = -1;
 	m_bRememberSelectedTracks = true;
 
 	if (!m_closingmsg.IsEmpty()) {
@@ -4603,10 +4603,10 @@ LRESULT CMainFrame::OnPostOpen(WPARAM wParam, LPARAM lParam)
 							hasValidFile = m_wndPlaylistBar.SetNext();
 						}
 
-						if (hasValidFile && OpenCurPlaylistItem()) {
+						if (hasValidFile && OpenCurPlaylistItem(INVALID_TIME, TRUE, true)) {
 							return true;
 						}
-					} else if (m_wndPlaylistBar.GetCount() > 1) {
+					} else if (m_wndPlaylistBar.PlaybackCount() > 1) {
 						DoAfterPlaybackEvent();
 					}
 				}
@@ -4614,6 +4614,7 @@ LRESULT CMainFrame::OnPostOpen(WPARAM wParam, LPARAM lParam)
 				OnNavigateSkip(ID_NAVIGATE_SKIPFORWARD);
 			}
 		}
+		if(m_eMediaLoadState==MLS_CLOSED) m_wndPlaylistBar.SetPlaybackOwner(false);
 	} else {
 		OnFilePostOpenMedia(pOMD);
 	}
@@ -5817,7 +5818,7 @@ void CMainFrame::OnFilePostCloseMedia()
 	m_bIsBDPlay = FALSE;
 
 	// close all menus
-	SendMessageW(WM_CANCELMODE);
+	if (!m_wndPlaylistBar.TrackingMenu()) SendMessageW(WM_CANCELMODE);
 	// Ensure the dynamically added menu items are cleared
 	MakeEmptySubMenu(m_filtersMenu);
 	MakeEmptySubMenu(m_VideoStreamsMenu);
@@ -5850,11 +5851,11 @@ void CMainFrame::OnFilePostCloseMedia()
 	SetToolBarSubtitleButton();
 
 	// close popup menus
-	SendMessageW(WM_CANCELMODE);
-	if (m_wndPlaylistBar.IsWindowVisible()) {
+	if (!m_wndPlaylistBar.TrackingMenu()) SendMessageW(WM_CANCELMODE);
+	if (!m_wndPlaylistBar.TrackingMenu() && m_wndPlaylistBar.IsWindowVisible()) {
 		m_wndPlaylistBar.SendMessageW(WM_CANCELMODE);
 	}
-	if (m_wndToolBar.IsWindowVisible()) {
+	if (!m_wndPlaylistBar.TrackingMenu() && m_wndToolBar.IsWindowVisible()) {
 		m_wndToolBar.SendMessageW(WM_CANCELMODE);
 	}
 	m_wndToolBar.SendMessageW(WM_COMMAND, ID_FILE_CLOSEMEDIA);
@@ -8064,6 +8065,7 @@ void CMainFrame::OnUpdateFileProperties(CCmdUI* pCmdUI)
 void CMainFrame::OnFileCloseMedia()
 {
 	CloseMedia();
+	m_wndPlaylistBar.SetPlaybackOwner(false);
 }
 
 void CMainFrame::OnRepeatForever()
@@ -10965,7 +10967,7 @@ bool CMainFrame::IsNavigateSkipEnabled()
 		} else if (GetPlaybackMode() == PM_FILE) {
 			if (m_pCB->ChapGetCount() > 1) {
 				bEnabled = true;
-			} else if (m_wndPlaylistBar.GetCount() == 1) {
+			} else if (m_wndPlaylistBar.PlaybackCount() == 1) {
 				if (m_bIsBDPlay) {
 					bEnabled = !m_BDPlaylists.empty();
 				} else if (!AfxGetAppSettings().fDontUseSearchInFolder) {
@@ -10982,7 +10984,7 @@ bool CMainFrame::IsNavigateSkipEnabled()
 
 void CMainFrame::OnNavigateSkipFile(UINT nID)
 {
-	if (m_bIsBDPlay && m_wndPlaylistBar.GetCount() == 1) {
+	if (m_bIsBDPlay && m_wndPlaylistBar.PlaybackCount() == 1) {
 		if (!m_BDPlaylists.empty()) {
 			auto it = std::find_if(m_BDPlaylists.cbegin(), m_BDPlaylists.cend(), [&](const CHdmvClipInfo::PlaylistItem& item) {
 				return item.m_strFileName == m_PlaybackInfo.RenderedPath;
@@ -11003,13 +11005,13 @@ void CMainFrame::OnNavigateSkipFile(UINT nID)
 
 			const CString fileName(it->m_strFileName);
 			m_bNeedUnmountImage = FALSE;
-			SendMessageW(WM_COMMAND, ID_FILE_CLOSEMEDIA);
+			CloseMedia();
 			m_bIsBDPlay = TRUE;
 
 			OpenFile(fileName, INVALID_TIME, FALSE);
 		}
 	} else if (GetPlaybackMode() == PM_FILE || GetPlaybackMode() == PM_CAPTURE) {
-		if (m_wndPlaylistBar.GetCount() == 1) {
+		if (m_wndPlaylistBar.PlaybackCount() == 1) {
 			if (GetPlaybackMode() == PM_CAPTURE || AfxGetAppSettings().fDontUseSearchInFolder) {
 				SendMessageW(WM_COMMAND, ID_PLAY_STOP); // do not remove this, unless you want a circular call with OnPlayPlay()
 				SendMessageW(WM_COMMAND, ID_PLAY_PLAY);
@@ -11031,7 +11033,7 @@ void CMainFrame::OnNavigateSkipFile(UINT nID)
 				m_wndPlaylistBar.SetNext();
 			}
 
-			OpenCurPlaylistItem();
+			OpenCurPlaylistItem(INVALID_TIME, TRUE, true);
 		}
 	}
 }
@@ -11039,8 +11041,8 @@ void CMainFrame::OnNavigateSkipFile(UINT nID)
 void CMainFrame::OnUpdateNavigateSkipFile(CCmdUI* pCmdUI)
 {
 	pCmdUI->Enable(m_eMediaLoadState == MLS_LOADED
-				   && ((GetPlaybackMode() == PM_FILE && (m_wndPlaylistBar.GetCount() > 1 || !AfxGetAppSettings().fDontUseSearchInFolder))
-					   || (GetPlaybackMode() == PM_CAPTURE && !m_bCapturing && m_wndPlaylistBar.GetCount() > 1)));
+				   && ((GetPlaybackMode() == PM_FILE && (m_wndPlaylistBar.PlaybackCount() > 1 || !AfxGetAppSettings().fDontUseSearchInFolder))
+					   || (GetPlaybackMode() == PM_CAPTURE && !m_bCapturing && m_wndPlaylistBar.PlaybackCount() > 1)));
 }
 
 void CMainFrame::OnNavigateMenu(UINT nID)
@@ -11261,7 +11263,7 @@ void CMainFrame::OnNavigateChapters(UINT nID)
 			for (const auto& item : m_BDPlaylists) {
 				if (idx == id && item.m_strFileName != m_PlaybackInfo.RenderedPath) {
 					m_bNeedUnmountImage = FALSE;
-					SendMessageW(WM_COMMAND, ID_FILE_CLOSEMEDIA);
+					CloseMedia();
 					m_bIsBDPlay = TRUE;
 
 					OpenFile(item.m_strFileName, INVALID_TIME, FALSE);
@@ -11283,10 +11285,10 @@ void CMainFrame::OnNavigateChapters(UINT nID)
 				REFERENCE_TIME rtNow = INVALID_TIME;
 				m_pMS->GetCurrentPosition(&rtNow);
 
-				SendMessageW(WM_COMMAND, ID_FILE_CLOSEMEDIA);
+				CloseMedia();
 				m_YtDlp.ChangeFormats(id);
 
-				OpenCurPlaylistItem(rtNow, FALSE);
+				OpenCurPlaylistItem(rtNow, FALSE, true);
 				return;
 			}
 
@@ -11882,7 +11884,7 @@ void CMainFrame::OnPlaylistOpenFolder()
 	}
 
 	CPlaylistItem pli;
-	if (m_wndPlaylistBar.GetCur(pli) && pli.m_fi.Valid()) {
+	if (m_wndPlaylistBar.GetCur(pli,false) && pli.m_fi.Valid()) {
 		ShellExecuteW(nullptr, nullptr, L"explorer.exe", L"/select,\"" + pli.m_fi.GetPath() + L"\"", nullptr, SW_SHOWNORMAL);
 	}
 }
@@ -14839,9 +14841,9 @@ void CMainFrame::OpenSetupAudioStream()
 		return;
 	}
 
-	if (m_wndPlaylistBar.curPlayList.m_nSelectedAudioTrack != -1) {
-		if (m_wndPlaylistBar.curPlayList.m_nSelectedAudioTrack != 0) {
-			SetAudioTrackIdx(m_wndPlaylistBar.curPlayList.m_nSelectedAudioTrack);
+	if (m_wndPlaylistBar.PlaybackList().m_nSelectedAudioTrack != -1) {
+		if (m_wndPlaylistBar.PlaybackList().m_nSelectedAudioTrack != 0) {
+			SetAudioTrackIdx(m_wndPlaylistBar.PlaybackList().m_nSelectedAudioTrack);
 		}
 		return;
 	}
@@ -15243,8 +15245,8 @@ void CMainFrame::OpenSetupSubStream(OpenMediaData* pOMD)
 		}
 		subs.clear();
 
-		if (m_wndPlaylistBar.curPlayList.m_nSelectedSubtitleTrack != -1) {
-			SetSubtitleTrackIdx(m_wndPlaylistBar.curPlayList.m_nSelectedSubtitleTrack);
+		if (m_wndPlaylistBar.PlaybackList().m_nSelectedSubtitleTrack != -1) {
+			SetSubtitleTrackIdx(m_wndPlaylistBar.PlaybackList().m_nSelectedSubtitleTrack);
 			return;
 		}
 
@@ -15848,8 +15850,8 @@ void CMainFrame::CloseMediaPrivate()
 	SaveHistory();
 
 	if (s.bRememberSelectedTracks && m_bRememberSelectedTracks) {
-		m_wndPlaylistBar.curPlayList.m_nSelectedAudioTrack = GetAudioTrackIdx();
-		m_wndPlaylistBar.curPlayList.m_nSelectedSubtitleTrack = GetSubtitleTrackIdx();
+		m_wndPlaylistBar.PlaybackList().m_nSelectedAudioTrack = GetAudioTrackIdx();
+		m_wndPlaylistBar.PlaybackList().m_nSelectedSubtitleTrack = GetSubtitleTrackIdx();
 	}
 
 	m_ExternalSubstreams.clear();
@@ -16110,8 +16112,7 @@ int CMainFrame::SearchInDir(const bool bForward)
 		}
 	}
 
-	m_wndPlaylistBar.Open(*it);
-	OpenCurPlaylistItem();
+	if(!m_wndPlaylistBar.AdvanceSingleFile(*it) || !OpenCurPlaylistItem(INVALID_TIME,TRUE,true)) return 0;
 
 	return sl.size();
 }
@@ -18893,19 +18894,14 @@ void CMainFrame::SendStatusCompactPath(const CString& path)
 	SendStatusMessage(msg, 3000);
 }
 
-BOOL CMainFrame::OpenCurPlaylistItem(REFERENCE_TIME rtStart/* = INVALID_TIME*/, BOOL bAddRecent/* = TRUE*/)
+BOOL CMainFrame::OpenCurPlaylistItem(REFERENCE_TIME rtStart, BOOL bAddRecent, bool playback)
 {
-	if (m_wndPlaylistBar.GetCount() == 0) {
-		return FALSE;
-	}
-
-	CPlaylistItem pli;
-	if (!m_wndPlaylistBar.GetCur(pli)) {
-		m_wndPlaylistBar.SetFirstSelected();
-	}
-	if (!m_wndPlaylistBar.GetCur(pli)) {
-		return FALSE;
-	}
+	auto& list = playback ? m_wndPlaylistBar.PlaybackList() : m_wndPlaylistBar.GetCurPlayList();
+	if (list.IsEmpty()) return FALSE;
+	if (!playback && !list.GetPos()) m_wndPlaylistBar.SetFirstSelected();
+	if (!list.GetPos()) return FALSE;
+	CPlaylistItem pli = list.GetAt(list.GetPos());
+	if(!playback) m_wndPlaylistBar.SetPlaybackOwner(true);
 
 	if (pli.m_fi.Valid()) {
 		if (!::PathIsURLW(pli.m_fi)) {
@@ -20404,7 +20400,7 @@ HRESULT CMainFrame::UpdateThumbarButton()
 	THUMBBUTTON buttons[5] = {};
 
 	buttons[0].dwMask = THB_BITMAP | THB_TOOLTIP | THB_FLAGS;
-	buttons[0].dwFlags = (s.fDontUseSearchInFolder && m_wndPlaylistBar.GetCount() <= 1 && (m_pCB && m_pCB->ChapGetCount() <= 1)) ? THBF_DISABLED : THBF_ENABLED;
+	buttons[0].dwFlags = (s.fDontUseSearchInFolder && m_wndPlaylistBar.PlaybackCount() <= 1 && (m_pCB && m_pCB->ChapGetCount() <= 1)) ? THBF_DISABLED : THBF_ENABLED;
 	buttons[0].iId = IDTB_BUTTON3;
 	buttons[0].iBitmap = 0;
 	StringCchCopyW(buttons[0].szTip, std::size(buttons[0].szTip), ResStr(IDS_AG_PREVIOUS));
@@ -20420,7 +20416,7 @@ HRESULT CMainFrame::UpdateThumbarButton()
 	StringCchCopyW(buttons[2].szTip, std::size(buttons[2].szTip), ResStr(IDS_AG_PLAYPAUSE));
 
 	buttons[3].dwMask = THB_BITMAP | THB_TOOLTIP | THB_FLAGS;
-	buttons[3].dwFlags = (s.fDontUseSearchInFolder && m_wndPlaylistBar.GetCount() <= 1 && (m_pCB && m_pCB->ChapGetCount() <= 1)) ? THBF_DISABLED : THBF_ENABLED;
+	buttons[3].dwFlags = (s.fDontUseSearchInFolder && m_wndPlaylistBar.PlaybackCount() <= 1 && (m_pCB && m_pCB->ChapGetCount() <= 1)) ? THBF_DISABLED : THBF_ENABLED;
 	buttons[3].iId = IDTB_BUTTON4;
 	buttons[3].iBitmap = 4;
 	StringCchCopyW(buttons[3].szTip, std::size(buttons[3].szTip), ResStr(IDS_AG_NEXT));
@@ -21089,7 +21085,7 @@ BOOL CMainFrame::OpenBD(const CString& path, REFERENCE_TIME rtStart, BOOL bAddRe
 				AddRecent((IsBDStartFile(path) || mpls_file == main_mpls_file) ? bdmv_folder + L"\\index.bdmv" : path);
 			}
 
-			SendMessageW(WM_COMMAND, ID_FILE_CLOSEMEDIA);
+			CloseMedia();
 			m_bIsBDPlay = TRUE;
 			m_LastOpenBDPath = bdmv_folder;
 
@@ -21884,7 +21880,7 @@ GUID CMainFrame::GetTimeFormat()
 BOOL CMainFrame::OpenIso(const CString& pathName, REFERENCE_TIME rtStart/* = INVALID_TIME*/)
 {
 	if (m_DiskImage.CheckExtension(pathName)) {
-		SendMessageW(WM_COMMAND, ID_FILE_CLOSEMEDIA);
+		CloseMedia();
 
 		WCHAR diskletter = m_DiskImage.MountDiskImage(pathName);
 		if (diskletter) {

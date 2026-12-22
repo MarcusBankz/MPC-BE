@@ -1571,7 +1571,7 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadInt(L"MPC-NX", L"thumbnailStep", thumbnailStep, 1, 64);
 	profile.ReadInt(L"MPC-NX", L"playlistTextStep", playlistTextStep, 1, 50);
 	profile.ReadInt(L"MPC-NX", L"playlistInfo", playlistInfo, 0, 255);
-	profile.ReadInt(L"MPC-NX", L"playlistColumns", playlistColumns, 1, 255);
+	profile.ReadInt(L"MPC-NX", L"playlistColumns", playlistColumns, 1, 511);
 	profile.ReadInt(L"MPC-NX", L"playlistHeader", playlistHeader, 0, 1);
 	profile.ReadInt(L"MPC-NX", L"ignoreTransform", ignoreTransform, 0, 1);
 	profile.ReadInt(L"MPC-NX", L"abOpacity", abOpacity, 20, 100);

@@ -374,7 +374,8 @@ void CCompactPlaylistDockPrefs::SyncDock()
 {
 	if (!GetSafeHwnd()) return;
 	auto& bar = AfxGetMainFrame()->m_wndPlaylistBar;
-	CheckRadioButton(IDC_RADIO1, IDC_RADIO2, bar.PreferredDockSide() == AFX_IDW_DOCKBAR_LEFT ? IDC_RADIO1 : IDC_RADIO2);
+	const int sides[]={AFX_IDW_DOCKBAR_LEFT,AFX_IDW_DOCKBAR_RIGHT,AFX_IDW_DOCKBAR_TOP,AFX_IDW_DOCKBAR_BOTTOM};
+	for(int i=0;i<4;++i) CheckDlgButton(IDC_RADIO1+i,bar.PreferredDockSide()==sides[i]);
 	CheckDlgButton(IDC_CHECK1, bar.IsStandalone() ? BST_CHECKED : BST_UNCHECKED);
 	CheckDlgButton(IDC_NX_SCREEN_SNAP,AfxGetAppSettings().playlistSnap);
 	CheckDlgButton(IDC_CHECK3, bar.ManualDockOnly() ? BST_CHECKED : BST_UNCHECKED);
@@ -403,6 +404,8 @@ BOOL CCompactPlaylistDockPrefs::OnCommand(WPARAM w, LPARAM l)
 		switch (LOWORD(w)) {
 		case IDC_NX_SCREEN_SNAP: s.playlistSnap=IsDlgButtonChecked(IDC_NX_SCREEN_SNAP); return TRUE;
 		case IDC_RADIO1: bar.SetPreferredDockSide(AFX_IDW_DOCKBAR_LEFT); bar.SetManualFloating(false); return TRUE;
+		case IDC_RADIO3: bar.SetPreferredDockSide(AFX_IDW_DOCKBAR_TOP); bar.SetManualFloating(false); return TRUE;
+		case IDC_RADIO4: bar.SetPreferredDockSide(AFX_IDW_DOCKBAR_BOTTOM); bar.SetManualFloating(false); return TRUE;
 		case IDC_RADIO2: bar.SetPreferredDockSide(AFX_IDW_DOCKBAR_RIGHT); bar.SetManualFloating(false); return TRUE;
 		case IDC_CHECK1: bar.SetManualFloating(IsDlgButtonChecked(IDC_CHECK1) == BST_CHECKED); return TRUE;
 		case IDC_CHECK3: bar.SetNeverSnap(IsDlgButtonChecked(IDC_CHECK3) == BST_CHECKED); return TRUE;
@@ -1066,7 +1069,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGESOUNDPROCESSING, L"Channel Mixer | Mix channels to: | Request stereo from the decoder | Redirect bass to LFE | Volume control | Auto volume control | Boost audio | FFmpeg filters | Presets | Don't use for stereo and mono sources | Small stereo speakers | Default" },
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Disable Open Disc menu" },
 		{ IDD_PREF_FOLDER,L"Folder playlists | Show folders | Include subfolders | Automatically refresh | Supported media | Folders first | Hide empty folders | Remember last directory | Sort" },
-		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Never Snap | Snap floating playlist to screen edges | Hide playlist in fullscreen" },
+		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Dock top | Dock bottom | Floating playlist | Never Snap | Snap floating playlist to screen edges | Hide playlist in fullscreen" },
 		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Similar files | Next on error | Skip invalid files | Determine duration" },
 		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size | Show tooltips | Show search bar | Playlist View | Thumbnails | Text only | Small | Medium | Large | Custom | Thumbnail size | Text size | Auto-scale text with thumbnails | Automatic text scaling | Horizontal strip | Vertical list | Justified grid | Thumbnail only | Uniform width | Overlays | Filename | Extension | Duration | Always on top | Pin | Opacity | Search all tabs | Source playlist | Playlist colors | Playlist text | Thumbnail information | Thumbnail overlays | Currently playing | Selected item | Selection outline | Text view columns | Filtered tabs | Zoom out to text only | Step | Columns | Resolution | File size | File path" },
 		{ IDD_PREF_HISTORY, L"History | Keep history | Maximum number of entries | Number of recent files | Remember DVD position | Remember file position | Remember last Pan-n-Scan Zoom | Remember video rotation between videos | Remember main playlist | Remember selected tracks in playlist | Display title for URL in recent files" },
