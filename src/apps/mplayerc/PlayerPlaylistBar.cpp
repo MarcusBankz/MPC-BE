@@ -3047,7 +3047,7 @@ void CPlayerPlaylistBar::SetSelIdx(int i, bool bUpdatePos/* = false*/)
 void CPlayerPlaylistBar::SetPlaybackOwner(bool playing)
 {
 	m_nCurPlaybackListId=playing ? GetCurTab().id : 0;
-	if(GetSafeHwnd()) Invalidate(FALSE);
+	if(GetSafeHwnd()) CWnd::Invalidate(FALSE);
 	if(m_list.GetSafeHwnd()) m_list.Invalidate(FALSE);
 	if(gallery.GetSafeHwnd()) gallery.Invalidate(FALSE);
 }
@@ -6629,7 +6629,7 @@ void CPlayerPlaylistBar::SelectVisible()
 		}
 		gallery.Invalidate(FALSE);
 	}
-	Invalidate(FALSE);
+	CWnd::Invalidate(FALSE);
 }
 
 void CPlayerPlaylistBar::CopyToClipboard()
@@ -7373,7 +7373,7 @@ void CPlayerPlaylistBar::Gallery::Choose(int index,bool play)
 			if(!ctrl || !results.erase(key)) results.insert(key);
 			anchor=index;
 		}
-		bar->Invalidate(FALSE);
+		bar->CWnd::Invalidate(FALSE);
 		return;
 	}
 	if(tile.tab!=bar->displayedTab) {
