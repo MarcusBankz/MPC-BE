@@ -177,6 +177,9 @@ private:
 		std::shared_ptr<PlaylistThumbnails> images;
 		int offset=0, limit=0, selected=-1, reveal=-1;
 		bool horizontal=false;
+		CToolTipCtrl hint;
+		int hovered=-1;
+		void TrackSource(MSG* message);
 		void Paint();
 		void Choose(int index,bool play);
 		void ScrollTo(int value);
@@ -184,6 +187,7 @@ private:
 		LRESULT WindowProc(UINT message,WPARAM wp,LPARAM lp) override;
 	} gallery;
 	CButton searchAll;
+	bool allTabs=false;
 	afx_msg HBRUSH OnCtlColor(CDC* dc,CWnd* control,UINT type);
 	CToolTipCtrl searchHint;
 	CString query;
@@ -191,6 +195,10 @@ private:
 	enum { Only=1, Uniform=2, Number=4, Resolution=8, Filename=16, Extension=32, Duration=64 };
 	int displayFlags=0, galleryLayout=0;
 	bool filteredTabs=false;
+	int combinedSort=0;
+	bool CombinedSearch() const {
+		return !query.IsEmpty() && !filteredTabs && allTabs;
+	}
 	void SearchChanged();
 	void ToggleAll();
 	void SyncGallery();
@@ -399,6 +407,10 @@ public:
 	bool SearchTarget(HWND wnd) const { return wnd && wnd==m_FilterEdit.GetSafeHwnd(); }
 	friend class CPPageInterface;
 	void ApplyFloatingAppearance();
+	void AcceptFloatingSize(int cx,int cy) {
+		// Match the two-pixel overlap on both edges of the MFC dock bar.
+		if(cx>0 && cy>0) m_szFloat=CSize(std::max<int>(m_szMinFloat.cx,cx+4),std::max<int>(m_szMinFloat.cy,cy+4));
+	}
 	void SavePresentation();
 	bool ManualDockOnly() const override { return m_neverSnap; }
 	void SetNeverSnap(bool enabled);

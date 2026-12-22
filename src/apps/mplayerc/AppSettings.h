@@ -757,6 +757,8 @@ public:
 	int playlistSnap = 1;
 	int playlistPinned = 0;
 	int playlistOpacity = 100;
+	int captionScale = 100;
+	int showPlaylistSource = 1;
 
 
 	int				iToolbarSize;

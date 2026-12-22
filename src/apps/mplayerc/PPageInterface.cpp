@@ -177,7 +177,7 @@ void CPPageInterface::PreviewPlaylist()
 	const auto& s=AfxGetAppSettings();
 	auto& current=AfxGetMainFrame()->m_wndPlaylistBar;
 	Preview(IDC_COMBO1,[flags=current.displayFlags,layout=current.galleryLayout,
-		all=current.searchAll.GetCheck(),filtered=current.filteredTabs,
+		all=current.allTabs,source=s.showPlaylistSource,filtered=current.filteredTabs,
 		pin=s.playlistPinned,opacity=s.playlistOpacity,view=s.playlistView,width=s.playlistWidth,font=s.iPlsFontPercent,
 		step=s.thumbnailStep,textStep=s.playlistTextStep,info=s.playlistInfo,columns=s.playlistColumns,header=s.playlistHeader,
 		autoText=s.autoPlaylistText,zoom=s.zoomToText,lo=s.zoomMin,hi=s.zoomMax,
@@ -195,7 +195,9 @@ void CPPageInterface::PreviewPlaylist()
 		bar.displayFlags=flags;
 		bar.galleryLayout=layout;
 		bar.filteredTabs=filtered;
-		bar.searchAll.SetCheck(all);
+		bar.allTabs=all;
+		bar.searchAll.Invalidate(FALSE);
+		settings.showPlaylistSource=source;
 		bar.SavePresentation();
 		bar.ApplyFloatingAppearance();
 		bar.SetPlaylistDisplayOptions(tips,search);
@@ -223,7 +225,12 @@ void CPPageInterface::SyncPlaylistDisplay()
 	SendDlgItemMessage(IDC_GALLERY_LAYOUT,CB_SETCURSEL,bar.galleryLayout);
 	for(int i=0;i<7;++i) CheckDlgButton(IDC_GALLERY_ONLY+i,(bar.displayFlags>>i)&1);
 	CheckDlgButton(IDC_GALLERY_PIN,s.playlistPinned);
-	CheckDlgButton(IDC_GALLERY_ALL,bar.searchAll.GetCheck());
+	CheckDlgButton(IDC_GALLERY_ALL,bar.allTabs);
+	CheckDlgButton(IDC_GALLERY_SOURCE,s.showPlaylistSource);
+	for(int i=0;i<CPlayerPlaylistBar::FIELD_COUNT;++i) {
+		CheckDlgButton(IDC_TEXT_COL0+i,(s.playlistColumns>>i)&1);
+		GetDlgItem(IDC_TEXT_COL0+i)->EnableWindow(s.playlistColumns!=(1<<i));
+	}
 	CheckDlgButton(IDC_GALLERY_FILTER,bar.filteredTabs);
 	SendDlgItemMessage(IDC_GALLERY_OPACITY,TBM_SETRANGE,TRUE,MAKELONG(20,100));
 	SendDlgItemMessage(IDC_GALLERY_OPACITY,TBM_SETPOS,TRUE,s.playlistOpacity);
@@ -250,32 +257,24 @@ BOOL CPPageInterface::OnCommand(WPARAM w, LPARAM l)
 		auto& s=AfxGetAppSettings();
 		const int id=LOWORD(w);
 		auto& bar=AfxGetMainFrame()->m_wndPlaylistBar;
-		if(id==IDC_GALLERY_COLUMNS && HIWORD(w)==BN_CLICKED) {
-			CMenu menu;
-			menu.CreatePopupMenu();
-			for(int i=0;i<CPlayerPlaylistBar::FIELD_COUNT;++i) {
-				const int bit=1<<i;
-				menu.AppendMenuW(MF_STRING|((s.playlistColumns&bit)?MF_CHECKED:0)|
-					(s.playlistColumns==bit?MF_GRAYED:0),i+1,CPlayerPlaylistBar::fieldNames[i]);
-			}
-			CRect anchor;
-			GetDlgItem(id)->GetWindowRect(anchor);
-			const int choice=menu.TrackPopupMenu(TPM_RETURNCMD|TPM_NONOTIFY,anchor.left,anchor.bottom,this);
-			if(choice>0 && choice<=CPlayerPlaylistBar::FIELD_COUNT) {
-				PreviewPlaylist();
-				s.playlistColumns^=1<<(choice-1);
-				bar.ApplyPlaylistView();
-			}
+		if(id>=IDC_TEXT_COL0 && id<IDC_TEXT_COL0+CPlayerPlaylistBar::FIELD_COUNT && HIWORD(w)==BN_CLICKED) {
+			PreviewPlaylist();
+			const int mask=s.playlistColumns^(1<<(id-IDC_TEXT_COL0));
+			if(mask) s.playlistColumns=mask;
+			bar.ApplyPlaylistView();
 			return TRUE;
 		}
 		if((id==IDC_GALLERY_LAYOUT && HIWORD(w)==CBN_SELCHANGE) ||
-			(id>=IDC_GALLERY_ONLY && id<=IDC_GALLERY_FILTER && HIWORD(w)==BN_CLICKED)) {
+			(id>=IDC_GALLERY_ONLY && id<=IDC_GALLERY_SOURCE && HIWORD(w)==BN_CLICKED)) {
 			PreviewPlaylist();
 			if(id==IDC_GALLERY_LAYOUT) bar.galleryLayout=(int)SendDlgItemMessage(id,CB_GETCURSEL);
 			else if(id==IDC_GALLERY_PIN) {
 				s.playlistPinned=IsDlgButtonChecked(id);
 				bar.ApplyFloatingAppearance();
-			} else if(id==IDC_GALLERY_ALL) bar.searchAll.SetCheck(IsDlgButtonChecked(id));
+			} else if(id==IDC_GALLERY_ALL) {
+				bar.allTabs=!!IsDlgButtonChecked(id);
+				bar.searchAll.Invalidate(FALSE);
+			} else if(id==IDC_GALLERY_SOURCE) s.showPlaylistSource=IsDlgButtonChecked(id);
 			else if(id==IDC_GALLERY_FILTER) bar.filteredTabs=!!IsDlgButtonChecked(id);
 			else bar.displayFlags^=1<<(id-IDC_GALLERY_ONLY);
 			bar.SavePresentation();

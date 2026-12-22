@@ -20,6 +20,7 @@
 
 #include "stdafx.h"
 #include "PlayerBar.h"
+#include <dwmapi.h>
 #include "MainFrm.h"
 #include "Misc.h" // ThemeRGB
 #include "controls/DarkTheme.h"
@@ -129,7 +130,7 @@ void CPlayerBar::OnWindowPosChanged(WINDOWPOS* lpwndpos)
 // Mini-frame coordinates include the non-client border. Keep the system
 // buttons and a caption drag area free, including at narrow widths.
 struct PlaylistCaption {
-	CRect slider, pin;
+	CRect slider, pin, title, zoom, close;
 	CPoint origin;
 	explicit PlaylistCaption(HWND frame) {
 		CRect bounds;
@@ -140,14 +141,17 @@ struct PlaylistCaption {
 		const int border=std::max(0,int(pt.x-origin.x));
 		const int bottom=int(pt.y-origin.y);
 		const int size=std::max(1,bottom-border);
-		const int right=bounds.Width()-border-3*size;
+		const int right=bounds.Width()-border-2*size;
+		title.SetRect(border,border,bounds.Width()-border,bottom);
+		zoom.SetRect(right,border,right+size,bottom);
+		close.SetRect(right+size,border,right+2*size,bottom);
 		pin.SetRect(right-size,border,right,bottom);
 		slider.SetRect(std::max(2*size,right-6*size),border,pin.left-4,bottom);
 		if(pin.left<2*size || size<10) pin.SetRectEmpty();
 		if(pin.IsRectEmpty() || slider.Width()<size*2) slider.SetRectEmpty();
 	}
 	void Draw(HWND frame) const {
-		if(pin.IsRectEmpty()) return;
+		if(title.Height()<2) return;
 		HDC h=::GetWindowDC(frame);
 		if(!h) return;
 		auto dc=CDC::FromHandle(h);
@@ -155,7 +159,24 @@ struct PlaylistCaption {
 		const COLORREF bg=DarkTheme::IsActive()?RGB(34,35,40) : ::GetSysColor(COLOR_ACTIVECAPTION);
 		const COLORREF ink=DarkTheme::IsActive()?RGB(222,222,229) : ::GetSysColor(COLOR_CAPTIONTEXT);
 		const COLORREF accent=RGB(181,99,255);
-		dc->FillSolidRect(pin,bg);
+		dc->FillSolidRect(title,bg);
+		dc->SetBkMode(TRANSPARENT);
+		dc->SetTextColor(ink);
+		CFont font;
+		font.CreateFontW(-MulDiv(12,title.Height(),22),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+			OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+		auto oldFont=font.GetSafeHandle()?dc->SelectObject(&font):nullptr;
+		CRect label=title;
+		label.left+=5;
+		label.right=slider.IsRectEmpty()?(pin.IsRectEmpty()?zoom.left:pin.left):slider.left;
+		wchar_t name[256]={};
+		::GetWindowTextW(frame,name,256);
+		dc->DrawTextW(name,-1,label,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
+		CRect z=zoom,x=close;
+		dc->DrawTextW(::IsZoomed(frame)?L"\u2750":L"\u25a1",-1,z,DT_CENTER|DT_SINGLELINE|DT_VCENTER);
+		dc->DrawTextW(L"\u00d7",-1,x,DT_CENTER|DT_SINGLELINE|DT_VCENTER);
+		if(oldFont) dc->SelectObject(oldFont);
+		if(pin.IsRectEmpty()) { ::ReleaseDC(frame,h); return; }
 		auto c=pin.CenterPoint();
 		const int a=std::max(2,pin.Height()/5);
 		const auto color=s.playlistPinned?accent:ink;
@@ -203,7 +224,32 @@ static LRESULT CALLBACK ManualDockCaption(HWND wnd, UINT msg, WPARAM wp, LPARAM 
 	if(::IsChild(wnd,target)) {
 		auto* owner=DYNAMIC_DOWNCAST(CPlayerPlaylistBar,CWnd::FromHandlePermanent(target));
 		if(owner && owner->IsFloating()) {
-			if(msg==WM_NCPAINT || msg==WM_NCACTIVATE || msg==WM_SETTEXT || msg==WM_SIZE) {
+			// Let Windows run the live resize loop instead of the docking
+			// context's screen-space XOR tracker. Record the new size before
+			// the mini-frame asks CalcDynamicLayout for its preferred size.
+			if(msg==WM_NCLBUTTONDBLCLK && wp==HTCAPTION) {
+				PlaylistCaption layout(wnd);
+				CPoint p(lp);
+				p-=layout.origin;
+				if(!layout.pin.PtInRect(p) && !layout.slider.PtInRect(p)) {
+					::ShowWindow(wnd,::IsZoomed(wnd)?SW_RESTORE:SW_MAXIMIZE);
+					return 0;
+				}
+			}
+			if(msg==WM_SIZE && wp!=SIZE_MINIMIZED)
+				owner->AcceptFloatingSize(LOWORD(lp),HIWORD(lp));
+			if(msg==WM_NCLBUTTONDOWN && wp>=HTLEFT && wp<=HTBOTTOMRIGHT)
+				return ::DefWindowProcW(wnd,msg,wp,lp);
+			if(msg==WM_NCLBUTTONDOWN && wp==HTMAXBUTTON) {
+				::ShowWindow(wnd,::IsZoomed(wnd)?SW_RESTORE:SW_MAXIMIZE);
+				return 0;
+			}
+			if(msg==WM_NCLBUTTONDOWN && wp==HTCLOSE) {
+				::PostMessageW(wnd,WM_CLOSE,0,0);
+				return 0;
+			}
+			if(msg==WM_NCPAINT || msg==WM_NCACTIVATE || msg==WM_SETTEXT || msg==WM_SIZE ||
+				msg==WM_NCMOUSELEAVE || msg==WM_NCMOUSEMOVE || msg==WM_DPICHANGED) {
 				auto result=::DefSubclassProc(wnd,msg,wp,lp);
 				if(::IsChild(wnd,target)) PlaylistCaption(wnd).Draw(wnd);
 				return result;
@@ -215,7 +261,11 @@ static LRESULT CALLBACK ManualDockCaption(HWND wnd, UINT msg, WPARAM wp, LPARAM 
 				if(tracking) ::ClientToScreen(wnd,&point);
 				point-=ui.origin;
 				if(msg==WM_NCHITTEST) {
-					if(ui.pin.PtInRect(point) || ui.slider.PtInRect(point)) return HTCAPTION;
+					if(ui.zoom.PtInRect(point)) return HTMAXBUTTON;
+					if(ui.close.PtInRect(point)) return HTCLOSE;
+					if(ui.title.PtInRect(point)) return HTCAPTION;
+					auto hit=::DefWindowProcW(wnd,msg,wp,lp);
+					if(hit>=HTLEFT && hit<=HTBOTTOMRIGHT) return hit;
 				} else if(tracking || ui.slider.PtInRect(point) || ui.pin.PtInRect(point)) {
 					auto& s=AfxGetAppSettings();
 					if(!tracking && ui.pin.PtInRect(point)) {
@@ -264,7 +314,6 @@ static LRESULT CALLBACK ManualDockCaption(HWND wnd, UINT msg, WPARAM wp, LPARAM 
 			return result;
 		}
 		if (bar && ::IsChild(wnd, child) && bar->ManualDockOnly()) {
-			if (msg == WM_NCLBUTTONDBLCLK) return 0;
 			return ::DefWindowProcW(wnd, msg, wp, lp);
 		}
 	}
@@ -307,7 +356,11 @@ void CPlayerBar::ThemeMiniFrame(bool bForce)
 	}
 	m_hThemedMiniFrame = hMiniFrame;
 	if(auto* playlist=DYNAMIC_DOWNCAST(CPlayerPlaylistBar,this)) {
-		pMiniFrame->ModifyStyle(0,WS_MAXIMIZEBOX|WS_SYSMENU,SWP_FRAMECHANGED);
+		// This caption is painted and hit-tested here. DWM would otherwise
+		// composite its own caption over the pin and slider.
+		const DWMNCRENDERINGPOLICY policy=DWMNCRP_DISABLED;
+		::DwmSetWindowAttribute(hMiniFrame,DWMWA_NCRENDERING_POLICY,&policy,sizeof(policy));
+		pMiniFrame->ModifyStyle(MFS_4THICKFRAME|FWS_SNAPTOBARS,WS_CAPTION|WS_THICKFRAME|WS_MAXIMIZEBOX|WS_SYSMENU,SWP_FRAMECHANGED);
 		playlist->ApplyFloatingAppearance();
 	}
 }

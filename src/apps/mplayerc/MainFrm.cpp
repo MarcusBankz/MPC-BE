@@ -2194,7 +2194,7 @@ void CMainFrame::RecalcLayout(BOOL bNotify)
 		CRect view;
 		m_wndView.GetWindowRect(&view);
 		ScreenToClient(&view);
-		const int caption = ScaleY(30);
+		const int caption = ScaleY(MulDiv(30,AfxGetAppSettings().captionScale,100));
 		// Reserve the extended client caption for the side dock as well as video.
 		if (m_wndPlaylistBar.GetSafeHwnd() && m_wndPlaylistBar.IsWindowVisible() && !m_wndPlaylistBar.IsFloating()) {
 			CWnd* dock = m_wndPlaylistBar.GetParent();
@@ -2597,7 +2597,7 @@ void CMainFrame::OnGetMinMaxInfo(MINMAXINFO* lpMMI)
 			lpMMI->ptMaxSize.x = mi.rcWork.right - mi.rcWork.left + 2 * borderX;
 			lpMMI->ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top + 2 * borderY;
 		}
-		lpMMI->ptMinTrackSize.y += ScaleY(30);
+		lpMMI->ptMinTrackSize.y += ScaleY(MulDiv(30,AfxGetAppSettings().captionScale,100));
 	}
 }
 
@@ -2950,7 +2950,7 @@ void CMainFrame::OnSize(UINT nType, int cx, int cy)
 		CRect view;
 		m_wndView.GetWindowRect(&view);
 		ScreenToClient(&view);
-		const int caption = ScaleY(30);
+		const int caption = ScaleY(MulDiv(30,AfxGetAppSettings().captionScale,100));
 		if (view.top < caption && view.bottom > caption) {
 			view.top = caption;
 			m_wndView.MoveWindow(view);
@@ -3134,6 +3134,7 @@ LRESULT CMainFrame::OnDpiChanged(WPARAM wParam, LPARAM lParam)
 		MoveWindow(reinterpret_cast<RECT*>(lParam));
 	}
 	RecalcLayout();
+	RedrawWindow(nullptr,nullptr,RDW_INVALIDATE|RDW_FRAME|RDW_ALLCHILDREN);
 
 	return 0;
 }
@@ -18838,7 +18839,7 @@ void CMainFrame::ShowOptions(int idPage)
 	if(!m_optionsWindow->Create(this,WS_POPUP|WS_CAPTION|WS_SYSMENU|WS_VISIBLE,WS_EX_DLGMODALFRAME)) {
 		m_optionsWindow.reset(); return;
 	}
-	m_optionsWindow->CenterWindow(this);
+	m_optionsWindow->RestoreBounds(this);
 	m_optionsWindow->ShowWindow(SW_SHOW);
 }
 
@@ -20501,14 +20502,6 @@ HRESULT CMainFrame::UpdateThumbnailClip()
 }
 
 // The compact caption is painted inside an extended client frame, not over DWM.
-static int CompactCaptionHeight(HWND hwnd)
-{
-	HDC dc = ::GetDC(hwnd);
-	const int dpi = dc ? ::GetDeviceCaps(dc, LOGPIXELSY) : 96;
-	if (dc) ::ReleaseDC(hwnd, dc);
-	return MulDiv(30, dpi, 96);
-}
-
 // Shared geometry for caption painting and mouse hit testing. Keep the group
 // centered when possible, reserving the native caption controls and Menu.
 static CRect CompactCaptionControls(const CRect& client, int height)
@@ -20543,7 +20536,7 @@ bool CMainFrame::CompactControlsInCaption()
 		|| AfxGetAppSettings().iCaptionMenuMode >= MODE_FRAMEONLY) return false;
 	CRect client;
 	GetClientRect(&client);
-	return !CompactCaptionControls(client, CompactCaptionHeight(m_hWnd)).IsRectEmpty();
+	return !CompactCaptionControls(client, ScaleY(MulDiv(30,AfxGetAppSettings().captionScale,100))).IsRectEmpty();
 }
 
 bool CMainFrame::CompactActiveABRange(REFERENCE_TIME& a, REFERENCE_TIME& b)
@@ -20590,7 +20583,7 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 {
 	const bool compact = m_hWnd && AfxGetAppSettings().bUseDarkTheme && !m_bFullScreen
 		&& AfxGetAppSettings().iCaptionMenuMode < MODE_FRAMEONLY;
-	const int height = compact ? CompactCaptionHeight(m_hWnd) : 0;
+	const int height = compact ? ScaleY(MulDiv(30,AfxGetAppSettings().captionScale,100)) : 0;
 	if (compact && message == WM_NCCALCSIZE && lParam && (GetStyle() & WS_MAXIMIZE)) {
 		// Both forms of WM_NCCALCSIZE begin with the proposed window rectangle.
 		RECT* rect = wParam ? &reinterpret_cast<NCCALCSIZE_PARAMS*>(lParam)->rgrc[0] : reinterpret_cast<RECT*>(lParam);
@@ -20805,7 +20798,10 @@ LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		dc.FillSolidRect(bar, RGB(32, 32, 32));
 		dc.SetBkMode(TRANSPARENT);
 		dc.SetTextColor(RGB(221, 221, 221));
-		CFont* oldFont = dc.SelectObject(CFont::FromHandle(static_cast<HFONT>(::GetStockObject(DEFAULT_GUI_FONT))));
+		CFont captionFont;
+		captionFont.CreateFontW(-MulDiv(12,height,30),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+			OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+		CFont* oldFont=dc.SelectObject(captionFont.GetSafeHandle()?&captionFont:CFont::FromHandle((HFONT)::GetStockObject(DEFAULT_GUI_FONT)));
 		// Optical alignment: raise the contents slightly without shrinking hit targets.
 		const int lift = std::max(1, MulDiv(2, height, 30));
 		CRect menu(0, -lift, height * 2, height - lift);

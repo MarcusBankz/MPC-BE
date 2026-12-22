@@ -102,7 +102,7 @@ BOOL CPPagePlayer::OnInitDialog()
 				GetDlgItem(IDC_RADIO4)->EnableWindow(FALSE);
 				if (m_iSetsLocation == SETS_PROGRAMDIR) {
 					GetDlgItem(IDC_RADIO5)->EnableWindow(FALSE);
-					GetDlgItem(IDC_RADIO6)->EnableWindow(FALSE);
+					ExplainStorage(L"The current settings file cannot be opened for writing. Check its permissions or whether another program has locked it.");
 				}
 				return TRUE;
 			}
@@ -114,12 +114,12 @@ BOOL CPPagePlayer::OnInitDialog()
 			HANDLE hDir = CreateFileW(iniDirPath, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
 				OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
 			if (hDir == INVALID_HANDLE_VALUE) {
-				GetDlgItem(IDC_RADIO6)->EnableWindow(FALSE);
-			}
-			CloseHandle(hDir);
+				ExplainStorage(L"The player folder is not writable. Choose User profile or move the portable player to a writable folder.");
+			} else CloseHandle(hDir);
 		}
 		return TRUE;
 	} else if (m_id == IDD_PREF_MENUS) {
+		SetDlgItemInt(IDC_CAPTION_SCALE,s.captionScale);
 		m_cbTitleBarPrefix.AddString(ResStr(IDS_TEXTBAR_NOTHING));
 		m_cbTitleBarPrefix.AddString(ResStr(IDS_TEXTBAR_FILENANE));
 		m_cbTitleBarPrefix.AddString(ResStr(IDS_TEXTBAR_TITLE));
@@ -196,6 +196,7 @@ void CPPagePlayer::RevertPending()
 		m_iSetsLocation = m_iCurSetsLocation;
 	} else if (m_id == IDD_PREF_MENUS) {
 		m_cbTitleBarPrefix.SetCurSel(s.iTitleBarTextStyle);
+		SetDlgItemInt(IDC_CAPTION_SCALE,s.captionScale);
 	} else if (m_id == IDD_PREF_TIMELINE) {
 		m_cbSeekBarText.SetCurSel(s.iSeekBarTextStyle);
 	} else {
@@ -214,8 +215,29 @@ void CPPagePlayer::RevertPending()
 	SetModified(FALSE);
 }
 
+void CPPagePlayer::ExplainStorage(LPCWSTR reason)
+{
+	auto radio=GetDlgItem(IDC_RADIO6);
+	radio->EnableWindow(FALSE);
+	CRect rect;
+	radio->GetWindowRect(rect);
+	ScreenToClient(rect);
+	if(storageTip.Create(this,TTS_ALWAYSTIP|TTS_NOPREFIX)) {
+		storageTip.SetMaxTipWidth(360);
+		storageTip.AddTool(this,reason,rect,1);
+	}
+}
+
+BOOL CPPagePlayer::PreTranslateMessage(MSG* msg)
+{
+	if(storageTip.GetSafeHwnd()) storageTip.RelayEvent(msg);
+	return CPPageBase::PreTranslateMessage(msg);
+}
+
 BOOL CPPagePlayer::OnCommand(WPARAM w, LPARAM l)
 {
+	if(m_id==IDD_PREF_MENUS && LOWORD(w)==IDC_CAPTION_DEFAULT && HIWORD(w)==BN_CLICKED)
+		SetDlgItemInt(IDC_CAPTION_SCALE,100);
 	if (!m_loading && l && (HIWORD(w) == BN_CLICKED || HIWORD(w) == CBN_SELCHANGE || HIWORD(w) == EN_CHANGE)) SetModified();
 	return CPPageBase::OnCommand(w, l);
 }
@@ -278,6 +300,12 @@ BOOL CPPagePlayer::OnApply()
 			m_iCurSetsLocation = m_iSetsLocation;
 		}
 	} else if (m_id == IDD_PREF_MENUS) {
+		BOOL valid=FALSE;
+		const UINT scale=GetDlgItemInt(IDC_CAPTION_SCALE,&valid,FALSE);
+		if(valid) s.captionScale=(int)std::clamp<UINT>(scale,75,200);
+		SetDlgItemInt(IDC_CAPTION_SCALE,s.captionScale);
+		pFrame->RecalcLayout();
+		pFrame->RedrawWindow(nullptr,nullptr,RDW_INVALIDATE|RDW_FRAME|RDW_ALLCHILDREN);
 		int i = m_cbTitleBarPrefix.GetCurSel();
 		if (s.iTitleBarTextStyle != i) {
 			s.iTitleBarTextStyle = i;

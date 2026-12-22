@@ -216,6 +216,7 @@ public:
 
 	void LockPage() {m_bLockPage = true;};
 	bool modelessOptions = false;
+	void RestoreBounds(CWnd* owner);
 	void SyncABModes() { m_abPrefs.SyncModes(); }
 	void SyncRepeatMode();
 	void SyncPinnedControls();
@@ -232,6 +233,10 @@ public:
 	void RefreshSubtitleDependencies();
 	BOOL PreTranslateMessage(MSG* msg) override;
 private:
+	CSize originalClient{0,0}, lastClient{0,0}, minimumWindow{0,0};
+	CRect pageArea{0,0,0,0};
+	bool resizing=false;
+	void LayoutOptions();
 	CButton m_modelessOK, m_modelessCancel, m_modelessApply;
 	CEdit m_preferencesSearch;
 	CButton m_revertPage;

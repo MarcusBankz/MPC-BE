@@ -70,6 +70,9 @@ public:
 private:
 	UINT m_id;
 	bool m_loading = false;
+	CToolTipCtrl storageTip;
+	void ExplainStorage(LPCWSTR reason);
+	BOOL PreTranslateMessage(MSG* msg) override;
 protected:
 	BOOL OnCommand(WPARAM w, LPARAM l) override;
 	virtual void DoDataExchange(CDataExchange* pDX);
