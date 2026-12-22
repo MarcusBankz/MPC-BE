@@ -2372,6 +2372,7 @@ BEGIN
             MENUITEM "Set B", ID_AB_SET_B
             MENUITEM "Remove B", ID_AB_REMOVE_B
             MENUITEM "A-B Enable / Disable", ID_AB_TOGGLE
+            MENUITEM "Bounce Playback (Experimental)", ID_AB_BOUNCE
             MENUITEM "Save A-B Segment", ID_AB_SAVE
             MENUITEM "A-B Segments List...", ID_AB_MANAGER
             MENUITEM "Finish Current Segment", ID_AB_FINISH
@@ -2454,6 +2455,7 @@ BEGIN
             MENUITEM "Set B", ID_AB_SET_B
             MENUITEM "Remove B", ID_AB_REMOVE_B
             MENUITEM "A-B Enable / Disable", ID_AB_TOGGLE
+            MENUITEM "Bounce Playback (Experimental)", ID_AB_BOUNCE
             MENUITEM "Save A-B Segment", ID_AB_SAVE
             MENUITEM "A-B Segments List...", ID_AB_MANAGER
             MENUITEM "Finish Current Segment", ID_AB_FINISH
@@ -2660,6 +2662,7 @@ BEGIN
             MENUITEM "Set B", ID_AB_SET_B
             MENUITEM "Remove B", ID_AB_REMOVE_B
             MENUITEM "A-B Enable / Disable", ID_AB_TOGGLE
+            MENUITEM "Bounce Playback (Experimental)", ID_AB_BOUNCE
             MENUITEM "Save A-B Segment", ID_AB_SAVE
             MENUITEM "A-B Segments List...", ID_AB_MANAGER
             MENUITEM "Finish Current Segment", ID_AB_FINISH

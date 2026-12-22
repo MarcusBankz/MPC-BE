@@ -297,13 +297,13 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnABRepeat)
 	ON_COMMAND_RANGE(ID_AB_SET_A, ID_AB_REMOVE_B, OnABRepeat)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_SET_A, ID_AB_REMOVE_B, OnUpdateABRepeat)
-	ON_COMMAND_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnCompactABCommand)
+	ON_COMMAND_RANGE(ID_AB_TOGGLE, ID_AB_BOUNCE, OnCompactABCommand)
 	ON_COMMAND_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnUpdateCompactABCommand)
 	ON_COMMAND_RANGE(ID_AB_AUTO_TOGGLE, ID_AB_ONLY_TOGGLE, OnCompactABMode)
 	ON_COMMAND_RANGE(ID_NX_THUMB_UP, ID_FOLDER_ROOT, OnNXCommand)
 	ON_COMMAND_RANGE(ID_AB_SWITCH_TOGGLE, ID_AB_SWITCH_TOGGLE, OnCompactABMode)
-	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnUpdateCompactABCommand)
+	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_TOGGLE, ID_AB_BOUNCE, OnUpdateCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnUpdateABRepeat)
 
 	ON_COMMAND(ID_VIEW_CAPTIONMENU, OnViewCaptionmenu)
@@ -3448,9 +3448,9 @@ void CMainFrame::OnTimer(UINT_PTR nIDEvent)
 						g_bExternalSubtitleTime = false;
 
 						m_pMS->GetDuration(&rtDur);
-						m_pMS->GetCurrentPosition(&rtNow);
+						if (FAILED(m_pMS->GetCurrentPosition(&rtNow)) && m_bouncePhase == BouncePhase::Native) rtNow = m_bounceCursor;
 
-						if (AdvanceCompactAB(rtNow)) return;
+						if (UpdateBounce(rtNow) || AdvanceCompactAB(rtNow)) return;
 						if (!m_abSeeking && m_compactAB.enabled && !m_compactAB.hasActive() && m_abRepeatPositionAEnabled && m_abRepeatPositionBEnabled && rtNow >= m_abRepeatPositionB && GetMediaState() == State_Running) {
 							PerformABRepeat();
 							return;
@@ -4010,6 +4010,7 @@ int CompactRepeatMode() { return g_compactRepeatOne ? 2 : (AfxGetAppSettings().f
 
 bool CMainFrame::GraphEventComplete()
 {
+	if (UpdateBounce(m_abRepeatPositionB, true)) return true;
 	m_bGraphEventComplete = true;
 
 	CAppSettings& s = AfxGetAppSettings();
@@ -9210,6 +9211,7 @@ void CMainFrame::OnViewOptions()
 
 void CMainFrame::OnPlayPlay()
 {
+	if (m_bouncePhase == BouncePhase::Stepping) ResetBounce(false);
 	if (m_eMediaLoadState == MLS_CLOSED) {
 		m_bfirstPlay = false;
 		OpenCurPlaylistItem();
@@ -9353,6 +9355,7 @@ void CMainFrame::OnPlayPlay()
 
 void CMainFrame::OnPlayPause()
 {
+	ResetBounce(false);
 	OAFilterState fs = GetMediaState();
 
 	if (m_eMediaLoadState == MLS_LOADED && fs == State_Stopped) {
@@ -9388,7 +9391,7 @@ void CMainFrame::OnPlayPause()
 void CMainFrame::OnPlayPlayPause()
 {
 	OAFilterState fs = GetMediaState();
-	if (fs == State_Running) {
+	if (fs == State_Running || m_bouncePhase == BouncePhase::Stepping) {
 		SendMessageW(WM_COMMAND, ID_PLAY_PAUSE);
 	} else {
 		SendMessageW(WM_COMMAND, ID_PLAY_PLAY);
@@ -9397,6 +9400,7 @@ void CMainFrame::OnPlayPlayPause()
 
 void CMainFrame::OnPlayStop()
 {
+	ResetBounce(false);
 	if (m_eMediaLoadState == MLS_LOADED) {
 		if (GetPlaybackMode() == PM_FILE) {
 			LONGLONG pos = 0;
@@ -9524,6 +9528,7 @@ void CMainFrame::OnUpdatePlayPauseStop(CCmdUI* pCmdUI)
 
 void CMainFrame::OnPlayFrameStep(UINT nID)
 {
+	ResetBounce(false);
 	m_OSD.EnableShowMessage(false);
 
 	if (m_pFS && nID == ID_PLAY_FRAMESTEP) {
@@ -9790,6 +9795,7 @@ void CMainFrame::OnUpdateGoto(CCmdUI* pCmdUI)
 
 void CMainFrame::SetPlayingRate(double rate)
 {
+	ResetBounce();
 	if (m_eMediaLoadState != MLS_LOADED || m_bIsLiveOnline) {
 		return;
 	}
@@ -9831,6 +9837,7 @@ void CMainFrame::SetPlayingRate(double rate)
 
 void CMainFrame::OnPlayChangeRate(UINT nID)
 {
+	ResetBounce();
 	if (m_eMediaLoadState != MLS_LOADED || m_bIsLiveOnline) {
 		return;
 	}
@@ -9902,6 +9909,7 @@ void CMainFrame::OnUpdatePlayChangeRate(CCmdUI* pCmdUI)
 
 void CMainFrame::OnPlayResetRate()
 {
+	ResetBounce();
 	if (m_eMediaLoadState != MLS_LOADED) {
 		return;
 	}
@@ -9928,6 +9936,7 @@ void CMainFrame::OnPlayResetRate()
 
 void CMainFrame::OnPlayResetLastRate()
 {
+	ResetBounce();
 	if (m_eMediaLoadState != MLS_LOADED || GetPlaybackMode() != PM_FILE || m_bIsLiveOnline || !m_pMS) return;
 	if (m_PlaybackRate != 1.0) {
 		const double previous = m_PlaybackRate;
@@ -10456,7 +10465,8 @@ void CMainFrame::OnPlayVolume(UINT nID)
 			const double boost = volume > 100 && !settings.bAudioAutoVolumeControl ? 20.0 * log10(volume / 100.0) : 0.0;
 			pASF->SetAudioGain(std::clamp(settings.dAudioGain_dB + boost, static_cast<double>(APP_AUDIOGAIN_MIN), static_cast<double>(APP_AUDIOGAIN_MAX)));
 		}
-		m_pBA->put_Volume(m_wndToolBar.Volume);
+		if (m_bounceMuted) m_bounceVolume = m_wndToolBar.Volume;
+		else m_pBA->put_Volume(m_wndToolBar.Volume);
 		//strVolume.Format(L"Vol : %d dB", m_wndToolBar.Volume / 100);
 		SendStatusMessage(strVolume, 3000);
 	}
@@ -18192,6 +18202,7 @@ REFERENCE_TIME const CMainFrame::GetClosestKeyFrame(REFERENCE_TIME rtTarget)
 
 void CMainFrame::SeekTo(REFERENCE_TIME rtPos, bool bShowOSD/* = true*/)
 {
+	ResetBounce();
 	const OAFilterState fs = GetMediaState();
 
 	if (rtPos < 0) {
@@ -19031,6 +19042,7 @@ bool CMainFrame::DisplayChange()
 
 void CMainFrame::CloseMedia(BOOL bNextIsOpened/* = FALSE*/)
 {
+	ResetBounce(false);
 	if (m_eMediaLoadState == MLS_CLOSING || m_eMediaLoadState == MLS_CLOSED) {
 		return;
 	}
@@ -22685,6 +22697,7 @@ catch(const std::exception&) { return false; }
 
 void CMainFrame::StopCompactAB()
 {
+	ResetBounce();
 	if (m_compactAB.hasActive()) {
 		if (m_pMS && GetPlaybackMode()==PM_FILE && SUCCEEDED(m_pMS->SetRate(m_abPreviousRate))) m_PlaybackRate=m_abPreviousRate;
 		m_abRepeatPositionAEnabled=m_abRepeatPositionBEnabled=false;
@@ -22696,6 +22709,7 @@ void CMainFrame::StopCompactAB()
 
 void CMainFrame::SuspendCompactAB()
 {
+	ResetBounce();
 	if (!m_compactAB.enabled) return;
 	m_compactAB.hiddenA=m_abRepeatPositionAEnabled; m_compactAB.hiddenB=m_abRepeatPositionBEnabled;
 	m_compactAB.hiddenMarkers=m_compactAB.hiddenA || m_compactAB.hiddenB;
@@ -22723,6 +22737,7 @@ bool CMainFrame::ActivateCompactAB(size_t index, REFERENCE_TIME target)
 	const auto seg=m_compactAB.saved.segments[index];
 	REFERENCE_TIME duration=0;
 	if (FAILED(m_pMS->GetDuration(&duration)) || !seg.valid() || seg.repeats<0 || seg.end>duration/10000) return false;
+	ResetBounce();
 	const bool wasActive=m_compactAB.hasActive();
 	if (!wasActive) m_abPreviousRate=m_PlaybackRate;
 	if (FAILED(m_pMS->SetRate(seg.rate))) { m_OSD.DisplayMessage(OSD_TOPLEFT,L"A-B segment speed is not supported."); return false; }
@@ -22836,6 +22851,10 @@ void CMainFrame::OnUpdateCompactABCommand(CCmdUI* ui)
 	const bool file=m_eMediaLoadState==MLS_LOADED && GetPlaybackMode()==PM_FILE && !m_abDataPath.IsEmpty();
 	ui->Enable(file && (ui->m_nID!=ID_AB_FINISH && ui->m_nID!=ID_AB_INFINITE || m_compactAB.hasActive()));
 	if (ui->m_nID==ID_AB_TOGGLE) ui->SetCheck(m_compactAB.enabled);
+	if (ui->m_nID == ID_AB_BOUNCE) {
+		ui->Enable(m_eMediaLoadState == MLS_LOADED && GetPlaybackMode() == PM_FILE && !m_bAudioOnly);
+		ui->SetCheck(m_bounceEnabled);
+	}
 	if (ui->m_nID==ID_AB_INFINITE) ui->SetCheck(m_compactAB.pass.infiniteOverride);
 }
 
@@ -23001,6 +23020,12 @@ void CMainFrame::OnCompactABMode(UINT id)
 
 void CMainFrame::OnCompactABCommand(UINT id)
 {
+	if (id == ID_AB_BOUNCE) {
+		ResetBounce();
+		m_bounceEnabled = !m_bounceEnabled;
+		m_OSD.DisplayMessage(OSD_TOPLEFT, m_bounceEnabled ? L"Bounce Playback on" : L"Bounce Playback off");
+		return;
+	}
 	if (m_eMediaLoadState!=MLS_LOADED || GetPlaybackMode()!=PM_FILE || m_abDataPath.IsEmpty()) return;
 	switch(id) {
 	case ID_AB_TOGGLE:
@@ -23091,6 +23116,7 @@ void CMainFrame::OnUpdateABRepeat(CCmdUI* pCmdUI)
 
 void CMainFrame::OnABRepeat(UINT nID)
 {
+	ResetBounce();
 	if (m_eMediaLoadState != MLS_LOADED) return;
 	if (nID == ID_PLAY_REPEAT_AB_MARK_A || nID == ID_PLAY_REPEAT_AB_MARK_B) {
 		const bool a = nID == ID_PLAY_REPEAT_AB_MARK_A;
@@ -23143,6 +23169,102 @@ void CMainFrame::OnABRepeat(UINT nID)
 	if (setA || setB) m_compactAB.resume();
 	if (m_abRepeatPositionAEnabled && m_abRepeatPositionBEnabled && (setA || setB) && !(setB && GetMediaState()==State_Paused)) PerformABRepeat();
 	m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
+}
+
+void CMainFrame::ResetBounce(bool resume)
+{
+	const auto phase = m_bouncePhase;
+	m_bouncePhase = BouncePhase::Forward;
+	if (phase == BouncePhase::Native && m_pMS && FAILED(m_pMS->SetRate(m_bounceRate))) {
+		m_bounceEnabled = false;
+		if (SUCCEEDED(m_pMS->SetRate(1.0))) m_PlaybackRate = 1.0;
+		else if (m_pMC) m_pMC->Pause();
+		m_OSD.DisplayMessage(OSD_TOPLEFT, L"Bounce disabled: speed restore failed");
+	}
+	if (m_bounceMuted && m_pBA) m_pBA->put_Volume(m_bounceVolume);
+	m_bounceMuted = false;
+	if (resume && phase == BouncePhase::Stepping && m_pMC) m_pMC->Run();
+}
+
+// Consume the first B only. The second B goes through normal pass/playlist handling.
+bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
+{
+	if (!m_bounceEnabled || m_abSeeking) return false;
+	const auto a = m_abRepeatPositionA, b = m_abRepeatPositionB;
+	if (m_eMediaLoadState != MLS_LOADED || GetPlaybackMode() != PM_FILE || !m_pMS || !m_pMC
+			|| m_bAudioOnly || !m_compactAB.enabled || !m_abRepeatPositionAEnabled
+			|| !m_abRepeatPositionBEnabled || a < 0 || b <= a) {
+		ResetBounce();
+		return false;
+	}
+
+	bool restoreRate = true;
+	const auto now = GetTickCount64();
+	if (m_bouncePhase == BouncePhase::Forward || m_bouncePhase == BouncePhase::Return) {
+		if (position < b || (!eof && GetMediaState() != State_Running)) return false;
+		if (m_bouncePhase == BouncePhase::Return) {
+			m_bouncePhase = BouncePhase::Forward;
+			return false;
+		}
+		m_bounceRate = m_PlaybackRate;
+		if (m_bounceRate <= 0) return false;
+		m_bounceCursor = b;
+		m_bounceTick = now;
+		m_bounceMuted = m_pBA && SUCCEEDED(m_pBA->get_Volume(&m_bounceVolume))
+			&& SUCCEEDED(m_pBA->put_Volume(-10000));
+		m_bouncePhase = BouncePhase::Native;
+		const auto result = m_pMS->SetRate(-m_bounceRate);
+		restoreRate = SUCCEEDED(result);
+		if (result == S_OK) {
+			REFERENCE_TIME target = b;
+			if (SUCCEEDED(m_pMS->SetPositions(&target, AM_SEEKING_AbsolutePositioning, nullptr, AM_SEEKING_NoPositioning))
+					&& SUCCEEDED(m_pMC->Run())) return true;
+		}
+	} else if (m_bouncePhase == BouncePhase::Native) {
+		// Some filters accept negative rates but never move backwards.
+		if (!eof && position < m_bounceCursor) {
+			m_bounceCursor = position;
+			m_bounceTick = now;
+			if (position > a) return true;
+		} else if (!eof && now - m_bounceTick < 250) {
+			return true;
+		}
+	} else if (eof) {
+		return true;
+	}
+
+	if (m_bounceCursor > a) {
+		if (m_bouncePhase == BouncePhase::Native) {
+			if ((restoreRate && FAILED(m_pMS->SetRate(m_bounceRate))) || FAILED(m_pMC->Pause())) {
+				ResetBounce();
+				return false;
+			}
+			m_bouncePhase = BouncePhase::Stepping;
+			m_bounceFrame = std::llround(GetAvgTimePerFrame() * 10000000.0);
+			if (m_bounceFrame <= 0) m_bounceFrame = 400000;
+			m_bounceTick = now;
+		}
+		const auto frames = static_cast<REFERENCE_TIME>((now - m_bounceTick) * 10000.0 * m_bounceRate / m_bounceFrame);
+		if (!frames) return true;
+		m_bounceTick += static_cast<ULONGLONG>(frames * m_bounceFrame / (10000.0 * m_bounceRate));
+		m_bounceCursor = std::max(a, m_bounceCursor - frames * m_bounceFrame);
+		if (m_bounceCursor > a) {
+			// Use SeekTo's absolute seek without recursively dispatching the position timer.
+			auto target = m_bounceCursor;
+			if (SUCCEEDED(m_pMS->SetPositions(&target, AM_SEEKING_AbsolutePositioning, nullptr, AM_SEEKING_NoPositioning))) return true;
+			m_bounceEnabled = false;
+			m_OSD.DisplayMessage(OSD_TOPLEFT, L"Bounce disabled: backward seek failed");
+			ResetBounce();
+			return false;
+		}
+	}
+
+	ResetBounce(false);
+	if (!m_bounceEnabled) return true;
+	PerformABRepeat();
+	m_bouncePhase = BouncePhase::Return;
+	m_pMC->Run();
+	return true;
 }
 
 void CMainFrame::PerformABRepeat()

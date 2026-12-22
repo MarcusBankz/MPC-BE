@@ -375,6 +375,7 @@
 #define ID_AB_MANAGER 1206
 #define ID_AB_FINISH 1207
 #define ID_AB_INFINITE 1208
+#define ID_AB_BOUNCE 1209
 #define ID_AB_SET_A 1220
 #define ID_AB_REMOVE_A 1221
 #define ID_AB_SET_B 1222
