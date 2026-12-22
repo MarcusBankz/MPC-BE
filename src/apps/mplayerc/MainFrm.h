@@ -345,6 +345,8 @@ class CMainFrame : public CFrameWnd, public CDropTarget, public CDPI
 	BouncePhase m_bouncePhase = BouncePhase::Forward;
 	REFERENCE_TIME m_bounceCursor = 0, m_bounceFrame = 0;
 	ULONGLONG m_bounceTick = 0, m_bouncePendingSince = 0;
+	REFERENCE_TIME m_captureA = -1, m_captureB = -1;
+	void ReleaseBounceCache();
 	bool UpdateBounce(REFERENCE_TIME position, bool eof = false);
 	void ResetBounce(bool resume = true);
 	bool m_abStorageOK = true;

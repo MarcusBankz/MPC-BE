@@ -1207,6 +1207,78 @@ STDMETHODIMP CEVRAllocatorPresenter::GetVideoWindow(HWND *phwndVideo)
 	return S_OK;
 }
 
+bool CEVRAllocatorPresenter::SetBounceRange(REFERENCE_TIME a, REFERENCE_TIME b)
+{
+	CAutoLock lock(&m_RenderLock);
+	m_bounceTexture.Release();
+	m_bounce.range(a, b);
+	m_captureEnabled = a < b;
+	return m_captureEnabled;
+}
+
+void CEVRAllocatorPresenter::CaptureBounce(REFERENCE_TIME pts, unsigned serial)
+{
+	CAutoLock lock(&m_RenderLock);
+	if (!m_captureEnabled || serial != m_flushSerial) return;
+	if (m_captureSerial != serial) {
+		m_bounce.clear();
+		m_captureSerial = serial;
+	}
+	if (!m_bounce.accepts(pts) || m_iCurSurface >= m_nSurfaces) return;
+
+	// Copy the mixer output before shaders, subtitles and OSD. Never retain
+	// a decoder or mixer sample after it returns to the free list.
+	auto capture = [&]() -> bool {
+		auto src = m_pVideoSurfaces[m_iCurSurface];
+		D3DSURFACE_DESC desc = {};
+		if (!src || FAILED(src->GetDesc(&desc)) || !desc.Height) return false;
+		auto ram = m_bounce.acquire();
+		if (!ram) {
+			MEMORYSTATUSEX memory = {};
+			memory.dwLength = sizeof(memory);
+			if (!GlobalMemoryStatusEx(&memory) || memory.ullAvailPhys < 512ull * 1024 * 1024
+					|| FAILED(m_pDevice9Ex->CreateOffscreenPlainSurface(desc.Width, desc.Height,
+						desc.Format, D3DPOOL_SYSTEMMEM, &ram, nullptr))) return false;
+		}
+		if (FAILED(m_pDevice9Ex->GetRenderTargetData(src, ram))) return false;
+		D3DLOCKED_RECT rect = {};
+		if (FAILED(ram->LockRect(&rect, nullptr, D3DLOCK_READONLY))) return false;
+		if (FAILED(ram->UnlockRect()) || rect.Pitch <= 0) return false;
+		return m_bounce.append(pts, ram, size_t(rect.Pitch) * desc.Height);
+	};
+	try {
+		if (capture()) return;
+	} catch (const std::bad_alloc&) {
+		// Allocation pressure must not interrupt normal forward playback.
+	}
+	m_captureEnabled = false;
+	m_bounce.clear();
+}
+
+bool CEVRAllocatorPresenter::PresentBounce(REFERENCE_TIME target)
+{
+	CAutoLock lock(&m_RenderLock);
+	m_captureEnabled = false;
+	BounceSurface ram;
+	REFERENCE_TIME pts = 0;
+	if (m_captureSerial != m_flushSerial || m_nRenderState != Paused
+			|| m_bPendingResetDevice || m_iCurSurface >= m_nSurfaces
+			|| !m_bounce.sample(target, ram, pts)) return false;
+	if (!ram) return true;
+
+	// Upload to a private texture. The paused EVR still owns its mixer pool.
+	D3DSURFACE_DESC desc = {};
+	BounceSurface surface;
+	if (!m_bounceTexture && (FAILED(ram->GetDesc(&desc))
+			|| FAILED(m_pDevice9Ex->CreateTexture(desc.Width, desc.Height, 1,
+				D3DUSAGE_RENDERTARGET, desc.Format, D3DPOOL_DEFAULT, &m_bounceTexture, nullptr)))) return false;
+	if (FAILED(m_bounceTexture->GetSurfaceLevel(0, &surface))
+			|| FAILED(m_pDevice9Ex->UpdateSurface(ram, nullptr, surface, nullptr))) return false;
+
+	CAllocatorPresenterImpl::SetTime(pts);
+	return Paint(true) && !m_bPendingResetDevice;
+}
+
 STDMETHODIMP CEVRAllocatorPresenter::RepaintVideo()
 {
 	Paint(true);
@@ -1520,6 +1592,8 @@ STDMETHODIMP CEVRAllocatorPresenter::InitializeDevice(IMFMediaType* pMediaType)
 	CAutoLock lock2(&m_ImageProcessingLock);
 	CAutoLock cRenderLock(&m_RenderLock);
 
+	++m_flushSerial;
+	m_bounce.clear();
 	// Retrieve the surface size and format
 	UINT32 width;
 	UINT32 height;
@@ -2001,6 +2075,7 @@ void CEVRAllocatorPresenter::RenderThread()
 					LONGLONG	llPerf = GetPerfCounter();
 					UNREFERENCED_PARAMETER(llPerf);
 					int nSamplesLeft = 0;
+					const unsigned serial = m_flushSerial.load();
 					if (SUCCEEDED(GetScheduledSample(&pMFSample, nSamplesLeft))) {
 						//pMFSample->GetUINT32(GUID_SURFACE_INDEX, &m_iCurSurface);
 
@@ -2051,6 +2126,9 @@ void CEVRAllocatorPresenter::RenderThread()
 								bStepForward = true;
 								pMFSample->GetUINT32(GUID_SURFACE_INDEX, &m_iCurSurface);
 								++m_OrderedPaint;
+								if (m_captureEnabled && hrGetSampleTime == S_OK && nsSampleTime >= 0) {
+									CaptureBounce(g_tSegmentStart + std::llround(nsSampleTime * g_dRate), serial);
+								}
 								SubPicSetTime();
 								Paint(true);
 							} else {
@@ -2174,6 +2252,9 @@ void CEVRAllocatorPresenter::RenderThread()
 
 									++m_OrderedPaint;
 
+									if (m_captureEnabled && hrGetSampleTime == S_OK && nsSampleTime >= 0) {
+										CaptureBounce(g_tSegmentStart + std::llround(nsSampleTime * g_dRate), serial);
+									}
 									SubPicSetTime();
 									Paint(true);
 
@@ -2507,6 +2588,8 @@ DWORD WINAPI CEVRAllocatorPresenter::VSyncThreadStatic(LPVOID lpParam)
 void CEVRAllocatorPresenter::OnResetDevice()
 {
 	CAutoLock cRenderLock(&m_RenderLock);
+	++m_flushSerial;
+	m_bounce.clear();
 
 	// Reset DXVA Manager, and get new buffers
 	HRESULT hr = m_pD3DManager->ResetDevice(m_pDevice9Ex, m_nResetToken);
@@ -2790,6 +2873,7 @@ void CEVRAllocatorPresenter::FlushSamples()
 
 void CEVRAllocatorPresenter::FlushSamplesInternal()
 {
+	++m_flushSerial;
 	CAutoLock Lock(&m_csExternalMixerLock);
 
 	for (const auto& sample : m_ScheduledSamples) {

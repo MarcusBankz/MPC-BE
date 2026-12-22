@@ -220,6 +220,7 @@ HRESULT CDX9RenderingEngine::CreateVideoSurfaces()
 
 void CDX9RenderingEngine::FreeVideoSurfaces()
 {
+	m_bounceTexture.Release();
 	for (unsigned i = 0; i < m_nSurfaces; i++) {
 		m_pVideoTextures[i].Release();
 		m_pVideoSurfaces[i].Release();
@@ -237,8 +238,8 @@ HRESULT CDX9RenderingEngine::RenderVideo(IDirect3DSurface9* pRenderTarget, const
 		return S_OK;
 	}
 
-	// Return if the video texture is not initialized
-	if (m_pVideoTextures[m_iCurSurface] == nullptr) {
+	const auto& inputTexture = m_bounceTexture ? m_bounceTexture : m_pVideoTextures[m_iCurSurface];
+	if (inputTexture == nullptr) {
 		return E_ABORT;
 	}
 
@@ -291,9 +292,9 @@ HRESULT CDX9RenderingEngine::RenderVideo(IDirect3DSurface9* pRenderTarget, const
 	}
 
 	// Apply the custom pixel shaders if there are any. Result: pVideoTexture
-	CComPtr<IDirect3DTexture9> pVideoTexture = m_pVideoTextures[m_iCurSurface];
+	CComPtr<IDirect3DTexture9> pVideoTexture = inputTexture;
 	D3DSURFACE_DESC videoDesc;
-	m_pVideoTextures[m_iCurSurface]->GetLevelDesc(0, &videoDesc);
+	inputTexture->GetLevelDesc(0, &videoDesc);
 
 	unsigned src = 1;
 	unsigned dst = 0;
@@ -308,7 +309,7 @@ HRESULT CDX9RenderingEngine::RenderVideo(IDirect3DSurface9* pRenderTarget, const
 		hr = m_pFrameTextures[dst]->GetSurfaceLevel(0, &pTemporarySurface);
 		hr = m_pDevice9Ex->SetRenderTarget(0, pTemporarySurface);
 		hr = m_pDevice9Ex->SetPixelShader(m_pPSCorrection);
-		TextureCopy(m_pVideoTextures[m_iCurSurface]);
+		TextureCopy(inputTexture);
 		first = false;
 		std::swap(src, dst);
 		pVideoTexture = m_pFrameTextures[src];
@@ -350,7 +351,7 @@ HRESULT CDX9RenderingEngine::RenderVideo(IDirect3DSurface9* pRenderTarget, const
 			hr = m_pDevice9Ex->SetPixelShader(Shader.m_pPixelShader);
 
 			if (first) {
-				TextureCopy(m_pVideoTextures[m_iCurSurface]);
+				TextureCopy(inputTexture);
 				first = false;
 			} else {
 				TextureCopy(m_pFrameTextures[src]);

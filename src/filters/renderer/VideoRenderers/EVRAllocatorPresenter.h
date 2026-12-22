@@ -23,6 +23,9 @@
 #include "DX9AllocatorPresenter.h"
 #include <mfapi.h> // API Media Foundation
 #include <evr9.h>
+#include <atomic>
+#include <cmath>
+#include "BounceCache.h"
 
 namespace DSObjects
 {
@@ -139,7 +142,16 @@ namespace DSObjects
 		LONGLONG		m_ModeratedTimer     = 0;
 		MFCLOCK_STATE	m_LastClockState     = MFCLOCK_STATE_INVALID;
 
+		using BounceSurface = CComPtr<IDirect3DSurface9>;
+		BounceCache<BounceSurface> m_bounce;
+		std::atomic<unsigned> m_flushSerial{0};
+		unsigned m_captureSerial = 0;
+		std::atomic<bool> m_captureEnabled{false};
+		void CaptureBounce(REFERENCE_TIME pts, unsigned serial);
+
 	public:
+		bool SetBounceRange(REFERENCE_TIME a, REFERENCE_TIME b) override;
+		bool PresentBounce(REFERENCE_TIME target) override;
 		CEVRAllocatorPresenter(HWND hWnd, bool bFullscreen, HRESULT& hr, CString &_Error);
 		~CEVRAllocatorPresenter(void);
 

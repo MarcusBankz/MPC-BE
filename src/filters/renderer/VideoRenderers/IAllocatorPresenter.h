@@ -194,4 +194,8 @@ public IUnknown {
 	STDMETHOD_(void, SetSubpicSettings) (SubpicSettings* pSubpicSets) PURE;
 	STDMETHOD_(void, SetStereo3DSettings) (Stereo3DSettings* pStereo3DSets) PURE;
 	STDMETHOD_(void, SetExtraSettings) (ExtraRendererSettings* pExtraSets) PURE;
+
+	// Optional internal presenter capability. An empty range releases the cache.
+	virtual bool SetBounceRange(REFERENCE_TIME, REFERENCE_TIME) { return false; }
+	virtual bool PresentBounce(REFERENCE_TIME) { return false; }
 };

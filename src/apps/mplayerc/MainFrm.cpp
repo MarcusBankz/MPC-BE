@@ -23187,8 +23187,19 @@ void CMainFrame::OnABRepeat(UINT nID)
 	m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
 }
 
+void CMainFrame::ReleaseBounceCache()
+{
+	if (m_captureA < 0) return;
+	m_captureA = m_captureB = -1;
+	if (m_pCAP) m_pCAP->SetBounceRange(0, 0);
+	if (m_bouncePhase == BouncePhase::Stepping) {
+		SetTimer(TIMER_STREAMPOSPOLLER, 40, nullptr);
+	}
+}
+
 void CMainFrame::ResetBounce(bool resume)
 {
+	ReleaseBounceCache();
 	const bool stepping = m_bouncePhase == BouncePhase::Stepping;
 	m_bouncePhase = BouncePhase::Forward;
 	if (resume && stepping && m_pMC) m_pMC->Run();
@@ -23204,12 +23215,19 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 			|| GetPlaybackMode() != PM_FILE || !m_pMS || !m_pMC || m_bAudioOnly
 			|| !m_compactAB.enabled || !m_abRepeatPositionAEnabled || !m_abRepeatPositionBEnabled
 			|| a < 0 || b <= a || (m_compactAB.hasActive() && !m_compactAB.saved.segments[m_compactAB.active].allowBounce)) {
-		if (m_bouncePhase != BouncePhase::Forward) ResetBounce();
+		if (m_bouncePhase != BouncePhase::Forward || m_captureA >= 0) ResetBounce();
 		return false;
 	}
 
+	if (m_captureA >= 0 && (m_captureA != a || m_captureB != b)) ResetBounce();
 	const auto now = GetTickCount64();
 	if (m_bouncePhase != BouncePhase::Stepping) {
+		if (m_bouncePhase == BouncePhase::Forward && position < b && m_captureA < 0
+				&& m_pCAP && m_clsidCAP == CLSID_EVRAllocatorPresenter
+				&& m_pCAP->SetBounceRange(a, b)) {
+			m_captureA = a;
+			m_captureB = b;
+		}
 		if (position < b || (!eof && GetMediaState() != State_Running)) return false;
 		// Let normal pass counting and playlist handoff consume the second B.
 		if (m_bouncePhase == BouncePhase::Return) {
@@ -23218,6 +23236,7 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 		}
 		if (m_PlaybackRate <= 0 || FAILED(m_pMC->Pause())) return false;
 		m_bouncePhase = BouncePhase::Stepping;
+		if (m_captureA >= 0) SetTimer(TIMER_STREAMPOSPOLLER, 10, nullptr);
 		m_bounceCursor = b;
 		m_bounceFrame = std::llround(GetAvgTimePerFrame() * 10000000.0);
 		if (m_bounceFrame <= 0) m_bounceFrame = 400000;
@@ -23232,10 +23251,23 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 	const auto hr = m_pMC->GetState(0, &state);
 	if (hr == S_OK && state == State_Paused) {
 		const double ticksPerMs = 10000.0 * m_PlaybackRate;
-		const auto frames = static_cast<REFERENCE_TIME>((now - m_bounceTick) * ticksPerMs / m_bounceFrame);
-		if (!frames) return true;
-		m_bounceTick += static_cast<ULONGLONG>(frames * m_bounceFrame / ticksPerMs);
-		m_bounceCursor = std::max(a, m_bounceCursor - frames * m_bounceFrame);
+		if (m_captureA >= 0) {
+			// Use elapsed time, not timer count or an assumed constant frame rate.
+			m_bounceCursor = std::max(a, b - std::llround((now - m_bounceTick) * ticksPerMs));
+			if (m_bounceCursor > a && m_pCAP && m_pCAP->PresentBounce(m_bounceCursor)) {
+				m_bouncePendingSince = now;
+				return true;
+			}
+			// A long range can outlive the rolling cache. Seek from the same
+			// media time, without restarting the reverse leg or counting a pass.
+			ReleaseBounceCache();
+			m_bounceTick = now;
+		} else {
+			const auto frames = static_cast<REFERENCE_TIME>((now - m_bounceTick) * ticksPerMs / m_bounceFrame);
+			if (!frames) return true;
+			m_bounceTick += static_cast<ULONGLONG>(frames * m_bounceFrame / ticksPerMs);
+			m_bounceCursor = std::max(a, m_bounceCursor - frames * m_bounceFrame);
+		}
 		if (m_bounceCursor == a) {
 			ResetBounce(false);
 			PerformABRepeat();

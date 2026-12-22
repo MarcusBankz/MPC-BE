@@ -95,6 +95,7 @@ namespace DSObjects
 		D3DFORMAT					m_VideoBufferFmt = D3DFMT_X8R8G8B8;
 		D3DFORMAT					m_SurfaceFmt     = D3DFMT_X8R8G8B8;
 
+		CComPtr<IDirect3DTexture9>	m_bounceTexture; // paused EVR only
 		CComPtr<IDirect3DTexture9>	m_pVideoTextures[MAX_VIDEO_SURFACES];
 		CComPtr<IDirect3DSurface9>	m_pVideoSurfaces[MAX_VIDEO_SURFACES];
 
