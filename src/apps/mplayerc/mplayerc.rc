@@ -541,6 +541,20 @@ BEGIN
     CONTROL "Resolution",IDC_TEXT_COL5,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,197,282,91,11
     CONTROL "File size",IDC_TEXT_COL6,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,9,295,91,11
     CONTROL "File path",IDC_TEXT_COL7,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,103,295,91,11
+    GROUPBOX "Playlist colors",IDC_STATIC,4,311,287,84
+    LTEXT "Playlist text",IDC_STATIC,10,325,109,10
+    PUSHBUTTON "Playlist text",IDC_PL_COLOR0,120,323,22,13
+    LTEXT "Thumbnail information",IDC_STATIC,151,325,109,10
+    PUSHBUTTON "Thumbnail information",IDC_PL_COLOR1,261,323,22,13
+    LTEXT "Thumbnail overlays",IDC_STATIC,10,342,109,10
+    PUSHBUTTON "Thumbnail overlays",IDC_PL_COLOR2,120,340,22,13
+    LTEXT "Currently playing",IDC_STATIC,151,342,109,10
+    PUSHBUTTON "Currently playing",IDC_PL_COLOR3,261,340,22,13
+    LTEXT "Selected item",IDC_STATIC,10,359,109,10
+    PUSHBUTTON "Selected item",IDC_PL_COLOR4,120,357,22,13
+    LTEXT "Selection outline",IDC_STATIC,151,359,109,10
+    PUSHBUTTON "Selection outline",IDC_PL_COLOR5,261,357,22,13
+    PUSHBUTTON "Restore default colors",IDC_PL_COLOR_RESET,173,375,111,14
 END
 
 IDD_PREF_SPEED DIALOGEX 0, 0, 296, 264
@@ -3096,6 +3110,7 @@ BEGIN
     IDS_PLWIN_PIN "Playlist window: Toggle always on top"
     IDS_PLWIN_FADE_UP "Playlist window: Increase opacity"
     IDS_PLWIN_FADE_DOWN "Playlist window: Decrease opacity"
+    IDS_OPEN_HOTKEY_PREFS "Open Keyboard Shortcuts Settings"
     IDS_PLWIN_OPAQUE "Playlist window: Reset opacity"
     IDS_NX_PIN_CONTROLS "Fullscreen: Toggle Always Show Playback Controls"
     IDS_NX_THUMB_UP "Playlist: Increase Thumbnail Size"

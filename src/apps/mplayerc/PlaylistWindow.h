@@ -5,6 +5,8 @@
 class CPlaylistWindow final : public CFrameWnd
 {
 	CPlayerPlaylistBar& bar;
+	CFileDropTarget dropTarget;
+	bool registered=false;
 	CControlBar* site=nullptr;
 	bool layingOut=false, changing=false, dragging=false;
 	bool maximized=false, full=false, borderless=false;
@@ -144,7 +146,7 @@ class CPlaylistWindow final : public CFrameWnd
 		Invalidate(FALSE);
 	}
 public:
-	explicit CPlaylistWindow(CPlayerPlaylistBar& playlist):bar(playlist) {}
+	explicit CPlaylistWindow(CPlayerPlaylistBar& playlist):bar(playlist),dropTarget(playlist.m_pMainFrame) {}
 	UINT Dpi() const { return dpi; }
 	bool Fullscreen() const { return full; }
 	bool Borderless() const { return borderless; }
@@ -184,6 +186,10 @@ public:
 		site=GetControlBar(AFX_IDW_DOCKBAR_LEFT);
 		if(!site) return false;
 		site->ModifyStyle(0,WS_CLIPCHILDREN);
+		// OLE walks up to a registered ancestor. The detached frame is
+		// outside the main frame's HWND tree, so it needs its own target.
+		registered=!!dropTarget.Register(this);
+		if(!registered) DragAcceptFiles(TRUE);
 		if(DarkTheme::IsActive()) DarkTheme::EnableForWindow(m_hWnd);
 		if(full) { ModifyStyle(frameStyle,WS_POPUP); FitMonitor(); }
 		Appearance();
@@ -266,6 +272,22 @@ protected:
 	}
 	LRESULT WindowProc(UINT msg,WPARAM wp,LPARAM lp) override {
 		switch(msg) {
+		case WM_DROPFILES: {
+			// Shell fallback for hosts on which OLE registration failed.
+			auto drop=reinterpret_cast<HDROP>(wp);
+			const UINT count=::DragQueryFileW(drop,UINT_MAX,nullptr,0);
+			std::list<CString> files;
+			for(UINT i=0;i<count;++i) {
+				CString name=GetDragQueryFileName(drop,i);
+				if(!name.IsEmpty()) files.push_back(name);
+			}
+			::DragFinish(drop);
+			if(bar.detached && !files.empty()) bar.DropFiles(files);
+			return 0;
+		}
+		case WM_DESTROY:
+			if(registered) { dropTarget.Revoke(); registered=false; }
+			break;
 		case WM_CLOSE:
 			bar.ShowStandalone(false);
 			return 0;

@@ -1430,6 +1430,8 @@ namespace DarkTheme
 		// Owner-drawing them here would steal WM_PAINT and show the button caption ("B", "O", ...)
 		// instead of the colour swatch, so ThemeControl skips them and lets the page draw them.
 		bool IsOwnerColorButton(HWND hCtrl) {
+			const int id=::GetDlgCtrlID(hCtrl);
+			if(id>=IDC_PL_COLOR0 && id<=IDC_PL_COLOR5) return true;
 			switch (::GetDlgCtrlID(hCtrl)) {
 				case IDC_BUTTON_CLRFACE:
 				case IDC_BUTTON_CLROUTLINE:
@@ -2095,6 +2097,13 @@ namespace DarkTheme
 			pFlushMenuThemes();
 		}
 		g_bAppAllowed = false;
+	}
+
+	void ThemeScrollbars(HWND wnd,bool dark) {
+		if(!wnd) return;
+		LoadApi();
+		if(g_bApiOk && pAllowDarkModeForWindow) pAllowDarkModeForWindow(wnd,dark);
+		SetWindowTheme(wnd,dark?L"DarkMode_Explorer":nullptr,nullptr);
 	}
 
 	void EnableForWindow(HWND hWnd) {

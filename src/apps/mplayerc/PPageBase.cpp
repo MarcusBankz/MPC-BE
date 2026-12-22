@@ -76,6 +76,38 @@ void CPPageBase::CreateToolTip()
 
 BOOL CPPageBase::PreTranslateMessage(MSG* pMsg)
 {
+	if(pMsg->message==WM_KEYDOWN && pMsg->wParam==VK_RETURN) {
+		auto sheet=DYNAMIC_DOWNCAST(CPPageSheet,GetParent());
+		if(sheet && sheet->modelessOptions && pMsg->hwnd==::GetFocus()) {
+			HWND focus=pMsg->hwnd;
+			wchar_t type[64]={};
+			::GetClassNameW(focus,type,64);
+			if(!_wcsicmp(type,L"Button")) {
+				if(!(pMsg->lParam&(1L<<30))) ::SendMessageW(focus,BM_CLICK,0,0);
+				return TRUE;
+			}
+			HWND combo=focus;
+			if(!_wcsicmp(type,L"Edit")) {
+				combo=::GetParent(focus);
+				::GetClassNameW(combo,type,64);
+				if(_wcsicmp(type,L"ComboBox")) {
+					if(::GetWindowLongW(focus,GWL_STYLE)&ES_WANTRETURN) {
+						::TranslateMessage(pMsg); ::DispatchMessageW(pMsg);
+					} else if(!(pMsg->lParam&(1L<<30))) {
+						// Commit using the same validation path as Tab.
+						SetFocus();
+						if(::IsWindow(focus) && ::GetFocus()==m_hWnd) ::SetFocus(focus);
+					}
+					return TRUE;
+				}
+			}
+			if(!_wcsicmp(type,L"ComboBox") || !_wcsicmp(type,L"msctls_hotkey32") ||
+				(::SendMessageW(focus,WM_GETDLGCODE,VK_RETURN,reinterpret_cast<LPARAM>(pMsg))&DLGC_WANTMESSAGE)) {
+				::DispatchMessageW(pMsg);
+			}
+			return TRUE;
+		}
+	}
 	if (IsWindow(m_wndToolTip))
 		if (pMsg->message >= WM_MOUSEFIRST && pMsg->message <= WM_MOUSELAST) {
 			MSG msg;

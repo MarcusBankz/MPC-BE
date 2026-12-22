@@ -828,6 +828,8 @@ BOOL CPlayerPlaylistBar::Create(CWnd* pParentWnd, UINT defDockBarID)
 	gallery.bar=this;
 	gallery.CreateEx(0,AfxRegisterWndClass(CS_DBLCLKS,::LoadCursor(nullptr,IDC_ARROW)),
 		L"Playlist thumbnails",WS_CHILD|WS_TABSTOP|WS_CLIPSIBLINGS,CRect(0,0,0,0),this,0x7E41);
+	clearSearch.Create(L"Clear search",WS_CHILD|WS_TABSTOP|BS_OWNERDRAW,CRect(0,0,0,0),this,0x7E43);
+	DarkTheme::ThemeScrollbars(gallery.GetSafeHwnd(),AfxGetAppSettings().bUseDarkTheme);
 	searchAll.Create(L"All",WS_CHILD|WS_TABSTOP|BS_OWNERDRAW,CRect(0,0,0,0),this,0x7E42);
 	if(searchHint.Create(this,TTS_ALWAYSTIP)) searchHint.AddTool(&searchAll,L"Search across all playlist tabs");
 	bool all=false;
@@ -1078,6 +1080,7 @@ BOOL CPlayerPlaylistBar::PreCreateWindow(CREATESTRUCT& cs)
 		return FALSE;
 	}
 
+	cs.style |= WS_CLIPCHILDREN;
 	cs.dwExStyle |= WS_EX_ACCEPTFILES;
 
 	return TRUE;
@@ -1101,13 +1104,18 @@ BOOL CPlayerPlaylistBar::PreTranslateMessage(MSG* pMsg)
 	}
 	if(action) {
 		WORD command=AssignedMouseToCmd(action,GET_KEYSTATE_WPARAM(pMsg->wParam));
-		if((command>=ID_NX_THUMB_UP && command<=ID_NX_TEXT_RESET) || (command>=ID_PLWIN_DOCK && command<=ID_PLWIN_OPAQUE)) {
+		if((command>=ID_NX_THUMB_UP && command<=ID_NX_TEXT_RESET) || (command>=ID_PLWIN_DOCK && command<=ID_OPEN_HOTKEY_PREFS)) {
 			m_pMainFrame->SendMessageW(WM_COMMAND,command);
 			return TRUE;
 		}
 	}
 	if(pMsg->hwnd==gallery.GetSafeHwnd() && pMsg->message==WM_MOUSEMOVE) gallery.TrackSource(pMsg);
 	if(searchHint.GetSafeHwnd() && pMsg->hwnd==searchAll.GetSafeHwnd()) searchHint.RelayEvent(pMsg);
+	if(pMsg->hwnd==clearSearch.GetSafeHwnd() && pMsg->message==WM_KEYDOWN &&
+		(pMsg->wParam==VK_RETURN || pMsg->wParam==VK_SPACE)) {
+		ClearSearch();
+		return TRUE;
+	}
 	if(pMsg->hwnd==searchAll.GetSafeHwnd()) return FALSE;
 	if(pMsg->hwnd==gallery.GetSafeHwnd() && pMsg->message>=WM_KEYFIRST && pMsg->message<=WM_KEYLAST) return FALSE;
 	if (pMsg->message == WM_MOUSEWHEEL) {
@@ -3359,6 +3367,7 @@ HBRUSH CPlayerPlaylistBar::OnCtlColor(CDC* dc,CWnd* control,UINT type)
 BEGIN_MESSAGE_MAP(CPlayerPlaylistBar, CSizingControlBarG)
 	ON_WM_CTLCOLOR()
 	ON_BN_CLICKED(0x7E42, ToggleAll)
+	ON_BN_CLICKED(0x7E43, ClearSearch)
 	ON_EN_CHANGE(IDC_FINDINPLAYLIST, SearchChanged)
 	ON_WM_DESTROY()
 	ON_WM_CAPTURECHANGED()
@@ -3402,7 +3411,7 @@ void CPlayerPlaylistBar::ResizeListColumn()
 	ScreenToClient(current);
 	if (bounds!=current) {
 		m_list.SetWindowPos(nullptr,bounds.left,bounds.top,bounds.Width(),bounds.Height(),
-			SWP_NOACTIVATE|SWP_NOZORDER|SWP_NOCOPYBITS);
+			SWP_NOACTIVATE|SWP_NOZORDER);
 		CWnd::Invalidate(FALSE);
 	}
 	SyncGallery();
@@ -3720,7 +3729,7 @@ static void DrawPlaylistSelection(CDC& dc, CRect rect)
 {
 	rect.DeflateRect(2,2);
 	if(rect.IsRectEmpty()) return;
-	CPen outline(PS_SOLID,3,RGB(177,91,255));
+	CPen outline(PS_SOLID,3,AfxGetAppSettings().PlaylistColor(CAppSettings::SelectionBorder,RGB(177,91,255)));
 	auto pen=dc.SelectObject(&outline);
 	auto brush=dc.SelectStockObject(NULL_BRUSH);
 	dc.RoundRect(rect,CPoint(10,10));
@@ -3730,6 +3739,23 @@ static void DrawPlaylistSelection(CDC& dc, CRect rect)
 
 void CPlayerPlaylistBar::OnDrawItem(int nIDCtl, LPDRAWITEMSTRUCT lpDrawItemStruct)
 {
+	if(nIDCtl==0x7E43) {
+		auto dc=CDC::FromHandle(lpDrawItemStruct->hDC);
+		CRect r=lpDrawItemStruct->rcItem;
+		const auto center=r.CenterPoint();
+		const int d=std::max(2,r.Height()/5);
+		dc->FillSolidRect(r,m_crBND);
+		const auto state=lpDrawItemStruct->itemState;
+		const COLORREF ink=(state&ODS_SELECTED)?RGB(180,104,255):
+			(state&ODS_HOTLIGHT) && AfxGetAppSettings().bUseDarkTheme?RGB(255,255,255):m_crTH;
+		CPen pen(PS_SOLID,std::max(1,ScaleX(1)),ink);
+		auto old=dc->SelectObject(&pen);
+		dc->MoveTo(center.x-d,center.y-d); dc->LineTo(center.x+d+1,center.y+d+1);
+		dc->MoveTo(center.x+d,center.y-d); dc->LineTo(center.x-d-1,center.y+d+1);
+		dc->SelectObject(old);
+		if(lpDrawItemStruct->itemState&ODS_FOCUS) dc->DrawFocusRect(r);
+		return;
+	}
 	if(nIDCtl==0x7E42) {
 		auto dc=CDC::FromHandle(lpDrawItemStruct->hDC);
 		int saved=dc->SaveDC();
@@ -3807,11 +3833,17 @@ void CPlayerPlaylistBar::OnDrawItem(int nIDCtl, LPDRAWITEMSTRUCT lpDrawItemStruc
 		textcolor = bSelected ? m_crActiveItem : (!!m_list.GetItemState(nItem, LVIS_SELECTED) ? m_crSelectedItem : m_crNormalItem);
 	}
 
+	const bool marked=!!m_list.GetItemState(nItem,LVIS_SELECTED);
+	const int ink=bSelected?CAppSettings::PlayingText:marked?CAppSettings::SelectedText:
+		ThumbnailHeight()?CAppSettings::ThumbInfo:CAppSettings::ListText;
+	textcolor=s.PlaylistColor(ink,textcolor);
 	if (pli.m_bInvalid) {
 		textcolor |= 0xA0A0A0;
 	}
 
 	pDC->SetTextColor(textcolor);
+	if(marked && s.playlistColors[CAppSettings::SelectionBorder]>=0 && !ThumbnailHeight())
+		DrawPlaylistSelection(*pDC,rcItem);
 
 	if(columnsActive) {
 		int order[FIELD_COUNT]={0,1,2,3,4,5,6,7};
@@ -3871,7 +3903,7 @@ void CPlayerPlaylistBar::OnDrawItem(int nIDCtl, LPDRAWITEMSTRUCT lpDrawItemStruc
 			if(text.Width()>0) pDC->DrawTextW(value,&text,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
 			text.OffsetRect(0,line);
 			if(!bSelected && !m_list.GetItemState(nItem,LVIS_SELECTED))
-				pDC->SetTextColor(s.bUseDarkTheme ? RGB(168,175,184) : RGB(90,95,101));
+				pDC->SetTextColor(s.PlaylistColor(CAppSettings::ThumbInfo,s.bUseDarkTheme ? RGB(168,175,184) : RGB(90,95,101)));
 		}
 		pDC->RestoreDC(oldDC);
 		return;
@@ -5090,6 +5122,8 @@ void CPlayerPlaylistBar::TCalcREdit()
 	bool visible=AfxGetAppSettings().bShowPlaylistSearchBar;
 	m_FilterEdit.ShowWindow(visible?SW_SHOWNA:SW_HIDE);
 	searchAll.ShowWindow(visible?SW_SHOWNA:SW_HIDE);
+	const bool clear=visible && ::GetWindowTextLengthW(m_FilterEdit.GetSafeHwnd())>0;
+	clearSearch.ShowWindow(clear?SW_SHOWNA:SW_HIDE);
 	if(visible) {
 		CRect rcTabBar;
 		GetClientRect(&rcTabBar);
@@ -5098,8 +5132,17 @@ void CPlayerPlaylistBar::TCalcREdit()
 		rc.DeflateRect(3, 1);
 		rc.top = rc.bottom - m_nSearchBarHeight + 2;
 		int area=ScaleX(46);
-		searchAll.MoveWindow(rc.right-area,rc.top,area,rc.Height());
-		m_FilterEdit.MoveWindow(rc.left,rc.top,std::max(0,rc.Width()-area),rc.Height());
+		const int button=clear?ScaleX(22):0;
+		const int width=std::max(0,rc.Width()-area-button);
+		HDWP batch=::BeginDeferWindowPos(3);
+		auto position=[&](CWnd& ctrl,int x,int cx) {
+			if(batch) batch=::DeferWindowPos(batch,ctrl.GetSafeHwnd(),nullptr,x,rc.top,cx,rc.Height(),
+				SWP_NOZORDER|SWP_NOACTIVATE);
+		};
+		position(m_FilterEdit,rc.left,width);
+		position(clearSearch,rc.left+width,button);
+		position(searchAll,rc.right-area,area);
+		if(batch) ::EndDeferWindowPos(batch);
 	}
 }
 
@@ -5234,7 +5277,7 @@ void CPlayerPlaylistBar::TDrawSearchBar()
 		CBitmap* pOldBm = mdc.SelectObject(&bm);
 		mdc.SetBkMode(TRANSPARENT);
 
-		//mdc.FillSolidRect(0, 0, rc.Width(), rc.Height(), m_crBND);
+		mdc.FillSolidRect(0, 0, rc.Width(), rc.Height(), m_crBND);
 		mdc.Draw3dRect(0, 0, rc.Width(), rc.Height(), m_crBNL, m_crBNL);
 		dc.BitBlt(rc.left, rc.top, rc.Width(), rc.Height(), &mdc, 0, 0, SRCCOPY);
 
@@ -6026,7 +6069,8 @@ void CPlayerPlaylistBar::ThemePlaylist()
 {
 	const HWND list=m_list.GetSafeHwnd();
 	const bool dark=AfxGetAppSettings().bUseDarkTheme;
-	::SetWindowTheme(list,dark?L"DarkMode_Explorer":nullptr,nullptr);
+	DarkTheme::ThemeScrollbars(list,dark);
+	DarkTheme::ThemeScrollbars(gallery.GetSafeHwnd(),dark);
 	if(dark) ::SetWindowSubclass(list,PlaylistHeaderProc,1,0);
 	else ::RemoveWindowSubclass(list,PlaylistHeaderProc,1);
 	m_list.SetBkColor(m_crBackground);
@@ -6310,8 +6354,17 @@ void CPlayerPlaylistBar::ToggleAll()
 	SearchChanged();
 }
 
+void CPlayerPlaylistBar::ClearSearch()
+{
+	m_FilterEdit.SetWindowTextW(L"");
+	m_FilterEdit.SetFocus();
+}
+
 void CPlayerPlaylistBar::SearchChanged()
 {
+	if(clearSearch.GetSafeHwnd() && m_FilterEdit.GetSafeHwnd() &&
+		!!(clearSearch.GetStyle()&WS_VISIBLE)!=!!(AfxGetAppSettings().bShowPlaylistSearchBar && ::GetWindowTextLengthW(m_FilterEdit.GetSafeHwnd())))
+		TCalcREdit();
 	if(!gallery.GetSafeHwnd() || m_nCurPlayListIndex>=m_tabs.size()) return;
 	query.Empty();
 	if(AfxGetAppSettings().bShowPlaylistSearchBar && GetCurTab().type==PL_BASIC) {
@@ -6364,7 +6417,7 @@ void CPlayerPlaylistBar::DrawOverlay(CDC& dc, CRect box, const CPlaylistItem& it
 			if(value.IsEmpty() || area.Width()<=0) return;
 			UINT flags=DT_NOPREFIX|DT_SINGLELINE|DT_END_ELLIPSIS|align;
 			area.OffsetRect(1,1); dc.SetTextColor(RGB(0,0,0)); dc.DrawText(value,area,flags);
-			area.OffsetRect(-1,-1); dc.SetTextColor(RGB(255,255,255)); dc.DrawText(value,area,flags);
+			area.OffsetRect(-1,-1); dc.SetTextColor(AfxGetAppSettings().PlaylistColor(CAppSettings::OverlayText,RGB(255,255,255))); dc.DrawText(value,area,flags);
 		};
 		label(right,row,DT_RIGHT);
 		if(width) row.right-=width+5;
@@ -6544,6 +6597,10 @@ void CPlayerPlaylistBar::Gallery::Paint()
 		if(!visible.IntersectRect(client,r)) continue;
 		const auto& source=sources[i];
 		const auto& item=*source.item;
+		const auto& settings=AfxGetAppSettings();
+		const int ink=source.playing?CAppSettings::PlayingText:i==selected?CAppSettings::SelectedText:
+			textResults?CAppSettings::ListText:CAppSettings::ThumbInfo;
+		dc.SetTextColor(settings.PlaylistColor(ink,bar->m_crTH));
 		auto text=[&](CString value,int x,int y) {
 			CRect area(x,y,r.right-4,y+line);
 			dc.DrawText(value,area,DT_NOPREFIX|DT_SINGLELINE|DT_END_ELLIPSIS);
@@ -6572,7 +6629,10 @@ void CPlayerPlaylistBar::Gallery::Paint()
 		}
 		if(i==selected || source.playing) {
 			if(i==selected) DrawPlaylistSelection(dc,r);
-			else dc.Draw3dRect(r,RGB(80,198,143),RGB(80,198,143));
+			else {
+				const COLORREF playing=settings.PlaylistColor(CAppSettings::PlayingText,RGB(80,198,143));
+				dc.Draw3dRect(r,playing,playing);
+			}
 		}
 	}
 	if(search && tiles.empty()) dc.DrawText(L"No matches",-1,client,DT_CENTER|DT_VCENTER|DT_SINGLELINE);

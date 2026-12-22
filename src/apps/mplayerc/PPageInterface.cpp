@@ -176,13 +176,14 @@ void CPPageInterface::PreviewPlaylist()
 {
 	const auto& s=AfxGetAppSettings();
 	auto& current=AfxGetMainFrame()->m_wndPlaylistBar;
-	Preview(IDC_COMBO1,[flags=current.displayFlags,layout=current.galleryLayout,
+	Preview(IDC_COMBO1,[colors=s.playlistColors,flags=current.displayFlags,layout=current.galleryLayout,
 		all=current.allTabs,source=s.showPlaylistSource,filtered=current.filteredTabs,
 		pin=s.playlistPinned,opacity=s.playlistOpacity,view=s.playlistView,width=s.playlistWidth,font=s.iPlsFontPercent,
 		step=s.thumbnailStep,textStep=s.playlistTextStep,info=s.playlistInfo,columns=s.playlistColumns,header=s.playlistHeader,
 		autoText=s.autoPlaylistText,zoom=s.zoomToText,lo=s.zoomMin,hi=s.zoomMax,
 		tips=s.bShowPlaylistTooltip,search=s.bShowPlaylistSearchBar] {
 		auto& settings=AfxGetAppSettings();
+		settings.playlistColors=colors;
 		settings.playlistView=view; settings.playlistWidth=width; settings.iPlsFontPercent=font;
 		settings.thumbnailStep=step; settings.playlistTextStep=textStep;
 		settings.playlistColumns=columns;
@@ -227,6 +228,8 @@ void CPPageInterface::SyncPlaylistDisplay()
 	CheckDlgButton(IDC_GALLERY_PIN,s.playlistPinned);
 	CheckDlgButton(IDC_GALLERY_ALL,bar.allTabs);
 	CheckDlgButton(IDC_GALLERY_SOURCE,s.showPlaylistSource);
+	for(int i=0;i<CAppSettings::InkCount;++i)
+		if(auto button=GetDlgItem(IDC_PL_COLOR0+i)) button->Invalidate(FALSE);
 	for(int i=0;i<CPlayerPlaylistBar::FIELD_COUNT;++i) {
 		CheckDlgButton(IDC_TEXT_COL0+i,(s.playlistColumns>>i)&1);
 		GetDlgItem(IDC_TEXT_COL0+i)->EnableWindow(s.playlistColumns!=(1<<i));
@@ -251,12 +254,37 @@ void CPPageInterface::SyncPlaylistDisplay()
 	CheckDlgButton(IDC_CHECK2, s.bShowPlaylistSearchBar ? BST_CHECKED : BST_UNCHECKED);
 }
 
+static COLORREF PlaylistSwatch(int slot)
+{
+	const auto& s=AfxGetAppSettings();
+	const COLORREF defaults[]={s.bUseDarkTheme?RGB(185,185,185):RGB(0,0,0),
+		s.bUseDarkTheme?RGB(168,175,184):RGB(90,95,101),RGB(255,255,255),
+		s.bUseDarkTheme?RGB(170,131,230):RGB(255,0,0),
+		s.bUseDarkTheme?RGB(220,210,235):RGB(0,0,0),RGB(177,91,255)};
+	return s.PlaylistColor(slot,defaults[slot]);
+}
+
 BOOL CPPageInterface::OnCommand(WPARAM w, LPARAM l)
 {
 	if (m_pageId==IDD_PREF_PLAYLIST_APPEARANCE && l) {
 		auto& s=AfxGetAppSettings();
 		const int id=LOWORD(w);
 		auto& bar=AfxGetMainFrame()->m_wndPlaylistBar;
+		if(HIWORD(w)==BN_CLICKED && id>=IDC_PL_COLOR0 && id<=IDC_PL_COLOR_RESET) {
+			if(id==IDC_PL_COLOR_RESET) {
+				PreviewPlaylist();
+				s.playlistColors.fill(-1);
+			} else {
+				const int slot=id-IDC_PL_COLOR0;
+				CColorDialog picker(PlaylistSwatch(slot),CC_FULLOPEN|CC_RGBINIT,this);
+				if(picker.DoModal()!=IDOK) return TRUE;
+				PreviewPlaylist();
+				s.playlistColors[slot]=int(picker.GetColor());
+			}
+			SyncPlaylistDisplay();
+			bar.RedrawWindow(nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);
+			return TRUE;
+		}
 		if(id>=IDC_TEXT_COL0 && id<IDC_TEXT_COL0+CPlayerPlaylistBar::FIELD_COUNT && HIWORD(w)==BN_CLICKED) {
 			PreviewPlaylist();
 			const int mask=s.playlistColumns^(1<<(id-IDC_TEXT_COL0));
@@ -570,6 +598,12 @@ void CPPageInterface::OnThemeChange()
 
 BEGIN_MESSAGE_MAP(CPPageInterface, CPPageLogo)
 	ON_UPDATE_COMMAND_UI(IDC_CHECK3, OnUpdateCheck3)
+	ON_NOTIFY(NM_CUSTOMDRAW, IDC_PL_COLOR0, OnCustomDrawBtns)
+	ON_NOTIFY(NM_CUSTOMDRAW, IDC_PL_COLOR1, OnCustomDrawBtns)
+	ON_NOTIFY(NM_CUSTOMDRAW, IDC_PL_COLOR2, OnCustomDrawBtns)
+	ON_NOTIFY(NM_CUSTOMDRAW, IDC_PL_COLOR3, OnCustomDrawBtns)
+	ON_NOTIFY(NM_CUSTOMDRAW, IDC_PL_COLOR4, OnCustomDrawBtns)
+	ON_NOTIFY(NM_CUSTOMDRAW, IDC_PL_COLOR5, OnCustomDrawBtns)
 	ON_NOTIFY(NM_CUSTOMDRAW, IDC_BUTTON_CLRFACE, OnCustomDrawBtns)
 	ON_NOTIFY(NM_CUSTOMDRAW, IDC_BUTTON_CLROUTLINE, OnCustomDrawBtns)
 	ON_BN_CLICKED(IDC_BUTTON_CLRFACE, OnClickClrFace)
@@ -680,7 +714,9 @@ void CPPageInterface::OnCustomDrawBtns(NMHDR *pNMHDR, LRESULT *pResult)
 	*pResult = CDRF_DODEFAULT;
 
 	if (pNMCD->dwDrawStage == CDDS_PREPAINT) {
-		if (pNMCD->dwItemSpec == IDC_BUTTON_CLRFACE || pNMCD->dwItemSpec == IDC_BUTTON_CLROUTLINE) {
+		const int slot=int(pNMHDR->idFrom)-IDC_PL_COLOR0;
+		const bool swatch=slot>=0 && slot<CAppSettings::InkCount;
+		if (swatch || pNMCD->dwItemSpec == IDC_BUTTON_CLRFACE || pNMCD->dwItemSpec == IDC_BUTTON_CLROUTLINE) {
 			CDC dc;
 			dc.Attach(pNMCD->hdc);
 			CRect r;
@@ -701,14 +737,17 @@ void CPPageInterface::OnCustomDrawBtns(NMHDR *pNMHDR, LRESULT *pResult)
 
 			dc.RoundRect(r.left, r.top, r.right, r.bottom, 6, 4);
 			r.DeflateRect(2,2,2,2);
-			if (pNMCD->dwItemSpec == IDC_BUTTON_CLRFACE) {
+			if(swatch) {
+				dc.FillSolidRect(&r,PlaylistSwatch(slot));
+				if(pNMCD->uItemState&CDIS_FOCUS) dc.DrawFocusRect(r);
+			} else if (pNMCD->dwItemSpec == IDC_BUTTON_CLRFACE) {
 				dc.FillSolidRect(&r, m_clrFaceABGR);
 			}
 			else if (pNMCD->dwItemSpec == IDC_BUTTON_CLROUTLINE) {
 				dc.FillSolidRect(&r, m_clrOutlineABGR);
 			}
 
-			dc.SelectObject(&penOld);
+			dc.SelectObject(penOld);
 			dc.SelectObject(pOldBrush);
 			dc.Detach();
 

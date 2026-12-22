@@ -38,6 +38,7 @@ namespace DarkTheme
 
 	// Enables dark mode and a dark title bar for a top-level window.
 	void EnableForWindow(HWND hWnd);
+	void ThemeScrollbars(HWND wnd,bool dark);
 
 	// Applies the matching dark visual style to every child control of hWndParent
 	// (edits/combos -> DarkMode_CFD, buttons/tree/list/updown -> DarkMode_Explorer).

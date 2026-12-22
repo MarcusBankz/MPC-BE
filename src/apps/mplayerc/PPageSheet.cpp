@@ -1038,7 +1038,7 @@ static CString PreferencesResourceLabels(UINT_PTR id)
 		{ IDD_PPAGEPLAYER, L"Open options | Force a single process | Use same process for every file | New process for every file | Disable Open Disc menu" },
 		{ IDD_PREF_PLAYLIST_DOCK, L"Preferred docking side | Dock left | Dock right | Floating playlist | Never Snap | Snap floating playlist to screen edges | Hide playlist in fullscreen" },
 		{ IDD_PREF_PLAYLIST_NAV, L"Additionally add to playlist | Similar files | Next on error | Skip invalid files | Determine duration" },
-		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size | Show tooltips | Show search bar | Playlist View | Thumbnails | Text only | Small | Medium | Large | Custom | Thumbnail size | Text size | Auto-scale text with thumbnails | Automatic text scaling | Horizontal strip | Vertical list | Justified grid | Thumbnail only | Uniform width | Overlays | Filename | Extension | Duration | Always on top | Pin | Opacity | Search all tabs | Source playlist | Text view columns | Filtered tabs | Zoom out to text only | Step | Columns | Resolution | File size | File path" },
+		{ IDD_PREF_PLAYLIST_APPEARANCE, L"Playlist font size | Show tooltips | Show search bar | Playlist View | Thumbnails | Text only | Small | Medium | Large | Custom | Thumbnail size | Text size | Auto-scale text with thumbnails | Automatic text scaling | Horizontal strip | Vertical list | Justified grid | Thumbnail only | Uniform width | Overlays | Filename | Extension | Duration | Always on top | Pin | Opacity | Search all tabs | Source playlist | Playlist colors | Playlist text | Thumbnail information | Thumbnail overlays | Currently playing | Selected item | Selection outline | Text view columns | Filtered tabs | Zoom out to text only | Step | Columns | Resolution | File size | File path" },
 		{ IDD_PREF_HISTORY, L"History | Keep history | Maximum number of entries | Number of recent files | Remember DVD position | Remember file position | Remember last Pan-n-Scan Zoom | Remember video rotation between videos | Remember main playlist | Remember selected tracks in playlist | Display title for URL in recent files" },
 		{ IDD_PREF_STORAGE, L"Location of settings | Windows registry | User profile | Player folder | Reset All Settings | Export Settings" },
 		{ IDD_PREF_MENUS, L"Title bar size | Caption scale | Title bar text | Upcoming Video Indicator | Only when preloading is enabled | Always | Off" },
@@ -1193,6 +1193,18 @@ BOOL CPPageSheet::PreTranslateMessage(MSG* msg)
 			__super::PreTranslateMessage(msg)) return TRUE;
 		::TranslateMessage(msg);
 		::DispatchMessageW(msg);
+		return TRUE;
+	}
+	if(modelessOptions && msg->message==WM_KEYDOWN && msg->wParam==VK_RETURN) {
+		const HWND focus=::GetFocus();
+		if(focus && focus==msg->hwnd) {
+			wchar_t type[64]={};
+			::GetClassNameW(focus,type,64);
+			if(!_wcsicmp(type,L"Button")) {
+				if(!(msg->lParam&(1L<<30))) ::SendMessageW(focus,BM_CLICK,0,0);
+				return TRUE;
+			}
+		}
 		return TRUE;
 	}
 	if(modelessOptions && (msg->message==WM_KEYDOWN || msg->message==WM_SYSKEYDOWN)) {
@@ -1359,7 +1371,10 @@ static void ScrollPreferencePage(HWND page,int target)
 
 static LRESULT CALLBACK PreferenceViewport(HWND page,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR)
 {
-	if(msg==WM_NCDESTROY) ::RemoveWindowSubclass(page,PreferenceViewport,id);
+	if(msg==WM_NCDESTROY) {
+		::RemovePropW(page,L"MPC.Options.ScrollTheme");
+		::RemoveWindowSubclass(page,PreferenceViewport,id);
+	}
 	if((msg==WM_VSCROLL && !lp) || msg==WM_MOUSEWHEEL) {
 		SCROLLINFO info={sizeof(info),SIF_ALL};
 		if(::GetScrollInfo(page,SB_VERT,&info) && info.nMax+1>int(info.nPage)) {
@@ -1442,10 +1457,14 @@ void CPPageSheet::LayoutOptions()
 		view.right+=client.Width()-originalClient.cx;
 		view.bottom+=client.Height()-originalClient.cy;
 		HWND wnd=page->GetSafeHwnd();
+		if(!::GetPropW(wnd,L"MPC.Options.ScrollTheme")) {
+			DarkTheme::ThemeScrollbars(wnd,DarkTheme::IsActive());
+			::SetPropW(wnd,L"MPC.Options.ScrollTheme",wnd);
+		}
 		::SetWindowSubclass(wnd,PreferenceViewport,1,0);
 		int content=pageArea.Height();
 		if(page==&m_playlistAppearancePrefs) {
-			CRect units(0,0,0,314);
+			CRect units(0,0,0,400);
 			::MapDialogRect(wnd,&units);
 			content=std::max(content,units.Height());
 		}
@@ -1571,6 +1590,10 @@ LRESULT CPPageSheet::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
 		}
 		if(message==WM_COMMAND && (LOWORD(wParam)==IDOK || LOWORD(wParam)==ID_APPLY_NOW)) {
 			const bool close=LOWORD(wParam)==IDOK;
+			// A native property page can synthesize IDOK before the sheet
+			// sees Enter. Only the explicit footer button may close it.
+			if(close && ::GetFocus()!=m_modelessOK.GetSafeHwnd() &&
+				(!lParam || (::GetKeyState(VK_RETURN)&0x8000))) return 0;
 			if (SendMessage(PSM_APPLY) && GetSafeHwnd()) {
 				FinishPreviews(true);
 				ClearModifiedPages();

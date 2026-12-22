@@ -188,7 +188,8 @@ private:
 		int Hit(CPoint point) const;
 		LRESULT WindowProc(UINT message,WPARAM wp,LPARAM lp) override;
 	} gallery;
-	CButton searchAll;
+	CButton searchAll,clearSearch;
+	void ClearSearch();
 	bool allTabs=false;
 	afx_msg HBRUSH OnCtlColor(CDC* dc,CWnd* control,UINT type);
 	CToolTipCtrl searchHint;

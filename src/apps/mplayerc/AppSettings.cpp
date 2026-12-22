@@ -285,6 +285,7 @@ void CAppSettings::CreateCommands()
 	addcmd(ID_PLWIN_FADE_UP, IDS_PLWIN_FADE_UP);
 	addcmd(ID_PLWIN_FADE_DOWN, IDS_PLWIN_FADE_DOWN);
 	addcmd(ID_PLWIN_OPAQUE, IDS_PLWIN_OPAQUE);
+	addcmd(ID_OPEN_HOTKEY_PREFS, IDS_OPEN_HOTKEY_PREFS);
 
 
 
@@ -849,6 +850,7 @@ void CAppSettings::ResetSettings()
 	playlistOpacity = 100;
 	captionScale = 100;
 	showPlaylistSource = 1;
+	playlistColors.fill(-1);
 
 
 	iToolbarSize = 24;
@@ -1574,6 +1576,10 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	profile.ReadInt(L"MPC-NX", L"zoomMax", zoomMax, 50, 250);
 	profile.ReadInt(L"MPC-NX", L"playlistPinned", playlistPinned, 0, 1);
 	profile.ReadInt(L"MPC-NX", L"captionScale", captionScale, 75, 200);
+	for(int i=0;i<InkCount;++i) {
+		CString key; key.Format(L"PlaylistColor%d",i);
+		profile.ReadInt(L"MPC-NX",key,playlistColors[i],-1,0xffffff);
+	}
 	profile.ReadInt(L"MPC-NX", L"showPlaylistSource", showPlaylistSource, 0, 1);
 	profile.ReadInt(L"MPC-NX", L"playlistOpacity", playlistOpacity, 20, 100);
 	profile.ReadInt(L"MPC-NX", L"playlistSnap", playlistSnap, 0, 1);
@@ -1964,6 +1970,10 @@ void CAppSettings::SaveSettings()
 	profile.WriteInt(L"MPC-NX", L"zoomMax", zoomMax);
 	profile.WriteInt(L"MPC-NX", L"playlistPinned", playlistPinned);
 	profile.WriteInt(L"MPC-NX", L"captionScale", captionScale);
+	for(int i=0;i<InkCount;++i) {
+		CString key; key.Format(L"PlaylistColor%d",i);
+		profile.WriteInt(L"MPC-NX",key,playlistColors[i]);
+	}
 	profile.WriteInt(L"MPC-NX", L"showPlaylistSource", showPlaylistSource);
 	profile.WriteInt(L"MPC-NX", L"playlistOpacity", playlistOpacity);
 	profile.WriteInt(L"MPC-NX", L"playlistSnap", playlistSnap);

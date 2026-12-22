@@ -301,7 +301,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_PREVIOUS, ID_AB_NEXT, OnUpdateCompactABCommand)
 	ON_COMMAND_RANGE(ID_AB_AUTO_TOGGLE, ID_AB_ONLY_TOGGLE, OnCompactABMode)
-	ON_COMMAND_RANGE(ID_NX_THUMB_UP, ID_PLWIN_OPAQUE, OnNXCommand)
+	ON_COMMAND_RANGE(ID_NX_THUMB_UP, ID_OPEN_HOTKEY_PREFS, OnNXCommand)
 	ON_COMMAND_RANGE(ID_AB_SWITCH_TOGGLE, ID_AB_SWITCH_TOGGLE, OnCompactABMode)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_AB_TOGGLE, ID_AB_INFINITE, OnUpdateCompactABCommand)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PLAY_REPEAT_AB, ID_PLAY_REPEAT_AB_MARK_B, OnUpdateABRepeat)
@@ -1908,7 +1908,7 @@ void CMainFrame::OnClose()
 
 DROPEFFECT CMainFrame::OnDragEnter(COleDataObject* pDataObject, DWORD dwKeyState, CPoint point)
 {
-	return DROPEFFECT_NONE;
+	return OnDragOver(pDataObject,dwKeyState,point);
 }
 
 DROPEFFECT CMainFrame::OnDragOver(COleDataObject* pDataObject, DWORD dwKeyState, CPoint point)
@@ -1933,18 +1933,20 @@ BOOL CMainFrame::OnDrop(COleDataObject* pDataObject, DROPEFFECT dropEffect, CPoi
 		cfFormat = CF_URLA;
 	} else if (pDataObject->IsDataAvailable(CF_HDROP)) {
 		if (HGLOBAL hGlobal = pDataObject->GetGlobalData(CF_HDROP)) {
-			if (HDROP hDrop = (HDROP)GlobalLock(hGlobal)) {
-				std::list<CString> slFiles;
-				UINT nFiles = ::DragQueryFileW(hDrop, UINT_MAX, nullptr, 0);
-				for (UINT iFile = 0; iFile < nFiles; iFile++) {
-					CString fn = GetDragQueryFileName(hDrop, iFile);
-					slFiles.emplace_back(ParseFileName(fn));
-				}
-				::DragFinish(hDrop);
-				DropFiles(slFiles);
-				bResult = TRUE;
+			// GetGlobalData returns an owned copy. DragQueryFile expects
+			// the drop handle, not a pointer into its locked memory.
+			auto drop=reinterpret_cast<HDROP>(hGlobal);
+			std::list<CString> slFiles;
+			const UINT count=::DragQueryFileW(drop,UINT_MAX,nullptr,0);
+			for(UINT i=0;i<count;++i) {
+				CString fn=GetDragQueryFileName(drop,i);
+				if(!fn.IsEmpty()) slFiles.emplace_back(ParseFileName(fn));
 			}
-			GlobalUnlock(hGlobal);
+			::GlobalFree(hGlobal);
+			if(!slFiles.empty()) {
+				DropFiles(slFiles);
+				bResult=TRUE;
+			}
 		}
 	} else if (pDataObject->IsDataAvailable(CF_UNICODETEXT)) {
 		cfFormat = CF_UNICODETEXT;
@@ -22884,6 +22886,10 @@ void CMainFrame::RefreshFullscreenControls()
 
 void CMainFrame::OnNXCommand(UINT id)
 {
+	if(id==ID_OPEN_HOTKEY_PREFS) {
+		ShowOptions(IDD_PPAGEACCELTBL);
+		return;
+	}
 	if(id>=ID_PLWIN_DOCK && id<=ID_PLWIN_OPAQUE) {
 		m_wndPlaylistBar.WindowCommand(id);
 		return;

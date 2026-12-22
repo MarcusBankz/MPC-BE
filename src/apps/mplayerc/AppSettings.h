@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include <array>
 #include "SettingsDefines.h"
 #include "FakeFilterMapper2.h"
 #include "FilterEnum.h"
@@ -759,6 +760,12 @@ public:
 	int playlistOpacity = 100;
 	int captionScale = 100;
 	int showPlaylistSource = 1;
+	enum PlaylistInk { ListText, ThumbInfo, OverlayText, PlayingText, SelectedText, SelectionBorder, InkCount };
+	std::array<int,InkCount> playlistColors{{-1,-1,-1,-1,-1,-1}};
+	COLORREF PlaylistColor(int slot,COLORREF fallback) const {
+		const int color=playlistColors[slot];
+		return color<0 ? fallback : COLORREF(color);
+	}
 
 
 	int				iToolbarSize;
