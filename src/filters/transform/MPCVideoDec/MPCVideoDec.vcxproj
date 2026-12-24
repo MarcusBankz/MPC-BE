@@ -104,6 +104,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="D3D11Decoder\D3D11Decoder.cpp" />
+    <ClCompile Include="D3D11Decoder\MpcNativeBounceDecoder.cpp" />
     <ClCompile Include="D3D11Decoder\D3D11SurfaceAllocator.cpp" />
     <ClCompile Include="DXVADecoder\DXVA2Decoder.cpp" />
     <ClCompile Include="DXVADecoder\DXVAAllocator.cpp" />
