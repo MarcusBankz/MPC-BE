@@ -58,4 +58,53 @@ Window<D3D11Pool::Lease> MpcNativeBounceDecoder::Decode(const IndexedGop& group,
 {
     return decode_native_gop(codec_.get(), *pool_, group, request, charge_, cancel);
 }
+ 
+#ifdef _LIB
+Window<D3D11Pool::Lease> MpcNativeBounceDecoder::DecodeAt(BounceMp4Reader& reader,
+    Tick mediaTime, const WindowRequest& request, const std::atomic_bool& cancel)
+{
+    using W = Window<D3D11Pool::Lease>;
+    if (cancel.load()) return W{WindowStatus::Cancelled, {}};
+    if (request.lo < 0 || request.hi <= request.lo ||
+        mediaTime < request.lo || mediaTime >= request.hi ||
+        !request.maxFrames || !request.maxPacketBytes)
+        return W{WindowStatus::Unsupported, {}};
+    BouncePacketGroup source;
+    try {
+        switch (reader.ReadGroup(mediaTime, request.maxFrames, request.maxPacketBytes, cancel, source)) {
+        case PacketReadResult::Complete: break;
+        case PacketReadResult::Cancelled: return W{WindowStatus::Cancelled, {}};
+        case PacketReadResult::BudgetExceeded: return W{WindowStatus::BudgetExceeded, {}};
+        case PacketReadResult::Unsupported: return W{WindowStatus::Unsupported, {}};
+        default: return W{WindowStatus::DecodeError, {}};
+        }
+        struct FreePacket { void operator()(AVPacket* p) const { av_packet_free(&p); } };
+        std::vector<std::unique_ptr<AVPacket, FreePacket>> owners;
+        IndexedGop group;
+        owners.reserve(source.packets.size());
+        group.packets.reserve(source.packets.size());
+        for (auto& item : source.packets) {
+            if (cancel.load()) return W{WindowStatus::Cancelled, {}};
+            if (item.bytes.empty() || item.bytes.size() > static_cast<size_t>(INT_MAX) ||
+                !group.expected.emplace(item.pts, item.duration).second)
+                return W{WindowStatus::Unsupported, {}};
+            std::unique_ptr<AVPacket, FreePacket> p(av_packet_alloc());
+            if (!p || av_new_packet(p.get(), static_cast<int>(item.bytes.size())) < 0)
+                return W{WindowStatus::DecodeError, {}};
+            memcpy(p->data, item.bytes.data(), item.bytes.size());
+            p->pts = item.pts;
+            p->dts = item.dts;
+            p->duration = item.duration;
+            if (item.key) p->flags |= AV_PKT_FLAG_KEY;
+            // av_new_packet supplies FFmpeg's required zero input padding.
+            group.packets.push_back(p.get());
+            owners.push_back(std::move(p));
+            std::vector<unsigned char>().swap(item.bytes);
+        }
+        return Decode(group, request, cancel);
+    } catch (...) {
+        return W{WindowStatus::DecodeError, {}};
+    }
+}
+#endif
 }

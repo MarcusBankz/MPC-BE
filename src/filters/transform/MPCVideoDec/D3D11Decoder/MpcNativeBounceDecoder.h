@@ -2,6 +2,7 @@
 // Experimental decoder-side adapter. No graph delivery or activation yet.
 // This header uses only the MPC-linked libavcodec/libavutil, not libavformat.
 #include "../../../../../bounce-gpu-prototype/native_reverse_d3d11.hpp"
+#include "../../../parser/MP4Splitter/BounceMp4Reader.h"
 extern "C" {
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_d3d11va.h>
@@ -23,6 +24,11 @@ public:
     ~MpcNativeBounceDecoder();
     MpcNativeBounceDecoder(const MpcNativeBounceDecoder&) = delete;
     MpcNativeBounceDecoder& operator=(const MpcNativeBounceDecoder&) = delete;
+    #ifdef _LIB
+    // Worker-side bridge; no live graph delivery. Reader and codec stay on the same worker.
+    Window<D3D11Pool::Lease> DecodeAt(BounceMp4Reader& reader, Tick mediaTime,
+        const WindowRequest& request, const std::atomic_bool& cancel);
+    #endif
     Window<D3D11Pool::Lease> Decode(const IndexedGop& group,
         const WindowRequest& request, const std::atomic_bool& cancel);
 };
