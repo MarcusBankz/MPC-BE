@@ -3,7 +3,7 @@ name: Build MPC-BE
 on:
   workflow_dispatch:
   push:
-    branches-ignore: [compact-ab-v2, mpc-nx-v2.1.1-port-develop]
+    branches-ignore: [compact-ab-v2, mpc-nx-v2.1.1-port-develop, mpc-nx-bounce-gpu-experimental]
     paths-ignore:
       - .github/workflows/main.yml
       - '**.txt'
@@ -14,7 +14,7 @@ on:
       - '**.manifest.template'
       - include/Version.h
   pull_request:
-    branches-ignore: [compact-ab-v2, mpc-nx-v2.1.1-port-develop]
+    branches-ignore: [compact-ab-v2, mpc-nx-v2.1.1-port-develop, mpc-nx-bounce-gpu-experimental]
     paths-ignore:
       - .github/workflows/main.yml
       - '**.txt'
@@ -28,7 +28,7 @@ on:
 
 jobs:
   build:
-    if: github.ref_name != 'mpc-nx-v2.1.1-port-develop'
+    if: github.ref_name != 'mpc-nx-v2.1.1-port-develop' && github.ref_name != 'mpc-nx-bounce-gpu-experimental'
     runs-on: windows-2022
     timeout-minutes: 60
 

@@ -1,0 +1,43 @@
+name: Bounce GPU prototype Windows x64
+on:
+  push:
+    branches: [mpc-nx-bounce-gpu-experimental]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.ref_name == 'mpc-nx-bounce-gpu-experimental'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install matching stock FFmpeg development libraries
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install ffmpeg:x64-windows
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg failed' }
+      - name: Configure and compile x64 prototype
+        shell: pwsh
+        run: |
+          $root = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows"
+          $env:Path = "$root/bin;$env:Path"
+          $iface = Join-Path $PWD 'src/filters/transform/MPCVideoDec/D3D11Decoder'
+          $libs = "$root/lib/avformat.lib;$root/lib/avcodec.lib;$root/lib/avutil.lib"
+          cmake -S bounce-gpu-prototype -B build-bounce -A x64 -DMPCNX_BUILD_NATIVE_GPU=ON "-DFFMPEG_INCLUDE_DIR=$root/include" "-DFFMPEG_LIBRARIES=$libs" "-DMPC_D3D11_INCLUDE=$iface"
+          if ($LASTEXITCODE -ne 0) { throw 'Configure failed' }
+          cmake --build build-bounce --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { throw 'Compile failed' }
+          ctest --test-dir build-bounce -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { throw 'Portable tests failed' }
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          Copy-Item build-bounce/Release/*.exe artifacts/
+          Copy-Item "$root/bin/*.dll" artifacts/
+          Copy-Item bounce-gpu-prototype/PHASE5_README.md artifacts/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bounce-GPU-x64-standalone
+          path: artifacts/
+          if-no-files-found: error
