@@ -221,5 +221,130 @@ bool NativeBounceWorker::Poll(Result& result)
     result = std::move(local);
     return true;
 }
+
+NativeBounceSession::NativeBounceSession(std::unique_ptr<NativeBounceWorker> worker,
+    IMpcBouncePresentation* sink, Tick a, Tick b, std::uint64_t generation,
+    Tick windowSpan, double rate)
+    : worker_(std::move(worker)), sink_(sink), a_(a), hi_(b), span_(windowSpan),
+      last_(b), generation_(generation), rate_(rate)
+{
+    if (!worker_ || !sink_ || a < 0 || b <= a || !generation ||
+        windowSpan <= 0 || windowSpan > 10000000 || !(rate >= 0.125 && rate <= 8.0))
+        throw std::invalid_argument("invalid Bounce session");
+}
+
+NativeBounceSession::~NativeBounceSession()
+{
+    Cancel();
+}
+
+HRESULT NativeBounceSession::Begin()
+{
+    if (active_ || ended_) return VFW_E_WRONG_STATE;
+    const HRESULT hr = sink_->BeginBounce(generation_);
+    if (hr != S_OK) return Fail(FAILED(hr) ? hr : E_FAIL);
+    active_ = true;
+    return S_OK;
+}
+
+void NativeBounceSession::Cancel() noexcept
+{
+    // Signal first. Release renderer sample and queued leases before worker join.
+    // Worker destructor joins outside all graph, renderer and GPU locks.
+    if (worker_) worker_->Cancel();
+    if (active_ && sink_) sink_->EndBounce(generation_);
+    active_ = false;
+    ended_ = true;
+    frames_.clear();
+    worker_.reset();
+    sink_.Release();
+}
+
+HRESULT NativeBounceSession::Fail(HRESULT hr) noexcept
+{
+    Cancel();
+    return FAILED(hr) ? hr : E_FAIL;
+}
+
+HRESULT NativeBounceSession::RequestWindow(ULONGLONG now)
+{
+    if (hi_ <= a_) {
+        ended_ = true;
+        return S_END;
+    }
+    // Bound decoded textures by the time window and the worker's hard pool cap.
+    // Entire dependency GOP may contain up to 512 packets; retained output is
+    // only the intersection of this window and the selected GOP.
+    request_ = {hi_ - (std::min)(hi_ - a_, span_), hi_, generation_,
+                512, 64ULL * 1024 * 1024};
+    if (!worker_->Request(hi_ - 1, request_)) return Fail(E_FAIL);
+    requestedAt_ = now;
+    waiting_ = true;
+    return S_FALSE;
+}
+
+HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
+{
+    if (!acknowledgedPts) return E_POINTER;
+    *acknowledgedPts = last_;
+    if (!active_) return VFW_E_WRONG_STATE;
+    if (ended_) return S_END;
+    try {
+        if (pending_ >= 0) {
+            const HRESULT hr = sink_->PollBounce(generation_, pending_);
+            if (hr == S_FALSE) {
+                return now - pendingAt_ > 500 ? Fail(E_FAIL) : S_FALSE;
+            }
+            if (hr != S_OK) return Fail(hr);
+            last_ = pending_;
+            pending_ = -1;
+            *acknowledgedPts = last_;
+            return S_OK;
+        }
+        if (now < due_) return S_FALSE;
+        if (index_ >= frames_.size()) {
+            frames_.clear();
+            index_ = 0;
+            if (!waiting_) return RequestWindow(now);
+            NativeBounceWorker::Result result;
+            if (!worker_->Poll(result))
+                return now - requestedAt_ > 2000 ? Fail(E_FAIL) : S_FALSE;
+            waiting_ = false;
+            if (!seal(result, request_)) return Fail(E_FAIL);
+            // seal orders descending PTS. The lowest actual timestamp becomes
+            // the exclusive upper limit of the next dependency window.
+            if (result.frames.front().pts >= last_ ||
+                result.frames.back().pts >= hi_) return Fail(E_FAIL);
+            hi_ = result.frames.back().pts;
+            frames_ = std::move(result.frames);
+        }
+        auto frame = std::move(frames_[index_++]);
+        if (frame.pts < a_ || frame.pts >= last_ || frame.duration <= 0)
+            return Fail(E_FAIL);
+        const auto duration = static_cast<Tick>(frame.duration / rate_);
+        if (duration <= 0 || duration > (std::numeric_limits<Tick>::max)() - clock_)
+            return Fail(E_FAIL);
+        Scheduled<D3D11Pool::Lease> scheduled{std::move(frame), clock_, clock_ + duration};
+        CComPtr<IMediaSample> sample;
+        const HRESULT create = MpcNativeBounceDecoder::CreateOutputSample(
+            scheduled, generation_, clock_, clock_ == 0, &sample);
+        if (FAILED(create)) return Fail(create);
+        const Tick pts = scheduled.frame.pts;
+        const HRESULT submit = sink_->SubmitBounce(generation_, sample, pts);
+        if (submit != S_OK && submit != S_FALSE) return Fail(submit);
+        clock_ = scheduled.stop;
+        due_ = now + static_cast<ULONGLONG>((std::max)(Tick{1}, duration / 10000));
+        if (submit == S_FALSE) {
+            pending_ = pts;
+            pendingAt_ = now;
+            return S_FALSE;
+        }
+        last_ = pts;
+        *acknowledgedPts = last_;
+        return S_OK;
+    } catch (...) {
+        return Fail(E_FAIL);
+    }
+}
 #endif
 }

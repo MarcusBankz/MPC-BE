@@ -9,6 +9,7 @@
 #include <mutex>
 #include <condition_variable>
 #include <string>
+#include "IMpcBouncePresentation.h"
 #endif
 extern "C" {
 #include <libavutil/hwcontext.h>
@@ -65,6 +66,37 @@ private:
     WindowRequest request_{};
     Result result_{WindowStatus::Cancelled, {}};
     std::thread thread_;
+};
+
+// Controller-thread-only session. Owns the independent worker and renderer
+// endpoint, never an active decoder pointer. Call outside graph/device locks.
+// S_FALSE = waiting, S_OK = acknowledged frame, S_END = range exhausted.
+// Acknowledgment is renderer GPU submission, not verified swap-chain Present.
+class NativeBounceSession final {
+public:
+    static constexpr HRESULT S_END = MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_ITF, 0x201);
+    NativeBounceSession(std::unique_ptr<NativeBounceWorker> worker,
+        IMpcBouncePresentation* sink, Tick a, Tick b, std::uint64_t generation,
+        Tick windowSpan, double rate);
+    ~NativeBounceSession();
+    NativeBounceSession(const NativeBounceSession&) = delete;
+    NativeBounceSession& operator=(const NativeBounceSession&) = delete;
+    HRESULT Begin();
+    HRESULT TickPlayback(ULONGLONG now, Tick* acknowledgedPts);
+    void Cancel() noexcept;
+private:
+    HRESULT RequestWindow(ULONGLONG now);
+    HRESULT Fail(HRESULT hr) noexcept;
+    std::unique_ptr<NativeBounceWorker> worker_;
+    CComPtr<IMpcBouncePresentation> sink_;
+    std::vector<Frame<D3D11Pool::Lease>> frames_;
+    WindowRequest request_{};
+    Tick a_, hi_, span_, clock_ = 0, last_, pending_ = -1;
+    std::uint64_t generation_;
+    double rate_;
+    ULONGLONG due_ = 0, requestedAt_ = 0, pendingAt_ = 0;
+    std::size_t index_ = 0;
+    bool active_ = false, waiting_ = false, ended_ = false;
 };
 #endif
 }
