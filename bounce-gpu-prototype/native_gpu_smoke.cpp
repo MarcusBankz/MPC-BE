@@ -29,7 +29,7 @@ int main(int argc,char** argv){using namespace mpcnx;using Clock=std::chrono::st
     native_require(av_hwdevice_ctx_init(device.p)>=0,"D3D11 init");auto gate=std::make_shared<DeviceGate>(dev.Get(),context.Get(),mutex.h);
     auto* p=index.parameters();D3D11_TEXTURE2D_DESC desc{};desc.Width=argc==5?static_cast<UINT>(std::stoul(argv[3])):static_cast<UINT>((p->width+15)&~15);desc.Height=argc==5?static_cast<UINT>(std::stoul(argv[4])):static_cast<UINT>((p->height+15)&~15);desc.MipLevels=desc.ArraySize=1;desc.Format=DXGI_FORMAT_NV12;desc.SampleDesc.Count=1;desc.Usage=D3D11_USAGE_DEFAULT;desc.BindFlags=D3D11_BIND_SHADER_RESOURCE;
     native_require(desc.Width>=static_cast<UINT>(p->width)&&desc.Height>=static_cast<UINT>(p->height)&&desc.Width<=16384&&desc.Height<=16384,"surface geometry");
-    const auto charge=static_cast<std::size_t>(desc.Width)*desc.Height*2;D3D11Pool pool(gate,256ULL*1024*1024,32,charge);
+    const auto charge=static_cast<std::size_t>(desc.Width)*desc.Height*2;D3D11Pool pool(gate,desc,256ULL*1024*1024,32,charge);
     const auto baseline=memory_snapshot(dev.Get());PersistentNativeD3D11 decoder(index,pool,charge,device.p);
     auto frames=index.pictures(0,std::numeric_limits<Tick>::max());native_require(frames.size()>=2&&frames.size()<=1000&&frames.back().pts<=1200000000LL&&frames.back().duration<=10000000LL,"fixture requires 2-1000 frames within 120 seconds");
     PredictiveBounce<D3D11Pool::Lease> coordinator(frames,4,120,16*1024*1024,1,0);PredictiveWorker<D3D11Pool::Lease> worker(decoder);FrameReadback reader(gate);std::size_t count=0;bool started=false;Clock::time_point origin{},deadline=Clock::now()+std::chrono::seconds(30);std::optional<Tick> prior;int direction=1;

@@ -16,7 +16,15 @@ extern "C" {
 namespace mpcnx {
 struct PacketFree {void operator()(AVPacket* p)const{av_packet_free(&p);}};
 using PacketPtr=std::unique_ptr<AVPacket,PacketFree>;
-struct NativeGroup {std::vector<PacketPtr> packets;std::map<Tick,Tick> expected;};
+struct NativeGroup {
+    std::vector<PacketPtr> packets;
+    std::map<Tick,Tick> expected;
+    NativeGroup() = default;
+    NativeGroup(const NativeGroup&) = delete;
+    NativeGroup& operator=(const NativeGroup&) = delete;
+    NativeGroup(NativeGroup&&) = default;
+    NativeGroup& operator=(NativeGroup&&) = default;
+};
 struct NativeIndexError:std::runtime_error {WindowStatus status;NativeIndexError(WindowStatus s,const char* what):std::runtime_error(what),status(s){}};
 inline void native_require(bool ok,const char* why,WindowStatus s=WindowStatus::Unsupported){if(!ok)throw NativeIndexError(s,why);}
 inline void native_cancel(const std::atomic_bool& c){native_require(!c.load(),"cancelled",WindowStatus::Cancelled);}
