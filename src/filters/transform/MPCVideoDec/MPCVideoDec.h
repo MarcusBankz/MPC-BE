@@ -34,6 +34,8 @@ namespace mpcnx { class NativeBounceSession; }
 #include <basestruct.h>
 #include <mpc_defines.h>
 #include <d3d11.h>
+#include <mutex>
+#include <atomic>
 
 #include "./MSDKDecoder/MSDKDecoder.h"
 
@@ -210,6 +212,10 @@ private:
 	bool m_bHasPalette = false;
 	uint32_t m_Palette[256] = {};
 
+	// Separate snapshot gate. Streaming writers serialize here; UI only try-locks.
+	std::recursive_mutex m_nativeSnapshotGate;
+	std::atomic<ULONGLONG> m_nativeSnapshotEpoch{0};
+	ULONGLONG m_nativeSessionEpoch = 0;
 	std::unique_ptr<CD3D11Decoder> m_pD3D11Decoder;
 #ifdef _LIB
 	std::unique_ptr<mpcnx::NativeBounceSession> m_nativeBounce;

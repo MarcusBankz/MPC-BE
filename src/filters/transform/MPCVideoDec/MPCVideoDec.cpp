@@ -1866,6 +1866,8 @@ void CMPCVideoDecFilter::CleanupDXVAVariables()
 
 void CMPCVideoDecFilter::CleanupFFmpeg()
 {
+	std::lock_guard<std::recursive_mutex> nativeSnapshot(m_nativeSnapshotGate);
+	++m_nativeSnapshotEpoch;
 	m_pAVCodec = nullptr;
 
 	if (m_pParser) {
@@ -1917,9 +1919,11 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
         CComQIPtr<IMpcBouncePresentation> sink;
         REFERENCE_TIME span = 0;
         {
-            // A paused receive may still own this lock. Never block the UI on it.
-            if (!m_csReceive.TryLock()) return VFW_E_WRONG_STATE;
-            struct Unlock { CCritSec& cs; ~Unlock() { cs.Unlock(); } } unlock{m_csReceive};
+            // Do not block on the DirectShow receive lock. All decoder mutations
+            // relevant to this snapshot serialize with the separate gate.
+            std::unique_lock<std::recursive_mutex> lock(m_nativeSnapshotGate, std::try_to_lock);
+            if (!lock.owns_lock()) return VFW_E_WRONG_STATE;
+            m_nativeSessionEpoch = m_nativeSnapshotEpoch.load();
             if (m_hwType != HwType::D3D11 || !m_pD3D11Decoder || !m_pAVCtx ||
                 m_bSendMediaType) return VFW_E_WRONG_STATE;
             auto& d = *m_pD3D11Decoder;
@@ -1975,7 +1979,13 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
 STDMETHODIMP CMPCVideoDecFilter::TickNativeBounce(ULONGLONG now, REFERENCE_TIME* pts)
 {
 #ifdef _LIB
-    if (m_nativeBounce) return m_nativeBounce->TickPlayback(now, pts);
+    if (m_nativeBounce) {
+        if (m_nativeSessionEpoch != m_nativeSnapshotEpoch.load()) {
+            StopNativeBounce();
+            return VFW_E_WRONG_STATE;
+        }
+        return m_nativeBounce->TickPlayback(now, pts);
+    }
 #endif
     return VFW_E_WRONG_STATE;
 }
@@ -2014,6 +2024,8 @@ HRESULT CMPCVideoDecFilter::CheckTransform(const CMediaType* mtIn, const CMediaT
 
 HRESULT CMPCVideoDecFilter::SetMediaType(PIN_DIRECTION direction, const CMediaType *pmt)
 {
+	std::lock_guard<std::recursive_mutex> nativeSnapshot(m_nativeSnapshotGate);
+	++m_nativeSnapshotEpoch;
 	if (direction == PINDIR_INPUT) {
 		if (m_pDXVADecoder) {
 			CleanupDXVAVariables();
@@ -2247,6 +2259,8 @@ bool CMPCVideoDecFilter::DirectCopyPossible(const AVPixelFormat avformat) const
 
 HRESULT CMPCVideoDecFilter::InitDecoder(const CMediaType* pmt)
 {
+	std::lock_guard<std::recursive_mutex> nativeSnapshot(m_nativeSnapshotGate);
+	++m_nativeSnapshotEpoch;
 	CAutoLock cLock(&m_csInitDec);
 
 	DLog(L"CMPCVideoDecFilter::InitDecoder()");
@@ -3215,6 +3229,8 @@ void CMPCVideoDecFilter::AllocExtradata(const CMediaType* pmt)
 
 HRESULT CMPCVideoDecFilter::CompleteConnect(PIN_DIRECTION direction, IPin* pReceivePin)
 {
+	std::lock_guard<std::recursive_mutex> nativeSnapshot(m_nativeSnapshotGate);
+	++m_nativeSnapshotEpoch;
 	if (direction == PINDIR_OUTPUT) {
 		DLog(L"CMPCVideoDecFilter::CompleteConnect() - PINDIR_OUTPUT");
 
@@ -3394,6 +3410,8 @@ HRESULT CMPCVideoDecFilter::BeginFlush()
 HRESULT CMPCVideoDecFilter::EndFlush()
 {
 	CAutoLock cAutoLock(&m_csReceive);
+	std::lock_guard<std::recursive_mutex> nativeSnapshot(m_nativeSnapshotGate);
+	++m_nativeSnapshotEpoch;
 	if (m_pD3D11Decoder) m_pD3D11Decoder->EndBounceDelivery();
 	HRESULT hr =  __super::EndFlush();
 
@@ -3409,6 +3427,8 @@ HRESULT CMPCVideoDecFilter::NewSegment(REFERENCE_TIME rtStart, REFERENCE_TIME rt
 	DLog(L"CMPCVideoDecFilter::NewSegment()");
 
 	CAutoLock cAutoLock(&m_csReceive);
+	std::lock_guard<std::recursive_mutex> nativeSnapshot(m_nativeSnapshotGate);
+	++m_nativeSnapshotEpoch;
 	if (m_pD3D11Decoder) m_pD3D11Decoder->EndBounceDelivery();
 
 	if (m_pAVCtx) {
@@ -3458,6 +3478,8 @@ HRESULT CMPCVideoDecFilter::NewSegment(REFERENCE_TIME rtStart, REFERENCE_TIME rt
 HRESULT CMPCVideoDecFilter::EndOfStream()
 {
 	CAutoLock cAutoLock(&m_csReceive);
+	std::lock_guard<std::recursive_mutex> nativeSnapshot(m_nativeSnapshotGate);
+	++m_nativeSnapshotEpoch;
 	if (m_pD3D11Decoder) m_pD3D11Decoder->EndBounceDelivery();
 	m_pMSDKDecoder
 		? m_pMSDKDecoder->EndOfStream()
@@ -4364,6 +4386,8 @@ void CMPCVideoDecFilter::SetThreadCount()
 
 HRESULT CMPCVideoDecFilter::Transform(IMediaSample* pIn)
 {
+	std::lock_guard<std::recursive_mutex> nativeSnapshot(m_nativeSnapshotGate);
+	++m_nativeSnapshotEpoch;
 	if (m_bReinit) {
 		DLog(L"CMPCVideoDecFilter::Transform() - skip sample during initialization");
 		return S_OK;
