@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "MpcNativeBounceDecoder.h"
+#include "../../../../../bounce-gpu-prototype/d3d11_sample.hpp"
 
 namespace mpcnx {
 AVPixelFormat MpcNativeBounceDecoder::SelectFormat(AVCodecContext*, const AVPixelFormat* formats)
@@ -52,6 +53,29 @@ MpcNativeBounceDecoder::MpcNativeBounceDecoder(AVBufferRef* device,
 }
 
 MpcNativeBounceDecoder::~MpcNativeBounceDecoder() = default;
+
+HRESULT MpcNativeBounceDecoder::CreateOutputSample(const Scheduled<D3D11Pool::Lease>& scheduled,
+    std::uint64_t generation, Tick previousStop, bool discontinuity, IMediaSample** out)
+{
+    if (!out) return E_POINTER;
+    *out = nullptr;
+    const auto& f = scheduled.frame;
+    if (!f.surface || f.generation != generation || f.pts < 0 || f.duration <= 0 ||
+        previousStop < 0 || scheduled.start < previousStop || scheduled.stop <= scheduled.start)
+        return E_INVALIDARG;
+    CComPtr<IMediaSample> sample;
+    HRESULT hr = TextureSample::Create(f.surface, &sample);
+    if (FAILED(hr)) return hr;
+    REFERENCE_TIME start = scheduled.start, stop = scheduled.stop;
+    if (FAILED(hr = sample->SetTime(&start, &stop))) return hr;
+    if (FAILED(hr = sample->SetMediaTime(nullptr, nullptr))) return hr;
+    if (FAILED(hr = sample->SetDiscontinuity(discontinuity))) return hr;
+    if (FAILED(hr = sample->SetSyncPoint(TRUE))) return hr;
+    if (FAILED(hr = sample->SetPreroll(FALSE))) return hr;
+    *out = sample.Detach();
+    return S_OK;
+}
+
 
 Window<D3D11Pool::Lease> MpcNativeBounceDecoder::Decode(const IndexedGop& group,
     const WindowRequest& request, const std::atomic_bool& cancel)

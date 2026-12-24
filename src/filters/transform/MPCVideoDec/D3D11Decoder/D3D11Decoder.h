@@ -43,6 +43,8 @@ public:
 
 	HRESULT PostConnect(AVCodecContext* c, IPin* pPin);
 	HRESULT DeliverFrame();
+	// Internal Bounce output seam: caller must exclusively own graph delivery.
+	HRESULT DeliverBounceSample(IMediaSample* sample, REFERENCE_TIME previousStop);
 
 	HRESULT InitAllocator(IMemAllocator** ppAlloc);
 

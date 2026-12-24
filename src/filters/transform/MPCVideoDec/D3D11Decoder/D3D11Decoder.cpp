@@ -779,6 +779,43 @@ HRESULT CD3D11Decoder::DeliverFrame()
 	return hr;
 }
 
+HRESULT CD3D11Decoder::DeliverBounceSample(IMediaSample* sample, REFERENCE_TIME previousStop)
+{
+	// No graph state changes here. The future coordinator must serialize
+	// this call with normal delivery and flush/disconnect operations.
+	CheckPointer(sample, E_POINTER);
+	if (!m_pDevCtx || !m_pFilter || !m_pFilter->GetOutputPin()->IsConnected()
+		|| m_pFilter->m_bSendMediaType || m_SurfaceFormat != DXGI_FORMAT_NV12) {
+		return VFW_E_WRONG_STATE;
+	}
+	REFERENCE_TIME start = 0, stop = 0;
+	if (sample->GetTime(&start, &stop) != S_OK || previousStop < 0
+		|| start < previousStop || stop <= start) {
+		return E_INVALIDARG;
+	}
+	CComQIPtr<IMediaSampleD3D11> native(sample);
+	if (!native) return E_NOINTERFACE;
+	CComPtr<ID3D11Texture2D> texture;
+	UINT slice = 0;
+	if (FAILED(native->GetD3D11Texture(0, &texture, &slice)) || !texture) return E_INVALIDARG;
+	auto* hw = reinterpret_cast<AVHWDeviceContext*>(m_pDevCtx->data);
+	if (!hw || !hw->hwctx) return E_UNEXPECTED;
+	auto* d = static_cast<AVD3D11VADeviceContext*>(hw->hwctx);
+	CComPtr<ID3D11Device> device;
+	texture->GetDevice(&device);
+	D3D11_TEXTURE2D_DESC desc{};
+	texture->GetDesc(&desc);
+	if (device.p != d->device || desc.Format != m_SurfaceFormat ||
+		desc.Width != m_dwSurfaceWidth || desc.Height != m_dwSurfaceHeight ||
+		slice >= desc.ArraySize || desc.MipLevels != 1 || desc.SampleDesc.Count != 1) {
+		return E_INVALIDARG;
+	}
+	// Hold the sample (and hence its texture lease) across the downstream call.
+	// Deliver success means accepted, NOT that the frame was presented.
+	CComPtr<IMediaSample> hold(sample);
+	return m_pFilter->GetOutputPin()->Deliver(hold);
+}
+
 HRESULT CD3D11Decoder::InitAllocator(IMemAllocator** ppAlloc)
 {
 	if (m_pAllocator == nullptr) {

@@ -3,6 +3,7 @@
 // This header uses only the MPC-linked libavcodec/libavutil, not libavformat.
 #include "../../../../../bounce-gpu-prototype/native_reverse_d3d11.hpp"
 #include "../../../parser/MP4Splitter/BounceMp4Reader.h"
+#include <dshow.h>
 extern "C" {
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_d3d11va.h>
@@ -29,6 +30,9 @@ public:
     Window<D3D11Pool::Lease> DecodeAt(BounceMp4Reader& reader, Tick mediaTime,
         const WindowRequest& request, const std::atomic_bool& cancel);
     #endif
+    // Creates a lease-backed sample; the graph coordinator owns delivery.
+    static HRESULT CreateOutputSample(const Scheduled<D3D11Pool::Lease>& frame,
+        std::uint64_t generation, Tick previousStop, bool discontinuity, IMediaSample** out);
     Window<D3D11Pool::Lease> Decode(const IndexedGop& group,
         const WindowRequest& request, const std::atomic_bool& cancel);
 };
