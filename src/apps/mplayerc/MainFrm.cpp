@@ -23197,8 +23197,21 @@ void CMainFrame::ReleaseBounceCache()
 	}
 }
 
+void CMainFrame::StopNativeBounce()
+{
+    if (m_nativeBounceControl) {
+        m_nativeBounceControl->StopNativeBounce();
+        m_nativeBounceControl.Release();
+        if (m_bouncePhase == BouncePhase::Stepping)
+            SetTimer(TIMER_STREAMPOSPOLLER, 40, nullptr);
+    }
+}
+
 void CMainFrame::ResetBounce(bool resume)
 {
+    StopNativeBounce();
+    m_nativeBounceTried = false;
+    m_nativeBounceA = m_nativeBounceB = -1;
 	ReleaseBounceCache();
 	const bool stepping = m_bouncePhase == BouncePhase::Stepping;
 	m_bouncePhase = BouncePhase::Forward;
@@ -23220,6 +23233,8 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 	}
 
 	if (m_captureA >= 0 && (m_captureA != a || m_captureB != b)) ResetBounce();
+    if (m_nativeBounceTried && (m_nativeBounceA != a || m_nativeBounceB != b ||
+        m_nativeBounceRate != m_PlaybackRate)) ResetBounce();
 	const auto now = GetTickCount64();
 	if (m_bouncePhase != BouncePhase::Stepping) {
 		if (m_bouncePhase == BouncePhase::Forward && position < b && m_captureA < 0
@@ -23250,6 +23265,53 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 	OAFilterState state = State_Stopped;
 	const auto hr = m_pMC->GetState(0, &state);
 	if (hr == S_OK && state == State_Paused) {
+        if (!m_nativeBounceTried) {
+            m_nativeBounceTried = true;
+            m_nativeBounceA = a; m_nativeBounceB = b;
+            m_nativeBounceRate = m_PlaybackRate;
+            // Try native delivery only on the explicitly supported presenter.
+            if (m_pCAP && m_clsidCAP == CLSID_FrankyAllocatorPresenter) {
+                CComQIPtr<IMpcBounceControl> control(FindFilter(__uuidof(CMPCVideoDecFilter), m_pGB));
+                if (control) {
+                    // Native Begin invalidates renderer cache. Clear the old range
+                    // first, then leave the established seek fallback available.
+                    ReleaseBounceCache();
+                    if (++m_nativeBounceGeneration == 0) ++m_nativeBounceGeneration;
+                    if (control->StartNativeBounce(GetCurFileName(), a, b, m_bounceFrame,
+                        m_PlaybackRate, m_nativeBounceGeneration) == S_OK) {
+                        m_nativeBounceControl = control;
+                        SetTimer(TIMER_STREAMPOSPOLLER, 10, nullptr);
+                    }
+                    m_bounceTick = now;
+                }
+            }
+        }
+        if (m_nativeBounceControl) {
+            REFERENCE_TIME pts = m_bounceCursor;
+            const auto native = m_nativeBounceControl->TickNativeBounce(now, &pts);
+            if (pts >= a && pts <= m_bounceCursor) m_bounceCursor = pts;
+            if (native == S_OK || native == S_FALSE) {
+                m_bouncePendingSince = now;
+                return true;
+            }
+            if (native == MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_ITF, 0x201)) {
+                ResetBounce(false);
+                PerformABRepeat();
+                m_bouncePhase = BouncePhase::Return;
+                m_pMC->Run();
+                return true;
+            }
+            StopNativeBounce();
+            // Continue from the last acknowledged reverse position, not B.
+            m_bounceTick = now;
+            m_bouncePendingSince = now;
+            auto target = m_bounceCursor;
+            if (m_pMS->SetPositions(&target, AM_SEEKING_AbsolutePositioning,
+                nullptr, AM_SEEKING_NoPositioning) == S_OK) return true;
+            ResetBounce();
+            m_bouncePhase = BouncePhase::Return;
+            return true;
+        }
 		const double ticksPerMs = 10000.0 * m_PlaybackRate;
 		if (m_captureA >= 0) {
 			// Use elapsed time, not timer count or an assumed constant frame rate.

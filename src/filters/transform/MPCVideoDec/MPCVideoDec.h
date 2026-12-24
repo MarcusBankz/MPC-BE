@@ -23,6 +23,8 @@
 #include "../BaseVideoFilter/BaseVideoFilter.h"
 #include "filters/filters/FilterInterfacesImpl.h"
 #include "IMPCVideoDec.h"
+#include "D3D11Decoder/IMpcBouncePresentation.h"
+namespace mpcnx { class NativeBounceSession; }
 #include "MPCVideoDecSettingsWnd.h"
 #include "./DXVADecoder/DXVA2Decoder.h"
 #include "FormatConverter.h"
@@ -52,6 +54,7 @@ class __declspec(uuid("008BAC12-FBAF-497b-9670-BC6F6FBAE2C4"))
 	, public IMPCVideoDecFilter
 	, public CExFilterConfigImpl
 	, public ISpecifyPropertyPages2
+	, public IMpcBounceControl
 {
 private:
 	enum class HwType {
@@ -208,6 +211,9 @@ private:
 	uint32_t m_Palette[256] = {};
 
 	std::unique_ptr<CD3D11Decoder> m_pD3D11Decoder;
+#ifdef _LIB
+	std::unique_ptr<mpcnx::NativeBounceSession> m_nativeBounce;
+#endif
 
 	// === Private functions
 	void			Cleanup();
@@ -252,6 +258,11 @@ public:
 
 	DECLARE_IUNKNOWN
 	STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void** ppv);
+
+	STDMETHODIMP StartNativeBounce(LPCWSTR path, REFERENCE_TIME a, REFERENCE_TIME b,
+		REFERENCE_TIME frameDuration, double rate, ULONGLONG generation) override;
+	STDMETHODIMP TickNativeBounce(ULONGLONG now, REFERENCE_TIME* pts) override;
+	STDMETHODIMP StopNativeBounce() override;
 
 	CTransformOutputPin* GetOutputPin() { return m_pOutput; }
 

@@ -23,6 +23,7 @@
 
 #include "Misc.h"
 #include "CompactABPlayback.h"
+#include "filters/transform/MPCVideoDec/D3D11Decoder/IMpcBouncePresentation.h"
 #include "PlayerChildView.h"
 #include "PlayerPreView.h"
 #include "PlayerFlyBar.h"
@@ -346,6 +347,12 @@ class CMainFrame : public CFrameWnd, public CDropTarget, public CDPI
 	REFERENCE_TIME m_bounceCursor = 0, m_bounceFrame = 0;
 	ULONGLONG m_bounceTick = 0, m_bouncePendingSince = 0;
 	REFERENCE_TIME m_captureA = -1, m_captureB = -1;
+	CComPtr<IMpcBounceControl> m_nativeBounceControl;
+	ULONGLONG m_nativeBounceGeneration = 0;
+	bool m_nativeBounceTried = false;
+	REFERENCE_TIME m_nativeBounceA = -1, m_nativeBounceB = -1;
+	double m_nativeBounceRate = 0;
+	void StopNativeBounce();
 	void ReleaseBounceCache();
 	bool UpdateBounce(REFERENCE_TIME position, bool eof = false);
 	void ResetBounce(bool resume = true);

@@ -57,6 +57,7 @@ public:
 	DXGI_ADAPTER_DESC* GetAdapterDesc() { return &m_AdapterDesc; }
 
 private:
+	friend class CMPCVideoDecFilter;
 	friend class CD3D11SurfaceAllocator;
 	CMPCVideoDecFilter *m_pFilter = nullptr;
 	CComPtr<IMpcBouncePresentation> m_bounceSink;

@@ -23,6 +23,10 @@
 #include <moreuuids.h>
 #include <dxva2_guids.h>
 #include "MPCVideoDec.h"
+#ifdef _LIB
+#include "D3D11Decoder/MpcNativeBounceDecoder.h"
+#include "../../parser/BaseSplitter/BaseSplitterOutputPin.h"
+#endif
 #include "DXVADecoder/DXVAAllocator.h"
 #include "FfmpegContext.h"
 #include "./D3D11Decoder/D3D11Decoder.h"
@@ -1892,10 +1896,96 @@ STDMETHODIMP CMPCVideoDecFilter::NonDelegatingQueryInterface(REFIID riid, void**
 {
 	return
 		QI(IMPCVideoDecFilter)
+		QI(IMpcBounceControl)
 		QI(IExFilterConfig)
 		QI(ISpecifyPropertyPages)
 		QI(ISpecifyPropertyPages2)
 		__super::NonDelegatingQueryInterface(riid, ppv);
+}
+
+STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME a,
+    REFERENCE_TIME b, REFERENCE_TIME frameDuration, double rate, ULONGLONG generation)
+{
+#ifdef _LIB
+    StopNativeBounce();
+    if (!path || !*path || a < 0 || b <= a || frameDuration <= 0 || !generation)
+        return E_INVALIDARG;
+    // Only local files, native D3D11 and the exact connected MP4 track.
+    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return E_INVALIDARG;
+    try {
+        std::unique_ptr<mpcnx::NativeBounceWorker> worker;
+        CComQIPtr<IMpcBouncePresentation> sink;
+        REFERENCE_TIME span = 0;
+        {
+            // A paused receive may still own this lock. Never block the UI on it.
+            if (!m_csReceive.TryLock()) return VFW_E_WRONG_STATE;
+            struct Unlock { CCritSec& cs; ~Unlock() { cs.Unlock(); } } unlock{m_csReceive};
+            if (m_hwType != HwType::D3D11 || !m_pD3D11Decoder || !m_pAVCtx ||
+                m_bSendMediaType) return VFW_E_WRONG_STATE;
+            auto& d = *m_pD3D11Decoder;
+            auto* c = m_pAVCtx;
+            if (!d.m_pDevCtx || d.m_SurfaceFormat != DXGI_FORMAT_NV12 ||
+                !d.m_dwSurfaceWidth || !d.m_dwSurfaceHeight ||
+                c->codec_id != AV_CODEC_ID_H264 || c->sw_pix_fmt != AV_PIX_FMT_YUV420P ||
+                c->field_order != AV_FIELD_PROGRESSIVE || c->colorspace != AVCOL_SPC_BT709 ||
+                c->color_range != AVCOL_RANGE_MPEG || c->extradata_size < 7 ||
+                !c->extradata || c->extradata[0] != 1) return E_NOINTERFACE;
+            CComQIPtr<IMpcBounceTrack> track(m_pInput->GetConnected());
+            DWORD id = 0;
+            if (!track || track->GetBounceTrackId(&id) != S_OK || !id) return E_NOINTERFACE;
+            CComPtr<IPin> peer;
+            if (FAILED(m_pOutput->ConnectedTo(&peer))) return VFW_E_NOT_CONNECTED;
+            sink = peer;
+            if (!sink) {
+                PIN_INFO info{};
+                if (SUCCEEDED(peer->QueryPinInfo(&info))) {
+                    CComPtr<IBaseFilter> owner;
+                    owner.Attach(info.pFilter);
+                    if (owner) owner->QueryInterface(__uuidof(IMpcBouncePresentation),
+                        reinterpret_cast<void**>(&sink));
+                }
+            }
+            if (!sink) return E_NOINTERFACE;
+            struct FreeParams { void operator()(AVCodecParameters* p) const { avcodec_parameters_free(&p); } };
+            std::unique_ptr<AVCodecParameters, FreeParams> params(avcodec_parameters_alloc());
+            if (!params || avcodec_parameters_from_context(params.get(), c) < 0) return E_FAIL;
+            params->format = c->sw_pix_fmt;
+            const auto charge = static_cast<ULONGLONG>(d.m_dwSurfaceWidth) * d.m_dwSurfaceHeight * 2;
+            const auto slots = (std::min)(32ULL, 256ULL * 1024 * 1024 / charge);
+            if (slots < 4) return E_OUTOFMEMORY;
+            // Leave room for the retained renderer frame and pending GPU fences.
+            span = (std::min)(REFERENCE_TIME{10000000},
+                (std::min)(frameDuration, REFERENCE_TIME{10000000}) * static_cast<REFERENCE_TIME>(slots / 2));
+            worker = std::make_unique<mpcnx::NativeBounceWorker>(path, id,
+                (c->extradata[4] & 3) + 1, d.m_pDevCtx, *params,
+                d.m_dwSurfaceWidth, d.m_dwSurfaceHeight);
+        }
+        auto session = std::make_unique<mpcnx::NativeBounceSession>(std::move(worker),
+            sink, a, b, generation, span, rate);
+        const auto hr = session->Begin();
+        if (hr != S_OK) return hr;
+        m_nativeBounce = std::move(session);
+        return S_OK;
+    } catch (...) { return E_FAIL; }
+#else
+    return E_NOTIMPL;
+#endif
+}
+
+STDMETHODIMP CMPCVideoDecFilter::TickNativeBounce(ULONGLONG now, REFERENCE_TIME* pts)
+{
+#ifdef _LIB
+    if (m_nativeBounce) return m_nativeBounce->TickPlayback(now, pts);
+#endif
+    return VFW_E_WRONG_STATE;
+}
+
+STDMETHODIMP CMPCVideoDecFilter::StopNativeBounce()
+{
+#ifdef _LIB
+    m_nativeBounce.reset();
+#endif
+    return S_OK;
 }
 
 HRESULT CMPCVideoDecFilter::CheckInputType(const CMediaType* mtIn)
