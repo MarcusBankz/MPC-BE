@@ -9,7 +9,7 @@ jobs:
   compile:
     if: github.ref_name == 'mpc-nx-bounce-gpu-experimental'
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,7 +17,7 @@ jobs:
       - name: Install matching stock FFmpeg development libraries
         shell: pwsh
         run: |
-          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install ffmpeg:x64-windows
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install 'ffmpeg[ffmpeg,ffprobe,x264]:x64-windows'
           if ($LASTEXITCODE -ne 0) { throw 'vcpkg failed' }
       - name: Configure and compile x64 prototype
         shell: pwsh
@@ -36,8 +36,42 @@ jobs:
           Copy-Item build-bounce/Release/*.exe artifacts/
           Copy-Item "$root/bin/*.dll" artifacts/
           Copy-Item bounce-gpu-prototype/PHASE5_README.md artifacts/
+          Copy-Item bounce-gpu-prototype/validate_hardware.py,bounce-gpu-prototype/reverse_h264.py,bounce-gpu-prototype/test_hardware_metrics.py,bounce-gpu-prototype/Run-Hardware-Test.cmd,bounce-gpu-prototype/Run-Hardware-Test.ps1,bounce-gpu-prototype/HARDWARE-TEST.md artifacts/
+          foreach ($name in @('ffmpeg.exe','ffprobe.exe')) {
+            $tool = Get-ChildItem "$root/tools" -Recurse -File -Filter $name | Select-Object -First 1
+            if (!$tool) { throw "Missing FFmpeg tool: $name" }
+            Copy-Item $tool.FullName artifacts/
+          }
+          $pythonZip = Join-Path $env:RUNNER_TEMP 'python-embed.zip'
+          curl.exe --fail --location --retry 3 https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip -o $pythonZip
+          if ($LASTEXITCODE -ne 0) { throw 'Python download failed' }
+          Expand-Archive $pythonZip artifacts/python
+          $redist = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Redist\MSVC' -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          if (!$redist) { throw 'VC runtime directory missing' }
+          $crt = Get-ChildItem "$($redist.FullName)/x64" -Directory -Filter 'Microsoft.VC*.CRT' | Select-Object -First 1
+          if (!$crt) { throw 'VC runtime missing' }
+          Copy-Item "$($crt.FullName)/*.dll" artifacts/
+          Copy-Item "$($crt.FullName)/*.dll" artifacts/python/
+          New-Item -ItemType Directory -Force artifacts/licenses | Out-Null
+          Get-ChildItem "$root/share" -Directory | ForEach-Object {
+            $license = Join-Path $_.FullName 'copyright'
+            if (Test-Path $license) { Copy-Item $license "artifacts/licenses/$($_.Name).txt" }
+          }
+          @("Commit=$env:GITHUB_SHA","Run=$env:GITHUB_RUN_ID","Python=3.12.10 embedded","FFmpeg=stock vcpkg; not MPC ABI") | Set-Content artifacts/BUILD-INFO.txt
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" list | Add-Content artifacts/BUILD-INFO.txt
+          Push-Location artifacts
+          try {
+            $env:Path = "$PWD;$PWD/python;$env:Path"
+            & .\ffmpeg.exe -hide_banner -encoders 2>&1 | Out-File ffmpeg-encoders.txt
+            if ($LASTEXITCODE -ne 0 -or !(Select-String -Path ffmpeg-encoders.txt -Pattern 'libx264')) { throw 'FFmpeg encoder preflight failed' }
+            & .\python\python.exe test_hardware_metrics.py
+            if ($LASTEXITCODE -ne 0) { throw 'Parser tests failed' }
+            & .\python\python.exe validate_hardware.py --exe .\native_gpu_smoke.exe --out preflight --preflight
+            if ($LASTEXITCODE -ne 0) { throw 'Native packet-index preflight failed' }
+          } finally { Pop-Location }
+
       - uses: actions/upload-artifact@v4
         with:
-          name: Bounce-GPU-x64-standalone
+          name: Bounce-GPU-x64-Portable-Hardware-Test
           path: artifacts/
           if-no-files-found: error

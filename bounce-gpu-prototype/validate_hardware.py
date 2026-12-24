@@ -65,6 +65,8 @@ def run(args):
                 make_fixture(path,size,rate,vfr);r=ReverseH264(path,threading.Event());pts=sorted(r.durations)
                 ix=subprocess.run([str(exe.with_name('native_index_smoke.exe')),str(path)],capture_output=True,text=True,timeout=180)
                 (out/f'{name}-index.txt').write_text(ix.stdout+ix.stderr);require(ix.returncode==0,'native index smoke failed')
+                if args.preflight:
+                    summary[name]['index']='passed';continue
                 # Stream software reference via framehash with FNV unavailable in FFmpeg;
                 # bounded Python readback only for small fixtures, large fixtures use timing.
                 if name in ('cfr','vfr'):
@@ -80,8 +82,8 @@ def run(args):
                         print(name,mode,'trace validated')
                     except Exception as e: failures.append(f'{name}/{mode}: {e}');summary[name][mode]={'error':str(e)}
             except Exception as e: failures.append(f'{name}: {e}');summary[name]['error']=str(e)
-    report={'scope':'hardware sample consumption only, not renderer presentation','results':summary,'failures':failures}
+    report={'scope':'CPU packet-index preflight only' if args.preflight else 'hardware sample consumption only, not renderer presentation','results':summary,'failures':failures}
     (out/'summary.json').write_text(json.dumps(report,indent=2));print(json.dumps(report,indent=2));return int(bool(failures))
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--exe',required=True);p.add_argument('--out',default='hardware-results');p.add_argument('--uhd',action='store_true');sys.exit(run(p.parse_args()))
+    p=argparse.ArgumentParser();p.add_argument('--exe',required=True);p.add_argument('--out',default='hardware-results');p.add_argument('--uhd',action='store_true');p.add_argument('--preflight',action='store_true');sys.exit(run(p.parse_args()))
