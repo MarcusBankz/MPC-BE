@@ -5,8 +5,9 @@
 // Existing renderers need not implement it; absence means fallback.
 // The renderer must serialize its ordinary input and this endpoint, retain the
 // sample until GPU consumption is submitted, and never wait for graph Run.
-// Begin/Submit/End are nonblocking; S_OK on Submit means actual presentation
-// acknowledged, S_FALSE means pending (Poll), any failure aborts the session.
+// Begin/Submit/End must not wait for graph Run. S_FALSE means pending (Poll).
+// S_OK acknowledges renderer command submission, not swap-chain Present.
+// Caller must separately validate actual display and avoid holding decoder/GPU locks across redraw.
 interface __declspec(uuid("E548CC31-7F11-4B76-AD53-0A5825412601")) IMpcBouncePresentation : public IUnknown
 {
     virtual HRESULT STDMETHODCALLTYPE BeginBounce(ULONGLONG generation) = 0;

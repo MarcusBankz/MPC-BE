@@ -27,6 +27,7 @@
 #include <d3d11_1.h>
 #include "SubPic/ISubRender11.h"
 #include "../../transform/MPCVideoDec/D3D11Decoder/ID3DVideoMemoryConfiguration.h"
+#include "../../transform/MPCVideoDec/D3D11Decoder/IMpcBouncePresentation.h"
 
 namespace DSObjects
 {
@@ -34,6 +35,7 @@ namespace DSObjects
 		: public CAllocatorPresenterImpl
 		, ISubRenderCallback4
 		, ISubRender11Callback
+		, public IMpcBouncePresentation
 	{
 		CComPtr<IUnknown> m_pFrankyRenderer;
 		bool m_bFrankyFullscreenControl = false;
@@ -57,12 +59,22 @@ namespace DSObjects
 
 		// Conversion primitive: invoked only on the renderer callback thread.
 		bool ConvertNativeBounce11(IMediaSample* sample, const RECT& sourceRect, const RECT& destRect);
+		ULONGLONG m_nativeGeneration = 0, m_nativeQueuedAt = 0;
+		REFERENCE_TIME m_nativePts = -1;
+		HRESULT m_nativeResult = E_ABORT;
+		CComPtr<IMediaSample> m_nativeSample;
+		void ClearNativeBounce();
+		REFERENCE_TIME RenderNativeBounce(const RECT& source, const RECT& dest);
 		void ClearBounce();
 		bool Transfer11(Frame& frame);
 		bool Transfer9(Frame& frame);
 		REFERENCE_TIME ProcessBounce(REFERENCE_TIME time);
 
 	public:
+		STDMETHODIMP BeginBounce(ULONGLONG generation) override;
+		STDMETHODIMP SubmitBounce(ULONGLONG generation, IMediaSample* sample, REFERENCE_TIME mediaPts) override;
+		STDMETHODIMP PollBounce(ULONGLONG generation, REFERENCE_TIME mediaPts) override;
+		STDMETHODIMP EndBounce(ULONGLONG generation) override;
 		bool SetBounceRange(REFERENCE_TIME a, REFERENCE_TIME b) override;
 		bool PresentBounce(REFERENCE_TIME target) override;
 		CFrankyAllocatorPresenter(HWND hWnd, HRESULT& hr, CString& _Error);

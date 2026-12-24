@@ -56,6 +56,9 @@ CFrankyAllocatorPresenter::~CFrankyAllocatorPresenter()
 
 STDMETHODIMP CFrankyAllocatorPresenter::NonDelegatingQueryInterface(REFIID riid, void** ppv)
 {
+	if (riid == __uuidof(IMpcBouncePresentation)) {
+		return GetInterface(static_cast<IMpcBouncePresentation*>(this), ppv);
+	}
 	if (riid != IID_IUnknown && m_pFrankyRenderer) {
 		if (SUCCEEDED(m_pFrankyRenderer->QueryInterface(riid, ppv))) {
 			return S_OK;
@@ -121,8 +124,93 @@ HRESULT CFrankyAllocatorPresenter::SetDevice(IDirect3DDevice9* pD3DDev)
 // Franky calls us on its rendering thread with the video target bound, before
 // subtitle blending. Keep independent system-memory copies, never swap-chain
 // buffers. All GPU commands stay in the callback, including paused redraws.
+// Endpoint is restricted to the callback path; it never calls IPin::Receive.
+// Submit retains the sample until End or replacement after a successful callback.
+// The callback acknowledgment means rendering commands were submitted, NOT that
+// the external renderer's swap-chain Present succeeded. Do not use it as proof
+// of displayed FPS. Caller must verify SDR BT.709, source geometry and graph pause.
+void CFrankyAllocatorPresenter::ClearNativeBounce()
+{
+    m_nativeGeneration = 0;
+    m_nativeQueuedAt = 0;
+    m_nativePts = -1;
+    m_nativeResult = E_ABORT;
+    m_nativeSample.Release();
+}
+
+STDMETHODIMP CFrankyAllocatorPresenter::BeginBounce(ULONGLONG generation)
+{
+    CAutoLock lock(&m_bounceLock);
+    if (!generation || !m_device11 || FAILED(m_device11->GetDeviceRemovedReason()))
+        return VFW_E_WRONG_STATE;
+    ClearBounce();
+    m_enabled = false;
+    m_segment = g_tSegmentStart;
+    m_rate = g_dRate;
+    m_nativeGeneration = generation;
+    return S_OK;
+}
+
+STDMETHODIMP CFrankyAllocatorPresenter::SubmitBounce(ULONGLONG generation,
+    IMediaSample* sample, REFERENCE_TIME mediaPts)
+{
+    {
+        CAutoLock lock(&m_bounceLock);
+        if (!generation || generation != m_nativeGeneration || !sample || mediaPts < 0 ||
+            m_nativeResult == S_FALSE || (m_nativePts >= 0 && mediaPts >= m_nativePts))
+            return VFW_E_WRONG_STATE;
+        m_nativeSample = sample;
+        m_nativePts = mediaPts;
+        m_nativeQueuedAt = GetTickCount64();
+        m_nativeResult = S_FALSE;
+    }
+    // Never request redraw with the callback lock held. Redraw may re-enter.
+    if (!Paint(true)) {
+        CAutoLock lock(&m_bounceLock);
+        if (generation == m_nativeGeneration) ClearNativeBounce();
+        return E_FAIL;
+    }
+    return S_FALSE; // Poll observes callback completion, not mere redraw acceptance.
+}
+
+STDMETHODIMP CFrankyAllocatorPresenter::PollBounce(ULONGLONG generation, REFERENCE_TIME mediaPts)
+{
+    CAutoLock lock(&m_bounceLock);
+    if (!generation || generation != m_nativeGeneration || mediaPts != m_nativePts ||
+        m_segment != g_tSegmentStart || m_rate != g_dRate) return VFW_E_WRONG_STATE;
+    if (m_nativeResult == S_FALSE && GetTickCount64() - m_nativeQueuedAt >= 250) {
+        ClearNativeBounce();
+        return E_ABORT;
+    }
+    return m_nativeResult;
+}
+
+STDMETHODIMP CFrankyAllocatorPresenter::EndBounce(ULONGLONG generation)
+{
+    CAutoLock lock(&m_bounceLock);
+    if (generation == m_nativeGeneration) ClearNativeBounce();
+    return S_OK;
+}
+
+REFERENCE_TIME CFrankyAllocatorPresenter::RenderNativeBounce(const RECT& source, const RECT& dest)
+{
+    CAutoLock lock(&m_bounceLock);
+    if (!m_nativeGeneration || !m_nativeSample) return -1;
+    if (m_segment != g_tSegmentStart || m_rate != g_dRate || !m_device11) {
+        ClearNativeBounce();
+        return -1;
+    }
+    if (!ConvertNativeBounce11(m_nativeSample, source, dest)) {
+        m_nativeResult = E_FAIL;
+        return -1;
+    }
+    m_nativeResult = S_OK;
+    return m_nativePts;
+}
+
 void CFrankyAllocatorPresenter::ClearBounce()
 {
+    ClearNativeBounce();
 	m_frames.clear();
 	m_current = {};
 	m_replaying = false;
@@ -356,7 +444,8 @@ HRESULT CFrankyAllocatorPresenter::RenderEx3(REFERENCE_TIME rtStart,
 											const double videoStretchFactor,
 											int xOffsetInPixels, DWORD flags)
 {
-	const auto replayTime = ProcessBounce(rtStart);
+	const auto nativeTime = RenderNativeBounce(originalVideoRect, croppedVideoRect);
+	const auto replayTime = nativeTime >= 0 ? nativeTime : ProcessBounce(rtStart);
 	CheckPointer(m_pSubPicQueue, E_UNEXPECTED);
 
 	if (replayTime >= 0) {

@@ -827,6 +827,14 @@ HRESULT CD3D11Decoder::BeginBounceDelivery(ULONGLONG generation)
 	CComPtr<IPin> peer;
 	if (FAILED(m_pFilter->GetOutputPin()->ConnectedTo(&peer))) return VFW_E_NOT_CONNECTED;
 	CComQIPtr<IMpcBouncePresentation> sink(peer);
+	if (!sink) {
+		PIN_INFO info{};
+		if (SUCCEEDED(peer->QueryPinInfo(&info))) {
+			CComPtr<IBaseFilter> owner;
+			owner.Attach(info.pFilter);
+			if (owner) owner->QueryInterface(__uuidof(IMpcBouncePresentation), reinterpret_cast<void**>(&sink));
+		}
+	}
 	if (!sink) return E_NOINTERFACE; // Never inject samples into an ordinary paused input pin.
 	const HRESULT hr = sink->BeginBounce(generation);
 	if (hr != S_OK) return FAILED(hr) ? hr : VFW_E_WRONG_STATE;
