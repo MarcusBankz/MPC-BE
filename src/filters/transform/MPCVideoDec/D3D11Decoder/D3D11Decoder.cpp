@@ -524,6 +524,7 @@ HRESULT CD3D11Decoder::ReInitD3D11Decoder(AVCodecContext* c)
 
 void CD3D11Decoder::DestroyDecoder(const bool bFull)
 {
+	EndBounceDelivery();
 	if (m_pOutputViews) {
 		for (int i = 0; i < m_nOutputViews; i++) {
 			SAFE_RELEASE(m_pOutputViews[i]);
@@ -719,6 +720,8 @@ void CD3D11Decoder::AdditionaDecoderInit(AVCodecContext* c)
 
 HRESULT CD3D11Decoder::DeliverFrame()
 {
+	// Normal decode resumes only after the exclusive endpoint is ended.
+	if (m_bounceSink) EndBounceDelivery();
 	CheckPointer(m_pFilter->m_pFrame, S_FALSE);
 	AVFrame* pFrame = m_pFilter->m_pFrame;
 
@@ -814,6 +817,79 @@ HRESULT CD3D11Decoder::DeliverBounceSample(IMediaSample* sample, REFERENCE_TIME 
 	// Deliver success means accepted, NOT that the frame was presented.
 	CComPtr<IMediaSample> hold(sample);
 	return m_pFilter->GetOutputPin()->Deliver(hold);
+}
+
+HRESULT CD3D11Decoder::BeginBounceDelivery(ULONGLONG generation)
+{
+	EndBounceDelivery();
+	if (!generation || !m_pFilter || !m_pDevCtx || m_SurfaceFormat != DXGI_FORMAT_NV12
+		|| m_pFilter->m_bSendMediaType) return VFW_E_WRONG_STATE;
+	CComPtr<IPin> peer;
+	if (FAILED(m_pFilter->GetOutputPin()->ConnectedTo(&peer))) return VFW_E_NOT_CONNECTED;
+	CComQIPtr<IMpcBouncePresentation> sink(peer);
+	if (!sink) return E_NOINTERFACE; // Never inject samples into an ordinary paused input pin.
+	const HRESULT hr = sink->BeginBounce(generation);
+	if (hr != S_OK) return FAILED(hr) ? hr : VFW_E_WRONG_STATE;
+	m_bounceSink = sink;
+	m_bounceGeneration = generation;
+	m_bounceStop = 0;
+	m_bouncePendingPts = -1;
+	return S_OK;
+}
+
+HRESULT CD3D11Decoder::SubmitBounceDelivery(ULONGLONG generation, IMediaSample* sample, REFERENCE_TIME mediaPts)
+{
+	if (!m_bounceSink || generation != m_bounceGeneration || m_bouncePendingPts >= 0)
+		return VFW_E_WRONG_STATE;
+	REFERENCE_TIME start = 0, stop = 0;
+	if (!sample || mediaPts < 0 || sample->GetTime(&start, &stop) != S_OK ||
+		start < m_bounceStop || stop <= start) return E_INVALIDARG;
+	CComQIPtr<IMediaSampleD3D11> native(sample);
+	if (!native) return E_NOINTERFACE;
+	CComPtr<ID3D11Texture2D> texture;
+	UINT slice = 0;
+	if (FAILED(native->GetD3D11Texture(0, &texture, &slice)) || !texture) return E_INVALIDARG;
+	auto* hw = reinterpret_cast<AVHWDeviceContext*>(m_pDevCtx->data);
+	if (!hw || !hw->hwctx) return E_UNEXPECTED;
+	auto* d = static_cast<AVD3D11VADeviceContext*>(hw->hwctx);
+	CComPtr<ID3D11Device> device;
+	texture->GetDevice(&device);
+	D3D11_TEXTURE2D_DESC desc{};
+	texture->GetDesc(&desc);
+	if (device.p != d->device || desc.Format != m_SurfaceFormat ||
+		desc.Width != m_dwSurfaceWidth || desc.Height != m_dwSurfaceHeight ||
+		slice >= desc.ArraySize || desc.MipLevels != 1 || desc.SampleDesc.Count != 1)
+		return E_INVALIDARG;
+	CComPtr<IMediaSample> hold(sample);
+	const HRESULT hr = m_bounceSink->SubmitBounce(generation, hold, mediaPts);
+	if (hr == S_OK || hr == S_FALSE) {
+		m_bounceStop = stop;
+		if (hr == S_FALSE) m_bouncePendingPts = mediaPts;
+	} else {
+		EndBounceDelivery();
+	}
+	return hr;
+}
+
+HRESULT CD3D11Decoder::PollBounceDelivery(ULONGLONG generation, REFERENCE_TIME mediaPts)
+{
+	if (!m_bounceSink || generation != m_bounceGeneration || mediaPts < 0 ||
+		mediaPts != m_bouncePendingPts) return VFW_E_WRONG_STATE;
+	const HRESULT hr = m_bounceSink->PollBounce(generation, mediaPts);
+	if (hr == S_OK) m_bouncePendingPts = -1;
+	else if (hr != S_FALSE) EndBounceDelivery();
+	return hr;
+}
+
+void CD3D11Decoder::EndBounceDelivery()
+{
+	CComPtr<IMpcBouncePresentation> sink;
+	sink.Attach(m_bounceSink.Detach());
+	const auto generation = m_bounceGeneration;
+	m_bounceGeneration = 0;
+	m_bounceStop = 0;
+	m_bouncePendingPts = -1;
+	if (sink) sink->EndBounce(generation);
 }
 
 HRESULT CD3D11Decoder::InitAllocator(IMemAllocator** ppAlloc)

@@ -24,6 +24,7 @@
 #include <d3d11.h>
 #include <dxgi.h>
 #include "./D3D11Decoder/D3D11SurfaceAllocator.h"
+#include "IMpcBouncePresentation.h"
 
 class CMPCVideoDecFilter;
 struct AVCodecContext;
@@ -45,6 +46,10 @@ public:
 	HRESULT DeliverFrame();
 	// Internal Bounce output seam: caller must exclusively own graph delivery.
 	HRESULT DeliverBounceSample(IMediaSample* sample, REFERENCE_TIME previousStop);
+	HRESULT BeginBounceDelivery(ULONGLONG generation);
+	HRESULT SubmitBounceDelivery(ULONGLONG generation, IMediaSample* sample, REFERENCE_TIME mediaPts);
+	HRESULT PollBounceDelivery(ULONGLONG generation, REFERENCE_TIME mediaPts);
+	void EndBounceDelivery();
 
 	HRESULT InitAllocator(IMemAllocator** ppAlloc);
 
@@ -54,6 +59,9 @@ public:
 private:
 	friend class CD3D11SurfaceAllocator;
 	CMPCVideoDecFilter *m_pFilter = nullptr;
+	CComPtr<IMpcBouncePresentation> m_bounceSink;
+	ULONGLONG m_bounceGeneration = 0;
+	REFERENCE_TIME m_bounceStop = 0, m_bouncePendingPts = -1;
 
 	struct {
 		HMODULE d3d11lib;

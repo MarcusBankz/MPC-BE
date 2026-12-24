@@ -3304,6 +3304,7 @@ HRESULT CMPCVideoDecFilter::BeginFlush()
 HRESULT CMPCVideoDecFilter::EndFlush()
 {
 	CAutoLock cAutoLock(&m_csReceive);
+	if (m_pD3D11Decoder) m_pD3D11Decoder->EndBounceDelivery();
 	HRESULT hr =  __super::EndFlush();
 
 	if (m_pAVCtx && avcodec_is_open(m_pAVCtx)) {
@@ -3318,6 +3319,7 @@ HRESULT CMPCVideoDecFilter::NewSegment(REFERENCE_TIME rtStart, REFERENCE_TIME rt
 	DLog(L"CMPCVideoDecFilter::NewSegment()");
 
 	CAutoLock cAutoLock(&m_csReceive);
+	if (m_pD3D11Decoder) m_pD3D11Decoder->EndBounceDelivery();
 
 	if (m_pAVCtx) {
 		avcodec_flush_buffers(m_pAVCtx);
@@ -3366,6 +3368,7 @@ HRESULT CMPCVideoDecFilter::NewSegment(REFERENCE_TIME rtStart, REFERENCE_TIME rt
 HRESULT CMPCVideoDecFilter::EndOfStream()
 {
 	CAutoLock cAutoLock(&m_csReceive);
+	if (m_pD3D11Decoder) m_pD3D11Decoder->EndBounceDelivery();
 	m_pMSDKDecoder
 		? m_pMSDKDecoder->EndOfStream()
 		: Decode(nullptr, 0, INVALID_TIME, INVALID_TIME);
