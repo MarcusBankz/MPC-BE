@@ -37,12 +37,18 @@
 
 class CBaseSplitterFilter;
 
+// Internal pin identity; only the MP4 source/splitter may return a track.
+MIDL_INTERFACE("BDFD1A09-804C-4E64-AEBF-29D5D07A3991") IMpcBounceTrack : public IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE GetBounceTrackId(DWORD* track) = 0;
+};
+
 class CBaseSplitterOutputPin
 	: public CBaseOutputPin
 	, public IDSMPropertyBagImpl
 	, protected CAMThread
 	, public IMediaSeeking
 	, public IBitRateInfo
+	, public IMpcBounceTrack
 {
 private:
 	bool			m_fFlushing			= false;
@@ -116,6 +122,7 @@ public:
 	DECLARE_IUNKNOWN;
 	STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void** ppv);
 
+	STDMETHODIMP GetBounceTrackId(DWORD* track) override;
 	HRESULT SetName(LPCWSTR pName);
 
 	HRESULT DecideBufferSize(IMemAllocator* pAlloc, ALLOCATOR_PROPERTIES* pProperties);

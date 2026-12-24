@@ -4,6 +4,12 @@
 #include "../../../../../bounce-gpu-prototype/native_reverse_d3d11.hpp"
 #include "../../../parser/MP4Splitter/BounceMp4Reader.h"
 #include <dshow.h>
+#ifdef _LIB
+#include <thread>
+#include <mutex>
+#include <condition_variable>
+#include <string>
+#endif
 extern "C" {
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_d3d11va.h>
@@ -36,4 +42,29 @@ public:
     Window<D3D11Pool::Lease> Decode(const IndexedGop& group,
         const WindowRequest& request, const std::atomic_bool& cancel);
 };
+#ifdef _LIB
+// Single-window mailbox: worker owns reader/codec; controller owns returned leases.
+// Stop must be called outside graph receive, renderer and device locks.
+class NativeBounceWorker final {
+public:
+    using Result = Window<D3D11Pool::Lease>;
+    NativeBounceWorker(const wchar_t* path, unsigned track, unsigned nalLength,
+        AVBufferRef* device, const AVCodecParameters& parameters, UINT width, UINT height);
+    ~NativeBounceWorker();
+    NativeBounceWorker(const NativeBounceWorker&) = delete;
+    NativeBounceWorker& operator=(const NativeBounceWorker&) = delete;
+    bool Request(Tick target, const WindowRequest& request);
+    bool Poll(Result& result);
+    void Cancel() noexcept;
+private:
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    std::atomic_bool cancel_{false};
+    bool busy_ = false, queued_ = false, ready_ = false, failed_ = false;
+    Tick target_ = 0;
+    WindowRequest request_{};
+    Result result_{WindowStatus::Cancelled, {}};
+    std::thread thread_;
+};
+#endif
 }

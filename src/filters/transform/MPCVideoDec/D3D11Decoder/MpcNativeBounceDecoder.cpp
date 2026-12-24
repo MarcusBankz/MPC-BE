@@ -130,5 +130,96 @@ Window<D3D11Pool::Lease> MpcNativeBounceDecoder::DecodeAt(BounceMp4Reader& reade
         return W{WindowStatus::DecodeError, {}};
     }
 }
+NativeBounceWorker::NativeBounceWorker(const wchar_t* path, unsigned track,
+    unsigned nalLength, AVBufferRef* device, const AVCodecParameters& parameters,
+    UINT width, UINT height)
+{
+    if (!path || !*path || !track || nalLength < 1 || nalLength > 4 || !device)
+        throw std::invalid_argument("invalid Bounce source");
+    std::wstring file(path);
+    struct FreeDevice { void operator()(AVBufferRef* p) const { av_buffer_unref(&p); } };
+    struct FreeParams { void operator()(AVCodecParameters* p) const { avcodec_parameters_free(&p); } };
+    std::unique_ptr<AVBufferRef, FreeDevice> retained(av_buffer_ref(device));
+    std::unique_ptr<AVCodecParameters, FreeParams> params(avcodec_parameters_alloc());
+    if (!retained || !params || avcodec_parameters_copy(params.get(), &parameters) < 0)
+        throw std::runtime_error("Bounce worker snapshot");
+    thread_ = std::thread([this, file = std::move(file), track, nalLength, width, height,
+        retained = std::move(retained), params = std::move(params)]() mutable {
+        try {
+            BounceMp4Reader reader(file.c_str(), track, nalLength);
+            if (!reader.Ready()) throw std::runtime_error("unsupported Bounce MP4");
+            MpcNativeBounceDecoder decoder(retained.get(), *params, width, height);
+            for (;;) {
+                Tick target;
+                WindowRequest request;
+                {
+                    std::unique_lock<std::mutex> lock(mutex_);
+                    wake_.wait(lock, [this] { return cancel_.load() || queued_; });
+                    if (cancel_.load()) break;
+                    target = target_; request = request_; queued_ = false;
+                }
+                auto result = decoder.DecodeAt(reader, target, request, cancel_);
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    if (cancel_.load()) break;
+                    result_ = std::move(result);
+                    ready_ = true;
+                }
+            }
+        } catch (...) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            failed_ = true;
+            if (busy_ && !cancel_.load()) {
+                result_ = Result{WindowStatus::DecodeError, {}};
+                ready_ = true;
+            }
+        }
+    });
+}
+
+NativeBounceWorker::~NativeBounceWorker()
+{
+    Cancel();
+    if (thread_.joinable()) thread_.join();
+}
+
+void NativeBounceWorker::Cancel() noexcept
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        cancel_.store(true);
+    }
+    wake_.notify_all();
+}
+
+bool NativeBounceWorker::Request(Tick target, const WindowRequest& request)
+{
+    if (request.lo < 0 || request.hi <= request.lo || target < request.lo ||
+        target >= request.hi || !request.generation || !request.maxFrames ||
+        request.maxFrames > 512 || !request.maxPacketBytes ||
+        request.maxPacketBytes > 64ULL * 1024 * 1024) return false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (cancel_.load() || failed_ || busy_) return false;
+        target_ = target; request_ = request;
+        busy_ = queued_ = true;
+    }
+    wake_.notify_one();
+    return true;
+}
+
+bool NativeBounceWorker::Poll(Result& result)
+{
+    // Move ownership without releasing the caller's old GPU leases under mailbox lock.
+    Result local{WindowStatus::Cancelled, {}};
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (cancel_.load() || !ready_) return false;
+        local = std::move(result_);
+        ready_ = busy_ = false;
+    }
+    result = std::move(local);
+    return true;
+}
 #endif
 }

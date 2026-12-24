@@ -61,7 +61,24 @@ STDMETHODIMP CBaseSplitterOutputPin::NonDelegatingQueryInterface(REFIID riid, vo
 		QI(IPropertyBag2)
 		QI(IDSMPropertyBag)
 		QI(IBitRateInfo)
+		QI(IMpcBounceTrack)
 		__super::NonDelegatingQueryInterface(riid, ppv);
+}
+
+STDMETHODIMP CBaseSplitterOutputPin::GetBounceTrackId(DWORD* track)
+{
+	if (!track) return E_POINTER;
+	*track = 0;
+	// Match the actual MP4 filter class, never infer track identity from pin order.
+	static const GUID splitter = {0x61f47056,0xe400,0x43d3,{0xaf,0x1e,0xab,0x7d,0xff,0xd4,0xc4,0xad}};
+	static const GUID source = {0x3ccc052e,0xbdee,0x408a,{0xbe,0xa7,0x90,0x91,0x4e,0xf2,0x96,0x4b}};
+	CLSID clsid{};
+	if (!m_pSplitter || FAILED(m_pSplitter->GetClassID(&clsid)) ||
+		(clsid != splitter && clsid != source)) return E_NOINTERFACE;
+	const DWORD id = m_pSplitter->GetOutputTrackNum(this);
+	if (!id || id == static_cast<DWORD>(-1)) return E_FAIL;
+	*track = id;
+	return S_OK;
 }
 
 HRESULT CBaseSplitterOutputPin::SetName(LPCWSTR pName)
