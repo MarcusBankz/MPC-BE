@@ -52,33 +52,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Python download failed' }
           Expand-Archive $pythonZip artifacts/python
           $redistRoot = 'C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Redist\MSVC'
-          $crt = Get-ChildItem $redistRoot -Directory | Where-Object { $_.Name -match '^\d+\.\d+\.\d+
-          Copy-Item "$($crt.FullName)/*.dll" artifacts/
-          Copy-Item "$($crt.FullName)/*.dll" artifacts/python/
-          New-Item -ItemType Directory -Force artifacts/licenses | Out-Null
-          Get-ChildItem "$root/share" -Directory | ForEach-Object {
-            $license = Join-Path $_.FullName 'copyright'
-            if (Test-Path $license) { Copy-Item $license "artifacts/licenses/$($_.Name).txt" }
-          }
-          @("Commit=$env:GITHUB_SHA","Run=$env:GITHUB_RUN_ID","Python=3.12.10 embedded","FFmpeg=stock vcpkg; not MPC ABI") | Set-Content artifacts/BUILD-INFO.txt
-          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" list | Add-Content artifacts/BUILD-INFO.txt
-          Push-Location artifacts
-          try {
-            $env:Path = "$PWD;$PWD/python;$env:Path"
-            & .\ffmpeg.exe -hide_banner -encoders 2>&1 | Out-File ffmpeg-encoders.txt
-            if ($LASTEXITCODE -ne 0 -or !(Select-String -Path ffmpeg-encoders.txt -Pattern 'libx264')) { throw 'FFmpeg encoder preflight failed' }
-            & .\python\python.exe test_hardware_metrics.py
-            if ($LASTEXITCODE -ne 0) { throw 'Parser tests failed' }
-            & .\python\python.exe validate_hardware.py --exe .\native_gpu_smoke.exe --out preflight --preflight
-            if ($LASTEXITCODE -ne 0) { throw 'Native packet-index preflight failed' }
-          } finally { Pop-Location }
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Bounce-GPU-x64-Portable-Hardware-Test
-          path: artifacts/
-          if-no-files-found: error
- } | Sort-Object { [version]$_.Name } -Descending | ForEach-Object {
+          $crt = Get-ChildItem $redistRoot -Directory | Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Name } -Descending | ForEach-Object {
             $x64 = Join-Path $_.FullName 'x64'
             if (Test-Path $x64) {
               Get-ChildItem $x64 -Directory -Filter 'Microsoft.VC*.CRT' | Where-Object { (Test-Path (Join-Path $_.FullName 'vcruntime140.dll')) -and (Test-Path (Join-Path $_.FullName 'msvcp140.dll')) }
