@@ -161,6 +161,89 @@ bool CFrankyAllocatorPresenter::PresentBounce(REFERENCE_TIME target)
 	return m_enabled && m_replaying;
 }
 
+// GPU-only NV12 -> RGB conversion. No raw copy between incompatible formats.
+// The caller must retain the lease and serialize use of the immediate context.
+// This primitive does not acknowledge a swap-chain Present or alter playback.
+bool CFrankyAllocatorPresenter::ConvertNativeBounce11(IMediaSample* sample,
+    const RECT& sourceRect, const RECT& destRect)
+{
+    if (!m_device11 || !sample) return false;
+    CComQIPtr<IMediaSampleD3D11> native(sample);
+    CComPtr<ID3D11Texture2D> input;
+    UINT slice = 0;
+    if (!native || FAILED(native->GetD3D11Texture(0, &input, &slice)) || !input) return false;
+    CComPtr<ID3D11Device> device;
+    input->GetDevice(&device);
+    if (device.p != m_device11) return false;
+    CComPtr<ID3D11DeviceContext> context;
+    m_device11->GetImmediateContext(&context);
+    CComPtr<ID3D11RenderTargetView> rtv;
+    context->OMGetRenderTargets(1, &rtv, nullptr);
+    if (!rtv) return false;
+    CComPtr<ID3D11Resource> resource;
+    rtv->GetResource(&resource);
+    CComQIPtr<ID3D11Texture2D> output(resource);
+    if (!output) return false;
+    D3D11_TEXTURE2D_DESC src{}, dst{};
+    input->GetDesc(&src);
+    output->GetDesc(&dst);
+    const auto validRect = [](const RECT& r, UINT w, UINT h) {
+        return r.left >= 0 && r.top >= 0 && r.right > r.left && r.bottom > r.top
+            && static_cast<UINT>(r.right) <= w && static_cast<UINT>(r.bottom) <= h;
+    };
+    if (src.Format != DXGI_FORMAT_NV12 || slice >= src.ArraySize ||
+        src.MipLevels != 1 || src.SampleDesc.Count != 1 ||
+        dst.ArraySize != 1 || dst.MipLevels != 1 || dst.SampleDesc.Count != 1 ||
+        (dst.Format != DXGI_FORMAT_B8G8R8A8_UNORM && dst.Format != DXGI_FORMAT_R8G8B8A8_UNORM) ||
+        !validRect(sourceRect, src.Width, src.Height) || !validRect(destRect, dst.Width, dst.Height))
+        return false;
+    CComQIPtr<ID3D11VideoDevice> vd(m_device11);
+    CComQIPtr<ID3D11VideoContext> vc(context);
+    if (!vd || !vc) return false;
+    D3D11_VIDEO_PROCESSOR_CONTENT_DESC content{};
+    content.InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE;
+    content.InputWidth = src.Width; content.InputHeight = src.Height;
+    content.OutputWidth = dst.Width; content.OutputHeight = dst.Height;
+    content.InputFrameRate.Numerator = content.OutputFrameRate.Numerator = 60;
+    content.InputFrameRate.Denominator = content.OutputFrameRate.Denominator = 1;
+    content.Usage = D3D11_VIDEO_USAGE_PLAYBACK_NORMAL;
+    CComPtr<ID3D11VideoProcessorEnumerator> enumerator;
+    if (FAILED(vd->CreateVideoProcessorEnumerator(&content, &enumerator))) return false;
+    UINT inFlags = 0, outFlags = 0;
+    if (FAILED(enumerator->CheckVideoProcessorFormat(src.Format, &inFlags)) ||
+        FAILED(enumerator->CheckVideoProcessorFormat(dst.Format, &outFlags)) ||
+        !(inFlags & D3D11_VIDEO_PROCESSOR_FORMAT_SUPPORT_INPUT) ||
+        !(outFlags & D3D11_VIDEO_PROCESSOR_FORMAT_SUPPORT_OUTPUT)) return false;
+    CComPtr<ID3D11VideoProcessor> processor;
+    if (FAILED(vd->CreateVideoProcessor(enumerator, 0, &processor))) return false;
+    D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC iv{};
+    iv.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
+    iv.Texture2D.ArraySlice = slice;
+    CComPtr<ID3D11VideoProcessorInputView> inputView;
+    if (FAILED(vd->CreateVideoProcessorInputView(input, enumerator, &iv, &inputView))) return false;
+    D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC ov{};
+    ov.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
+    CComPtr<ID3D11VideoProcessorOutputView> outputView;
+    if (FAILED(vd->CreateVideoProcessorOutputView(output, enumerator, &ov, &outputView))) return false;
+    vc->VideoProcessorSetStreamFrameFormat(processor, 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
+    vc->VideoProcessorSetStreamAutoProcessingMode(processor, 0, FALSE);
+    vc->VideoProcessorSetStreamSourceRect(processor, 0, TRUE, &sourceRect);
+    vc->VideoProcessorSetStreamDestRect(processor, 0, TRUE, &destRect);
+    vc->VideoProcessorSetOutputTargetRect(processor, TRUE, &destRect);
+    // Initial conversion primitive is limited to explicitly verified SDR BT.709
+    // limited-range NV12 -> full-range RGB. Caller must gate color metadata.
+    D3D11_VIDEO_PROCESSOR_COLOR_SPACE inColor{}, outColor{};
+    inColor.YCbCr_Matrix = 1; inColor.Nominal_Range = D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_16_235;
+    outColor.RGB_Range = 0; outColor.Nominal_Range = D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_0_255;
+    vc->VideoProcessorSetStreamColorSpace(processor, 0, &inColor);
+    vc->VideoProcessorSetOutputColorSpace(processor, &outColor);
+    D3D11_VIDEO_PROCESSOR_STREAM stream{};
+    stream.Enable = TRUE;
+    stream.pInputSurface = inputView;
+    return SUCCEEDED(vc->VideoProcessorBlt(processor, outputView, 0, 1, &stream))
+        && SUCCEEDED(m_device11->GetDeviceRemovedReason());
+}
+
 bool CFrankyAllocatorPresenter::Transfer11(Frame& frame)
 {
 	CComPtr<ID3D11DeviceContext> context;

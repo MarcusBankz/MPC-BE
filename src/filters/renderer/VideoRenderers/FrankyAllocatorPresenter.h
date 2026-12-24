@@ -26,6 +26,7 @@
 #include "SubPic/ISubRender.h"
 #include <d3d11_1.h>
 #include "SubPic/ISubRender11.h"
+#include "../../transform/MPCVideoDec/D3D11Decoder/ID3DVideoMemoryConfiguration.h"
 
 namespace DSObjects
 {
@@ -54,6 +55,8 @@ namespace DSObjects
 		size_t m_frameBytes = 0;
 		UINT m_width = 0, m_height = 0, m_format = 0;
 
+		// Conversion primitive: invoked only on the renderer callback thread.
+		bool ConvertNativeBounce11(IMediaSample* sample, const RECT& sourceRect, const RECT& destRect);
 		void ClearBounce();
 		bool Transfer11(Frame& frame);
 		bool Transfer9(Frame& frame);
