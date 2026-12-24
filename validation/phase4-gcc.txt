@@ -1,0 +1,16 @@
+Internal ctest changing into directory: /tmp/mpc4-build
+Test project /tmp/mpc4-build
+    Start 1: test
+1/5 Test #1: test .............................   Passed    0.01 sec
+    Start 2: test_gpu_model
+2/5 Test #2: test_gpu_model ...................   Passed    0.01 sec
+    Start 3: test_predictive
+3/5 Test #3: test_predictive ..................   Passed    0.00 sec
+    Start 4: reverse_h264_reference
+4/5 Test #4: reverse_h264_reference ...........   Passed    7.69 sec
+    Start 5: predictive_reference
+5/5 Test #5: predictive_reference .............   Passed   12.59 sec
+
+100% tests passed, 0 tests failed out of 5
+
+Total Test time (real) =  20.30 sec

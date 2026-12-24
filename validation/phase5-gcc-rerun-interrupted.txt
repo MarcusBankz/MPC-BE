@@ -1,0 +1,13 @@
+Internal ctest changing into directory: /tmp/mpcnx5-gcc
+Test project /tmp/mpcnx5-gcc
+    Start 1: test
+1/7 Test #1: test .............................   Passed    0.00 sec
+    Start 2: test_gpu_model
+2/7 Test #2: test_gpu_model ...................   Passed    0.01 sec
+    Start 3: test_predictive
+3/7 Test #3: test_predictive ..................   Passed    0.00 sec
+    Start 4: test_pool_locking
+4/7 Test #4: test_pool_locking ................   Passed    0.00 sec
+    Start 5: reverse_h264_reference
+5/7 Test #5: reverse_h264_reference ...........   Passed    8.84 sec
+    Start 6: predictive_reference

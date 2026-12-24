@@ -1,0 +1,9 @@
+First full GCC CTest run, captured from tool output:
+1/6 test Passed
+2/6 test_gpu_model Passed
+3/6 test_predictive Passed
+4/6 test_pool_locking Passed
+5/6 reverse_h264_reference Passed (6.91 sec)
+6/6 predictive_reference Passed (13.00 sec)
+100% tests passed, 0 tests failed out of 6
+Total Test time (real) = 19.93 sec

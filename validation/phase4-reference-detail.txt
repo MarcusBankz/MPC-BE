@@ -1,0 +1,95 @@
+Start testing: Dec 24 05:11 UTC
+----------------------------------------------------------
+1/5 Testing: test
+1/5 Test: test
+Command: "/tmp/mpc4-build/mpcnx_test"
+Directory: /tmp/mpc4-build
+"test" start time: Dec 24 05:11 UTC
+Output:
+----------------------------------------------------------
+PASS: ordering, bounded queue, endpoint exclusion, monotonic timestamps, variable durations, stale generation, reset lifetime, invalid inputs
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"test" end time: Dec 24 05:11 UTC
+"test" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/5 Testing: test_gpu_model
+2/5 Test: test_gpu_model
+Command: "/tmp/mpc4-build/mpcnx_test_gpu_model"
+Directory: /tmp/mpc4-build
+"test_gpu_model" start time: Dec 24 05:11 UTC
+Output:
+----------------------------------------------------------
+PASS: allocation cap, in-flight lease, pending fence, recycling, failed fence quarantine, close/lifetime, sealed GOP validation, concurrent lease exclusivity
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"test_gpu_model" end time: Dec 24 05:11 UTC
+"test_gpu_model" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/5 Testing: test_predictive
+3/5 Test: test_predictive
+Command: "/tmp/mpc4-build/mpcnx_test_predictive"
+Directory: /tmp/mpc4-build
+"test_predictive" start time: Dec 24 05:11 UTC
+Output:
+----------------------------------------------------------
+predictive ordering, prefetch, acknowledgement, stale completion and failure tests passed
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_predictive" end time: Dec 24 05:11 UTC
+"test_predictive" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/5 Testing: reverse_h264_reference
+4/5 Test: reverse_h264_reference
+Command: "/opt/pyvenv/bin/python3" "/mnt/data/mpcnx-phase4/test_reverse_h264.py"
+Directory: /tmp/mpc4-build
+"reverse_h264_reference" start time: Dec 24 05:11 UTC
+Output:
+----------------------------------------------------------
+test_bounds (__main__.TestReverse.test_bounds) ... ok
+test_cancel (__main__.TestReverse.test_cancel) ... ok
+test_cfr (__main__.TestReverse.test_cfr) ... ok
+test_file_change (__main__.TestReverse.test_file_change) ... ok
+test_inflight_cancel (__main__.TestReverse.test_inflight_cancel) ... ok
+test_open_gop (__main__.TestReverse.test_open_gop) ... ok
+test_vfr (__main__.TestReverse.test_vfr) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 6.521s
+
+OK
+<end of output>
+Test time =   7.69 sec
+----------------------------------------------------------
+Test Passed.
+"reverse_h264_reference" end time: Dec 24 05:11 UTC
+"reverse_h264_reference" time elapsed: 00:00:07
+----------------------------------------------------------
+
+5/5 Testing: predictive_reference
+5/5 Test: predictive_reference
+Command: "/opt/pyvenv/bin/python3" "/mnt/data/mpcnx-phase4/test_phase4_reference.py" "/tmp/mpc4-build/phase4_plan_trace"
+Directory: /tmp/mpc4-build
+"predictive_reference" start time: Dec 24 05:11 UTC
+Output:
+----------------------------------------------------------
+cfr.mp4: 247 presented frames, 24 decoded windows, all hashes/order/timestamps match
+vfr.mp4: 247 presented frames, 24 decoded windows, all hashes/order/timestamps match
+<end of output>
+Test time =  12.59 sec
+----------------------------------------------------------
+Test Passed.
+"predictive_reference" end time: Dec 24 05:11 UTC
+"predictive_reference" time elapsed: 00:00:12
+----------------------------------------------------------
+
+End testing: Dec 24 05:11 UTC

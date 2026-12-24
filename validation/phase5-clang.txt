@@ -1,0 +1,14 @@
+Internal ctest changing into directory: /tmp/mpcnx5-clang
+Test project /tmp/mpcnx5-clang
+    Start 1: test
+1/4 Test #1: test .............................   Passed    0.00 sec
+    Start 2: test_gpu_model
+2/4 Test #2: test_gpu_model ...................   Passed    0.00 sec
+    Start 3: test_predictive
+3/4 Test #3: test_predictive ..................   Passed    0.01 sec
+    Start 4: test_pool_locking
+4/4 Test #4: test_pool_locking ................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Total Test time (real) =   0.02 sec

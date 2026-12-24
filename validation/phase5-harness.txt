@@ -1,0 +1,10 @@
+test_bad_hash (__main__.TestTrace.test_bad_hash) ... ok
+test_fnv (__main__.TestTrace.test_fnv) ... ok
+test_incomplete (__main__.TestTrace.test_incomplete) ... ok
+test_pass (__main__.TestTrace.test_pass) ... ok
+test_timing_miss (__main__.TestTrace.test_timing_miss) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.001s
+
+OK

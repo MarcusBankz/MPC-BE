@@ -1,0 +1,12 @@
+Internal ctest changing into directory: /tmp/mpc4-clang
+Test project /tmp/mpc4-clang
+    Start 1: test
+1/3 Test #1: test .............................   Passed    0.00 sec
+    Start 2: test_gpu_model
+2/3 Test #2: test_gpu_model ...................   Passed    0.01 sec
+    Start 3: test_predictive
+3/3 Test #3: test_predictive ..................   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 3
+
+Total Test time (real) =   0.02 sec
