@@ -2,6 +2,10 @@ name: Bounce GPU prototype Windows x64
 on:
   push:
     branches: [mpc-nx-bounce-gpu-experimental]
+    paths:
+      - 'bounce-gpu-prototype/**'
+      - 'src/filters/transform/MPCVideoDec/D3D11Decoder/ID3DVideoMemoryConfiguration.h'
+      - '.github/workflows/bounce-gpu-x64.yml'
   workflow_dispatch:
 permissions:
   contents: read
