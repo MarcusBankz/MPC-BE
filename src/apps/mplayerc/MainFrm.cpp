@@ -5445,7 +5445,19 @@ CString CMainFrame::UpdatePlayerStatus()
 	} else if (m_eMediaLoadState == MLS_LOADED) {
 		msg = FillMessage();
 
-		if (msg.IsEmpty()) {
+		if (msg.IsEmpty() && m_bouncePhase == BouncePhase::Stepping) {
+			// These are controller events. A redraw or seek can finish without
+			// a frame reaching the display, so never label this counter FPS.
+			const wchar_t* unit = L"";
+			switch (m_bouncePath) {
+			case BouncePath::Native: msg = L"Reverse GPU"; unit = L"acks/s"; break;
+			case BouncePath::Cache:  msg = L"Reverse cache"; unit = L"requests/s"; break;
+			case BouncePath::Seek:   msg = L"Reverse seek"; unit = L"seeks/s"; break;
+			default: msg = L"Reverse starting"; break;
+			}
+			if (m_bounceEventsPerSecond >= 0)
+				msg.AppendFormat(L" %.1f %s", m_bounceEventsPerSecond, unit);
+		} else if (msg.IsEmpty()) {
 			OAFilterState fs = GetMediaState();
 
 			if (fs == State_Stopped) {
@@ -23206,8 +23218,26 @@ HRESULT CMainFrame::SetFilePlaybackRate(double rate)
 	m_bounceAnchor = m_bounceCursor;
 	m_bounceTick = m_bouncePendingSince = GetTickCount64();
 	m_nativeBounceRate = rate;
+	SampleBounce(BouncePath::Waiting, m_bounceTick, false);
 	mpcnx::BounceTrace("[Bounce] reverse rate=%.3f cursor=%lld\n", rate, m_bounceCursor);
 	return S_OK;
+}
+
+void CMainFrame::SampleBounce(BouncePath path, ULONGLONG now, bool event)
+{
+	if (path == BouncePath::Waiting || m_bouncePath != path) {
+		m_bouncePath = path;
+		m_bounceSampleStart = now;
+		m_bounceSampleCount = 0;
+		m_bounceEventsPerSecond = -1;
+	}
+	if (event) ++m_bounceSampleCount;
+	const auto elapsed = now - m_bounceSampleStart;
+	if (elapsed >= 1000) {
+		m_bounceEventsPerSecond = 1000.0 * m_bounceSampleCount / elapsed;
+		m_bounceSampleCount = 0;
+		m_bounceSampleStart = now;
+	}
 }
 
 void CMainFrame::ReleaseBounceCache()
@@ -23270,20 +23300,30 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
         m_nativeBounceRate != m_PlaybackRate)) ResetBounce();
 	const auto now = GetTickCount64();
 	if (m_bouncePhase != BouncePhase::Stepping) {
-		if (m_bouncePhase == BouncePhase::Forward && position < b && m_captureA < 0
+		// Temporary markers loop until disabled. Saved segments keep their
+		// explicit pass limit and Finish always wins over Infinite.
+		const auto& pass = m_compactAB.pass;
+		const bool continuous = !m_compactAB.hasActive() ||
+			(!pass.finishCurrent && (pass.infiniteOverride ||
+				m_compactAB.saved.segments[m_compactAB.active].repeats == 0));
+		const bool returning = m_bouncePhase == BouncePhase::Return;
+		if ((m_bouncePhase == BouncePhase::Forward || (returning && continuous))
+				&& position < b && m_captureA < 0
 				&& m_pCAP && (m_clsidCAP == CLSID_EVRAllocatorPresenter || m_clsidCAP == CLSID_FrankyAllocatorPresenter)
 				&& m_pCAP->SetBounceRange(a, b)) {
 			m_captureA = a;
 			m_captureB = b;
 		}
 		if (position < b || (!eof && GetMediaState() != State_Running)) return false;
-		// Let normal pass counting and playlist handoff consume the second B.
-		if (m_bouncePhase == BouncePhase::Return) {
+		// Only finite passes and failed reverse attempts hand B back to
+		// normal repeat handling. Infinite playback turns directly at B.
+		if (m_bouncePhase == BouncePhase::Recovery || (returning && !continuous)) {
 			ResetBounce();
 			return false;
 		}
 		if (m_PlaybackRate <= 0 || FAILED(m_pMC->Pause())) return false;
 		m_bouncePhase = BouncePhase::Stepping;
+		SampleBounce(BouncePath::Waiting, now, false);
         m_bounceAcks = {};
         m_bounceCacheRequests = m_bounceSeeks = 0;
         m_nativeBounceRate = m_PlaybackRate;
@@ -23303,6 +23343,7 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 
 	// Avoid flushing a decoder that is still prerolling the last seek.
 	// A settled pause is a scheduling signal, not evidence of presentation.
+	if (m_bouncePath != BouncePath::Waiting) SampleBounce(m_bouncePath, now, false);
 	OAFilterState state = State_Stopped;
 	const auto hr = m_pMC->GetState(0, &state);
 	if (hr == S_OK && state == State_Paused) {
@@ -23339,6 +23380,7 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
         if (m_nativeBounceControl) {
             REFERENCE_TIME pts = m_bounceCursor;
             const auto native = m_nativeBounceControl->TickNativeBounce(now, &pts);
+            SampleBounce(BouncePath::Native, now, native == S_OK);
             if (pts >= a && pts <= m_bounceCursor) m_bounceCursor = pts;
             if (native == S_OK && mpcnx::BounceTraceEnabled()) {
                 if (!m_bounceAcks.count)
@@ -23366,17 +23408,24 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
             ++m_bounceSeeks;
             const HRESULT fallback = m_pMS->SetPositions(&target, AM_SEEKING_AbsolutePositioning,
                 nullptr, AM_SEEKING_NoPositioning);
-            if (fallback == S_OK) return true;
+            if (fallback == S_OK) {
+                SampleBounce(BouncePath::Seek, now, true);
+                return true;
+            }
             mpcnx::BounceError(m_nativeBounceGeneration, "recovery-seek", fallback);
             ResetBounce();
-            m_bouncePhase = BouncePhase::Return;
+            m_bouncePhase = BouncePhase::Recovery;
             return true;
         }
 		const double ticksPerMs = 10000.0 * m_PlaybackRate;
 		if (m_captureA >= 0) {
 			// Use elapsed time, not timer count or an assumed constant frame rate.
 			m_bounceCursor = std::max(a, m_bounceAnchor - std::llround((now - m_bounceTick) * ticksPerMs));
+			// B is exclusive. A rejected native start resets the timer to
+			// now, which otherwise asks for B and discards a valid cache.
+			if (m_bounceCursor == b) --m_bounceCursor;
 			if (m_bounceCursor > a && m_pCAP && m_pCAP->PresentBounce(m_bounceCursor)) {
+				SampleBounce(BouncePath::Cache, now, true);
 				if (++m_bounceCacheRequests == 1)
 					mpcnx::BounceTrace("[Bounce] cache accepted target=%lld\n", m_bounceCursor);
 				m_bouncePendingSince = now;
@@ -23407,6 +23456,7 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 		const HRESULT seekResult = m_pMS->SetPositions(&target, AM_SEEKING_AbsolutePositioning,
 			nullptr, AM_SEEKING_NoPositioning);
 		if (seekResult == S_OK) {
+			SampleBounce(BouncePath::Seek, now, true);
 			m_bouncePendingSince = now;
 			return true;
 		}
@@ -23420,7 +23470,7 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 
 	// Resume from the last position and finish this pass without retrying B.
 	ResetBounce();
-	m_bouncePhase = BouncePhase::Return;
+	m_bouncePhase = BouncePhase::Recovery;
 	m_OSD.DisplayMessage(OSD_TOPLEFT, L"Backward seek unavailable. Resuming forward playback.");
 	return true;
 }

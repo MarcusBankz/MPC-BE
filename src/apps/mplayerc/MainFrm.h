@@ -343,7 +343,12 @@ class CMainFrame : public CFrameWnd, public CDropTarget, public CDPI
 	CompactAB::Playback m_compactAB;
 	std::unique_ptr<CompactABManager> m_abManager;
 	bool m_abSeeking = false;
-	enum class BouncePhase { Forward, Stepping, Return };
+	enum class BouncePhase { Forward, Stepping, Return, Recovery };
+	enum class BouncePath { Waiting, Native, Cache, Seek };
+	BouncePath m_bouncePath = BouncePath::Waiting;
+	ULONGLONG m_bounceSampleStart = 0, m_bounceSampleCount = 0;
+	double m_bounceEventsPerSecond = -1;
+	void SampleBounce(BouncePath path, ULONGLONG now, bool event);
 	BouncePhase m_bouncePhase = BouncePhase::Forward;
 	REFERENCE_TIME m_bounceCursor = 0, m_bounceFrame = 0;
 	ULONGLONG m_bounceTick = 0, m_bouncePendingSince = 0;
