@@ -1911,9 +1911,9 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
 #ifdef _LIB
     StopNativeBounce();
     if (!path || !*path || a < 0 || b <= a || frameDuration <= 0 || !generation)
-        return E_INVALIDARG;
+        return mpcnx::BounceError(generation, "invalid-range-or-source", E_INVALIDARG);
     // Only local files, native D3D11 and the exact connected MP4 track.
-    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return E_INVALIDARG;
+    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return mpcnx::BounceError(generation, "local-file", E_INVALIDARG);
     try {
         std::unique_ptr<mpcnx::NativeBounceWorker> worker;
         CComQIPtr<IMpcBouncePresentation> sink;
@@ -1922,23 +1922,28 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
             // Do not block on the DirectShow receive lock. All decoder mutations
             // relevant to this snapshot serialize with the separate gate.
             std::unique_lock<std::recursive_mutex> lock(m_nativeSnapshotGate, std::try_to_lock);
-            if (!lock.owns_lock()) return VFW_E_WRONG_STATE;
+            if (!lock.owns_lock()) return mpcnx::BounceError(generation, "snapshot-busy", VFW_E_WRONG_STATE);
             m_nativeSessionEpoch = m_nativeSnapshotEpoch.load();
+            mpcnx::BounceTrace("[Bounce] generation=%llu hw=%d d3d11=%d pending_type=%d\n",
+                generation, int(m_hwType), int(m_hwType == HwType::D3D11), int(m_bSendMediaType));
             if (m_hwType != HwType::D3D11 || !m_pD3D11Decoder || !m_pAVCtx ||
-                m_bSendMediaType) return VFW_E_WRONG_STATE;
+                m_bSendMediaType) return mpcnx::BounceError(generation, "decoder-state", VFW_E_WRONG_STATE);
             auto& d = *m_pD3D11Decoder;
             auto* c = m_pAVCtx;
+            mpcnx::BounceTrace("[Bounce] codec=%d pix=%d field=%d color=%d range=%d dxgi=%d surface=%ux%u\n",
+                int(c->codec_id), int(c->sw_pix_fmt), int(c->field_order), int(c->colorspace),
+                int(c->color_range), int(d.m_SurfaceFormat), unsigned(d.m_dwSurfaceWidth), unsigned(d.m_dwSurfaceHeight));
             if (!d.m_pDevCtx || d.m_SurfaceFormat != DXGI_FORMAT_NV12 ||
                 !d.m_dwSurfaceWidth || !d.m_dwSurfaceHeight ||
                 c->codec_id != AV_CODEC_ID_H264 || c->sw_pix_fmt != AV_PIX_FMT_YUV420P ||
                 c->field_order != AV_FIELD_PROGRESSIVE || c->colorspace != AVCOL_SPC_BT709 ||
                 c->color_range != AVCOL_RANGE_MPEG || c->extradata_size < 7 ||
-                !c->extradata || c->extradata[0] != 1) return E_NOINTERFACE;
+                !c->extradata || c->extradata[0] != 1) return mpcnx::BounceError(generation, "format", E_NOINTERFACE);
             CComQIPtr<IMpcBounceTrack> track(m_pInput->GetConnected());
             DWORD id = 0;
-            if (!track || track->GetBounceTrackId(&id) != S_OK || !id) return E_NOINTERFACE;
+            if (!track || track->GetBounceTrackId(&id) != S_OK || !id) return mpcnx::BounceError(generation, "mp4-track", E_NOINTERFACE);
             CComPtr<IPin> peer;
-            if (FAILED(m_pOutput->ConnectedTo(&peer))) return VFW_E_NOT_CONNECTED;
+            if (FAILED(m_pOutput->ConnectedTo(&peer))) return mpcnx::BounceError(generation, "output-disconnected", VFW_E_NOT_CONNECTED);
             sink = peer;
             if (!sink) {
                 PIN_INFO info{};
@@ -1949,17 +1954,19 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
                         reinterpret_cast<void**>(&sink));
                 }
             }
-            if (!sink) return E_NOINTERFACE;
+            if (!sink) return mpcnx::BounceError(generation, "presentation-interface", E_NOINTERFACE);
             struct FreeParams { void operator()(AVCodecParameters* p) const { avcodec_parameters_free(&p); } };
             std::unique_ptr<AVCodecParameters, FreeParams> params(avcodec_parameters_alloc());
-            if (!params || avcodec_parameters_from_context(params.get(), c) < 0) return E_FAIL;
+            if (!params || avcodec_parameters_from_context(params.get(), c) < 0) return mpcnx::BounceError(generation, "codec-parameters", E_FAIL);
             params->format = c->sw_pix_fmt;
             const auto charge = static_cast<ULONGLONG>(d.m_dwSurfaceWidth) * d.m_dwSurfaceHeight * 2;
             const auto slots = (std::min)(32ULL, 256ULL * 1024 * 1024 / charge);
-            if (slots < 4) return E_OUTOFMEMORY;
+            if (slots < 4) return mpcnx::BounceError(generation, "texture-budget", E_OUTOFMEMORY);
             // Leave room for the retained renderer frame and pending GPU fences.
             span = (std::min)(REFERENCE_TIME{10000000},
                 (std::min)(frameDuration, REFERENCE_TIME{10000000}) * static_cast<REFERENCE_TIME>(slots / 2));
+            mpcnx::BounceTrace("[Bounce] track=%lu slots=%llu bytes_per_slot=%llu span_100ns=%lld\n",
+                id, slots, charge, span);
             worker = std::make_unique<mpcnx::NativeBounceWorker>(path, id,
                 (c->extradata[4] & 3) + 1, d.m_pDevCtx, *params,
                 d.m_dwSurfaceWidth, d.m_dwSurfaceHeight);
@@ -1967,10 +1974,10 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
         auto session = std::make_unique<mpcnx::NativeBounceSession>(std::move(worker),
             sink, a, b, generation, span, rate);
         const auto hr = session->Begin();
-        if (hr != S_OK) return hr;
+        if (hr != S_OK) return mpcnx::BounceError(generation, "presenter-begin", hr);
         m_nativeBounce = std::move(session);
         return S_OK;
-    } catch (...) { return E_FAIL; }
+    } catch (...) { return mpcnx::BounceError(generation, "setup-exception", E_FAIL); }
 #else
     return E_NOTIMPL;
 #endif
@@ -1981,6 +1988,7 @@ STDMETHODIMP CMPCVideoDecFilter::TickNativeBounce(ULONGLONG now, REFERENCE_TIME*
 #ifdef _LIB
     if (m_nativeBounce) {
         if (m_nativeSessionEpoch != m_nativeSnapshotEpoch.load()) {
+            mpcnx::BounceTrace("[Bounce] native decoder snapshot invalidated\n");
             StopNativeBounce();
             return VFW_E_WRONG_STATE;
         }

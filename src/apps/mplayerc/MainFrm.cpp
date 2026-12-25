@@ -23209,6 +23209,13 @@ void CMainFrame::StopNativeBounce()
 
 void CMainFrame::ResetBounce(bool resume)
 {
+    if (m_bouncePhase == BouncePhase::Stepping && mpcnx::BounceTraceEnabled()) {
+        mpcnx::BounceTrace("[Bounce] end rate=%.3f native_acks=%llu ack_ms_p50=%u p95=%u p99=%u "
+            "max=%llu percentile_cap_ms=250 cache_accepted=%llu seek_requests=%llu cursor=%lld\n",
+            m_nativeBounceRate, m_bounceAcks.count, m_bounceAcks.Percentile(50),
+            m_bounceAcks.Percentile(95), m_bounceAcks.Percentile(99), m_bounceAcks.maxGap,
+            m_bounceCacheRequests, m_bounceSeeks, m_bounceCursor);
+    }
     StopNativeBounce();
     m_nativeBounceTried = false;
     m_nativeBounceA = m_nativeBounceB = -1;
@@ -23251,6 +23258,11 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 		}
 		if (m_PlaybackRate <= 0 || FAILED(m_pMC->Pause())) return false;
 		m_bouncePhase = BouncePhase::Stepping;
+        m_bounceAcks = {};
+        m_bounceCacheRequests = m_bounceSeeks = 0;
+        m_nativeBounceRate = m_PlaybackRate;
+        mpcnx::BounceTrace("[Bounce] reverse a=%lld b=%lld rate=%.3f cache_range=%d franky=%d\n",
+            a, b, m_PlaybackRate, int(m_captureA >= 0), int(m_clsidCAP == CLSID_FrankyAllocatorPresenter));
 		if (m_captureA >= 0) SetTimer(TIMER_STREAMPOSPOLLER, 10, nullptr);
 		m_bounceCursor = b;
 		m_bounceFrame = std::llround(GetAvgTimePerFrame() * 10000000.0);
@@ -23273,23 +23285,39 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
             if (m_pCAP && m_clsidCAP == CLSID_FrankyAllocatorPresenter) {
                 CComQIPtr<IMpcBounceControl> control(FindFilter(__uuidof(CMPCVideoDecFilter), m_pGB));
                 if (control) {
-                    // Native Begin invalidates renderer cache. Clear the old range
-                    // first, then leave the established seek fallback available.
-                    ReleaseBounceCache();
+                    // BeginBounce owns cache invalidation after eligibility checks.
+                    // SetBounceRange after success would also cancel the new session.
+
                     if (++m_nativeBounceGeneration == 0) ++m_nativeBounceGeneration;
-                    if (control->StartNativeBounce(GetCurFileName(), a, b, m_bounceFrame,
-                        m_PlaybackRate, m_nativeBounceGeneration) == S_OK) {
+                    const HRESULT start = control->StartNativeBounce(GetCurFileName(), a, b, m_bounceFrame,
+                        m_PlaybackRate, m_nativeBounceGeneration);
+                    if (start == S_OK) {
+                        m_captureA = m_captureB = -1;
+                        mpcnx::BounceTrace("[Bounce] native started generation=%llu awaiting frame\n",
+                            m_nativeBounceGeneration);
                         m_nativeBounceControl = control;
                         SetTimer(TIMER_STREAMPOSPOLLER, 10, nullptr);
+                    } else {
+                        mpcnx::BounceError(m_nativeBounceGeneration, "native-start", start);
                     }
                     m_bounceTick = now;
+                } else {
+                    mpcnx::BounceTrace("[Bounce] native unavailable: decoder control missing\n");
                 }
+            } else {
+                mpcnx::BounceTrace("[Bounce] native unavailable: requires Franky presenter\n");
             }
         }
         if (m_nativeBounceControl) {
             REFERENCE_TIME pts = m_bounceCursor;
             const auto native = m_nativeBounceControl->TickNativeBounce(now, &pts);
             if (pts >= a && pts <= m_bounceCursor) m_bounceCursor = pts;
+            if (native == S_OK && mpcnx::BounceTraceEnabled()) {
+                if (!m_bounceAcks.count)
+                    mpcnx::BounceTrace("[Bounce] first native acknowledgement generation=%llu pts=%lld\n",
+                        m_nativeBounceGeneration, pts);
+                m_bounceAcks.Record(now);
+            }
             if (native == S_OK || native == S_FALSE) {
                 m_bouncePendingSince = now;
                 return true;
@@ -23301,13 +23329,17 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
                 m_pMC->Run();
                 return true;
             }
+            mpcnx::BounceError(m_nativeBounceGeneration, "native-tick-to-seek", native);
             StopNativeBounce();
             // Continue from the last acknowledged reverse position, not B.
             m_bounceTick = now;
             m_bouncePendingSince = now;
             auto target = m_bounceCursor;
-            if (m_pMS->SetPositions(&target, AM_SEEKING_AbsolutePositioning,
-                nullptr, AM_SEEKING_NoPositioning) == S_OK) return true;
+            ++m_bounceSeeks;
+            const HRESULT fallback = m_pMS->SetPositions(&target, AM_SEEKING_AbsolutePositioning,
+                nullptr, AM_SEEKING_NoPositioning);
+            if (fallback == S_OK) return true;
+            mpcnx::BounceError(m_nativeBounceGeneration, "recovery-seek", fallback);
             ResetBounce();
             m_bouncePhase = BouncePhase::Return;
             return true;
@@ -23317,11 +23349,15 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 			// Use elapsed time, not timer count or an assumed constant frame rate.
 			m_bounceCursor = std::max(a, b - std::llround((now - m_bounceTick) * ticksPerMs));
 			if (m_bounceCursor > a && m_pCAP && m_pCAP->PresentBounce(m_bounceCursor)) {
+				if (++m_bounceCacheRequests == 1)
+					mpcnx::BounceTrace("[Bounce] cache accepted target=%lld\n", m_bounceCursor);
 				m_bouncePendingSince = now;
 				return true;
 			}
 			// A long range can outlive the rolling cache. Seek from the same
 			// media time, without restarting the reverse leg or counting a pass.
+			if (m_bounceCursor > a)
+				mpcnx::BounceTrace("[Bounce] cache unavailable target=%lld\n", m_bounceCursor);
 			ReleaseBounceCache();
 			m_bounceTick = now;
 		} else {
@@ -23338,12 +23374,20 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 			return true;
 		}
 		auto target = m_bounceCursor;
-		if (m_pMS->SetPositions(&target, AM_SEEKING_AbsolutePositioning, nullptr, AM_SEEKING_NoPositioning) == S_OK) {
+		if (++m_bounceSeeks == 1)
+			mpcnx::BounceTrace("[Bounce] seek fallback target=%lld\n", target);
+		const HRESULT seekResult = m_pMS->SetPositions(&target, AM_SEEKING_AbsolutePositioning,
+			nullptr, AM_SEEKING_NoPositioning);
+		if (seekResult == S_OK) {
 			m_bouncePendingSince = now;
 			return true;
 		}
+		mpcnx::BounceTrace("[Bounce] seek failed hr=0x%08lX\n", static_cast<unsigned long>(seekResult));
 	} else if (SUCCEEDED(hr) && now - m_bouncePendingSince < 1500) {
 		return true;
+	} else {
+		mpcnx::BounceTrace("[Bounce] pause failed or timed out hr=0x%08lX state=%d\n",
+			static_cast<unsigned long>(hr), int(state));
 	}
 
 	// Resume from the last position and finish this pass without retrying B.

@@ -235,6 +235,9 @@ NativeBounceSession::NativeBounceSession(std::unique_ptr<NativeBounceWorker> wor
 
 NativeBounceSession::~NativeBounceSession()
 {
+    mpcnx::BounceTrace("[Bounce] generation=%llu windows=%llu retained_frames=%llu "
+        "window_wait_ms=%llu max_window_wait_ms=%llu last_pts=%lld\n",
+        static_cast<ULONGLONG>(generation_), windows_, decoded_, refillMs_, longestRefillMs_, last_);
     Cancel();
 }
 
@@ -277,7 +280,7 @@ HRESULT NativeBounceSession::RequestWindow(ULONGLONG now)
     // only the intersection of this window and the selected GOP.
     request_ = {hi_ - (std::min)(hi_ - a_, span_), hi_, generation_,
                 512, 64ULL * 1024 * 1024};
-    if (!worker_->Request(hi_ - 1, request_)) return Fail(E_FAIL);
+    if (!worker_->Request(hi_ - 1, request_)) return Fail(BounceError(generation_, "worker-request", E_FAIL));
     requestedAt_ = now;
     waiting_ = true;
     return S_FALSE;
@@ -293,9 +296,9 @@ HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
         if (pending_ >= 0) {
             const HRESULT hr = sink_->PollBounce(generation_, pending_);
             if (hr == S_FALSE) {
-                return now - pendingAt_ > 500 ? Fail(E_FAIL) : S_FALSE;
+                return now - pendingAt_ > 500 ? Fail(BounceError(generation_, "ack-timeout", E_FAIL)) : S_FALSE;
             }
-            if (hr != S_OK) return Fail(hr);
+            if (hr != S_OK) return Fail(BounceError(generation_, "renderer-poll", hr));
             last_ = pending_;
             pending_ = -1;
             *acknowledgedPts = last_;
@@ -308,30 +311,35 @@ HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
             if (!waiting_) return RequestWindow(now);
             NativeBounceWorker::Result result;
             if (!worker_->Poll(result))
-                return now - requestedAt_ > 2000 ? Fail(E_FAIL) : S_FALSE;
+                return now - requestedAt_ > 2000 ? Fail(BounceError(generation_, "window-timeout", E_FAIL)) : S_FALSE;
             waiting_ = false;
-            if (!seal(result, request_)) return Fail(E_FAIL);
+            if (!seal(result, request_)) return Fail(BounceError(generation_, "decode-or-seal", E_FAIL));
             // seal orders descending PTS. The lowest actual timestamp becomes
             // the exclusive upper limit of the next dependency window.
             if (result.frames.front().pts >= last_ ||
-                result.frames.back().pts >= hi_) return Fail(E_FAIL);
+                result.frames.back().pts >= hi_) return Fail(BounceError(generation_, "window-order", E_FAIL));
             hi_ = result.frames.back().pts;
+            const auto elapsed = now - requestedAt_;
+            ++windows_;
+            decoded_ += result.frames.size();
+            refillMs_ += elapsed;
+            if (elapsed > longestRefillMs_) longestRefillMs_ = elapsed;
             frames_ = std::move(result.frames);
         }
         auto frame = std::move(frames_[index_++]);
         if (frame.pts < a_ || frame.pts >= last_ || frame.duration <= 0)
-            return Fail(E_FAIL);
+            return Fail(BounceError(generation_, "frame-order-or-duration", E_FAIL));
         const auto duration = static_cast<Tick>(frame.duration / rate_);
         if (duration <= 0 || duration > (std::numeric_limits<Tick>::max)() - clock_)
-            return Fail(E_FAIL);
+            return Fail(BounceError(generation_, "clock-range", E_FAIL));
         Scheduled<D3D11Pool::Lease> scheduled{std::move(frame), clock_, clock_ + duration};
         CComPtr<IMediaSample> sample;
         const HRESULT create = MpcNativeBounceDecoder::CreateOutputSample(
             scheduled, generation_, clock_, clock_ == 0, &sample);
-        if (FAILED(create)) return Fail(create);
+        if (FAILED(create)) return Fail(BounceError(generation_, "sample", create));
         const Tick pts = scheduled.frame.pts;
         const HRESULT submit = sink_->SubmitBounce(generation_, sample, pts);
-        if (submit != S_OK && submit != S_FALSE) return Fail(submit);
+        if (submit != S_OK && submit != S_FALSE) return Fail(BounceError(generation_, "submit", submit));
         clock_ = scheduled.stop;
         due_ = now + static_cast<ULONGLONG>((std::max)(Tick{1}, duration / 10000));
         if (submit == S_FALSE) {
@@ -343,7 +351,7 @@ HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
         *acknowledgedPts = last_;
         return S_OK;
     } catch (...) {
-        return Fail(E_FAIL);
+        return Fail(BounceError(generation_, "tick-exception", E_FAIL));
     }
 }
 #endif

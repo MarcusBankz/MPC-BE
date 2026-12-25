@@ -10,6 +10,7 @@
 #include <condition_variable>
 #include <string>
 #include "IMpcBouncePresentation.h"
+#include "BounceDiagnostics.h"
 #endif
 extern "C" {
 #include <libavutil/hwcontext.h>
@@ -95,6 +96,7 @@ private:
     std::uint64_t generation_;
     double rate_;
     ULONGLONG due_ = 0, requestedAt_ = 0, pendingAt_ = 0;
+    ULONGLONG windows_ = 0, refillMs_ = 0, longestRefillMs_ = 0, decoded_ = 0;
     std::size_t index_ = 0;
     bool active_ = false, waiting_ = false, ended_ = false;
 };
