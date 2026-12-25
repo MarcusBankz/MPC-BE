@@ -47,7 +47,10 @@ inline Window<D3D11Pool::Lease> decode_native_gop(AVCodecContext* ctx,D3D11Pool&
             int rc=avcodec_receive_frame(ctx,frame.get());if(rc<0)return rc;
             const auto pts=frame->best_effort_timestamp;
             auto it=remaining.find(pts);
-            if(it==remaining.end()||frame->format!=AV_PIX_FMT_D3D11||!frame->data[0]){error=WindowStatus::Unsupported;return AVERROR_INVALIDDATA;}
+            if(it==remaining.end() || frame->format!=AV_PIX_FMT_D3D11 || !frame->data[0] ||
+               (frame->flags & AV_FRAME_FLAG_INTERLACED) ||
+               (frame->colorspace != AVCOL_SPC_UNSPECIFIED && frame->colorspace != AVCOL_SPC_BT709) ||
+               (frame->color_range != AVCOL_RANGE_UNSPECIFIED && frame->color_range != AVCOL_RANGE_MPEG)){error=WindowStatus::Unsupported;return AVERROR_INVALIDDATA;}
             if(pts>=request.lo&&pts<request.hi){
                 auto slice=reinterpret_cast<std::intptr_t>(frame->data[1]);
                 if(slice<0||static_cast<std::uint64_t>(slice)>std::numeric_limits<UINT>::max()){error=WindowStatus::Unsupported;return AVERROR_INVALIDDATA;}

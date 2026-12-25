@@ -7,6 +7,7 @@ namespace mpcnx {
 // One snapshot per player. The internal decoder and host run the control
 // calls on the same thread. The worker publishes data only via its mailbox.
 struct BounceMetrics {
+    char source[160]{};
     ULONGLONG slots = 0, queued = 0, windows = 0, stalls = 0;
     ULONGLONG refillMs = 0, maxRefillMs = 0, maxWaitMs = 0;
     ULONGLONG ackMs = 0, maxAckMs = 0, acknowledgements = 0;

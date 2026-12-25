@@ -14672,7 +14672,7 @@ void CMainFrame::OpenSetupInfoBar()
 void CMainFrame::UpdateBounceStatistics()
 {
 	const wchar_t* labels[] = { L"Bounce", L"Delivery", L"Ack gap", L"GPU queue",
-		L"Refill", L"Waits", L"Fallback" };
+		L"Refill", L"Waits", L"Fallback", L"Source" };
 	CString old;
 	m_wndStatsBar.GetLine(labels[0], old);
 	if (!AfxGetAppSettings().abBounce || !m_bounceStatsValid || GetPlaybackMode() != PM_FILE) {
@@ -14728,6 +14728,8 @@ void CMainFrame::UpdateBounceStatistics()
 	if (metrics.reason) line.Format(L"%hs", metrics.reason);
 	if (metrics.cacheMiss) line += L" / cache miss";
 	m_wndStatsBar.SetLine(labels[6], line);
+	line.Format(L"%hs", metrics.source[0] ? metrics.source : "No D3D11 snapshot");
+	m_wndStatsBar.SetLine(labels[7], line);
 	if (old.IsEmpty()) RecalcLayout();
 }
 
@@ -23480,7 +23482,11 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
         }
         if (m_nativeBounceControl) {
             REFERENCE_TIME pts = m_bounceCursor;
-            const auto native = m_nativeBounceControl->TickNativeBounce(now, &pts);
+            const CComPtr<IMpcBounceControl> control = m_nativeBounceControl;
+            const auto generation = m_nativeBounceGeneration;
+            const auto native = control->TickNativeBounce(now, &pts);
+            if (m_bouncePhase != BouncePhase::Stepping || generation != m_nativeBounceGeneration ||
+                    control.p != m_nativeBounceControl.p) return true;
             if (native == S_FALSE && m_bounceMetrics.cacheLead)
                 SampleBounce(BouncePath::Cache, now, true);
             else

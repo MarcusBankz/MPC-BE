@@ -1917,6 +1917,7 @@ struct CMPCVideoDecFilter::BounceSnapshot {
     UINT width = 0, height = 0;
     AVBufferRef* device = nullptr;
     AVCodecParameters* params = nullptr;
+    char source[160]{};
     const char* reject = nullptr;
     ~BounceSnapshot() {
         avcodec_parameters_free(&params);
@@ -1924,7 +1925,7 @@ struct CMPCVideoDecFilter::BounceSnapshot {
     }
 };
 
-std::shared_ptr<const CMPCVideoDecFilter::BounceSnapshot> CMPCVideoDecFilter::MakeBounceSnapshot()
+std::shared_ptr<const CMPCVideoDecFilter::BounceSnapshot> CMPCVideoDecFilter::MakeBounceSnapshot(const AVFrame* frame)
 {
     // Caller owns m_nativeSnapshotGate.
     auto snap = std::make_shared<BounceSnapshot>();
@@ -1937,11 +1938,25 @@ std::shared_ptr<const CMPCVideoDecFilter::BounceSnapshot> CMPCVideoDecFilter::Ma
     const auto* c = m_pAVCtx;
     snap->width = d.m_dwSurfaceWidth;
     snap->height = d.m_dwSurfaceHeight;
+    const bool observed = frame && frame->format == AV_PIX_FMT_D3D11 && frame->data[0] &&
+        frame->width == c->width && frame->height == c->height;
+    const bool interlaced = observed && (frame->flags & AV_FRAME_FLAG_INTERLACED);
+    const bool inferred = c->field_order == AV_FIELD_UNKNOWN && observed && !interlaced;
+    const auto* desc = av_pix_fmt_desc_get(c->sw_pix_fmt);
+    const char* scan = interlaced ? "interlaced frame" :
+        inferred ? "progressive frame" : c->field_order == AV_FIELD_PROGRESSIVE ?
+        "progressive" : c->field_order == AV_FIELD_UNKNOWN ? "unknown scan" : "field coded";
+    std::snprintf(snap->source, sizeof(snap->source), "%s / %s / %s / %s",
+        avcodec_get_name(c->codec_id), desc ? desc->name : "unknown pixels",
+        d.m_SurfaceFormat == DXGI_FORMAT_NV12 ? "D3D11 NV12 8-bit" :
+        d.m_SurfaceFormat == DXGI_FORMAT_P010 ? "D3D11 P010 10-bit" : "other D3D11 surface", scan);
     if (!d.m_pDevCtx || !snap->width || !snap->height) snap->reject = "D3D11 surface unavailable";
     else if (c->codec_id != AV_CODEC_ID_H264) snap->reject = "requires H.264";
     else if (d.m_SurfaceFormat != DXGI_FORMAT_NV12) snap->reject = "requires NV12";
-    else if (c->sw_pix_fmt != AV_PIX_FMT_YUV420P) snap->reject = "requires 8-bit 4:2:0";
-    else if (c->field_order != AV_FIELD_PROGRESSIVE) snap->reject = "progressive unconfirmed";
+    else if (c->sw_pix_fmt != AV_PIX_FMT_YUV420P && c->sw_pix_fmt != AV_PIX_FMT_NV12 &&
+             !(observed && c->sw_pix_fmt == AV_PIX_FMT_NONE)) snap->reject = "requires 8-bit 4:2:0";
+    else if (interlaced) snap->reject = "interlaced frame";
+    else if (c->field_order != AV_FIELD_PROGRESSIVE && !inferred) snap->reject = "progressive unconfirmed";
     else if (c->colorspace != AVCOL_SPC_BT709) snap->reject = "BT.709 unconfirmed";
     else if (c->color_range != AVCOL_RANGE_MPEG) snap->reject = "limited range unconfirmed";
     else if (!c->extradata || c->extradata_size < 7 || c->extradata[0] != 1) snap->reject = "invalid AVC config";
@@ -1950,7 +1965,11 @@ std::shared_ptr<const CMPCVideoDecFilter::BounceSnapshot> CMPCVideoDecFilter::Ma
         snap->params = avcodec_parameters_alloc();
         if (!snap->device || !snap->params || avcodec_parameters_from_context(snap->params, c) < 0)
             snap->reject = "snapshot allocation";
-        else snap->params->format = c->sw_pix_fmt;
+        else {
+            // Normalize only the private decoder descriptor. No pixel conversion.
+            snap->params->format = AV_PIX_FMT_YUV420P;
+            snap->params->field_order = AV_FIELD_PROGRESSIVE;
+        }
     }
     return snap;
 }
@@ -1990,6 +2009,8 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
             } else if (auto* stats = mpcnx::BounceScope::Current()) {
                 stats->usedSnapshot = true;
             }
+            if (auto* stats = mpcnx::BounceScope::Current())
+                std::memcpy(stats->source, snap->source, sizeof(stats->source));
             if (snap->reject) return mpcnx::BounceError(generation, snap->reject, E_NOINTERFACE);
             m_nativeSessionEpoch = snap->epoch;
             CComQIPtr<IMpcBounceTrack> track(m_pInput->GetConnected());
@@ -2046,7 +2067,11 @@ STDMETHODIMP CMPCVideoDecFilter::TickNativeBounce(ULONGLONG now, REFERENCE_TIME*
             StopNativeBounce();
             return VFW_E_WRONG_STATE;
         }
-        return m_nativeBounce->TickPlayback(now, pts);
+        // Redraw may synchronously dispatch Stop or replace the session.
+        // Pin its leases until the callback unwinds and reject stale results.
+        const auto session = m_nativeBounce;
+        const auto result = session->TickPlayback(now, pts);
+        return session == m_nativeBounce ? result : VFW_E_WRONG_STATE;
     }
 #endif
     return VFW_E_WRONG_STATE;
@@ -3958,7 +3983,7 @@ HRESULT CMPCVideoDecFilter::DecodeInternal(AVPacket *avpkt, REFERENCE_TIME rtSta
 			// Publish before that wait, scoped to an armed forward segment.
 			if (m_captureBounce.load()) {
 				try {
-					std::atomic_store(&m_bounceSnapshot, MakeBounceSnapshot());
+					std::atomic_store(&m_bounceSnapshot, MakeBounceSnapshot(frame));
 				} catch (...) {
 					std::atomic_store(&m_bounceSnapshot, std::shared_ptr<const BounceSnapshot>{});
 				}

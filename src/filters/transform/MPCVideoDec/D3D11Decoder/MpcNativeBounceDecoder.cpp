@@ -128,16 +128,21 @@ Window<D3D11Pool::Lease> MpcNativeBounceDecoder::DecodeAt(BounceMp4Reader& reade
         if (!source.packets.empty()) groupStart = source.packets.front().pts;
         // The first overlapping request shares 256 MiB and 32 slots with
         // at most 64 MiB / 8 cached frames. Check actual indexed VFR counts
-        // before allocating any GPU output. Retry after release on pressure.
+        // before allocating any GPU output. Limit retained frames before allocation.
+        auto output = request;
         if (withCache) {
+            // Keep the newest contiguous suffix. Decode all dependencies, then
+            // continue strictly below the lowest retained PTS on the next refill.
             const auto limit = (std::min)(std::size_t{24}, std::size_t{192 * 1024 * 1024} / charge_);
-            std::size_t count = 0;
-            for (const auto& item : group.expected) {
-                if (item.first >= request.lo && item.first < request.hi && ++count > limit)
-                    return W{WindowStatus::BudgetExceeded, {}};
+            if (!limit) return W{WindowStatus::BudgetExceeded, {}};
+            auto it = group.expected.lower_bound(request.hi);
+            for (std::size_t count = 0; count < limit && it != group.expected.begin(); ++count) {
+                --it;
+                if (it->first <= request.lo) break;
+                if (count + 1 == limit) output.lo = it->first;
             }
         }
-        return Decode(group, request, cancel);
+        return Decode(group, output, cancel);
     } catch (...) {
         return W{WindowStatus::DecodeError, {}};
     }

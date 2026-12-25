@@ -222,7 +222,7 @@ private:
 	// The application allocates this filter and the library constructs it.
 	// Keep the same layout even when the session type is incomplete.
 	struct BounceSnapshot;
-	std::shared_ptr<const BounceSnapshot> MakeBounceSnapshot();
+	std::shared_ptr<const BounceSnapshot> MakeBounceSnapshot(const AVFrame* frame = nullptr);
 	std::shared_ptr<const BounceSnapshot> m_bounceSnapshot;
 	std::atomic_bool m_captureBounce{false};
 	std::shared_ptr<mpcnx::NativeBounceSession> m_nativeBounce;
