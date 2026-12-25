@@ -219,13 +219,13 @@ private:
 	std::atomic<ULONGLONG> m_nativeSnapshotEpoch{0};
 	ULONGLONG m_nativeSessionEpoch = 0;
 	std::unique_ptr<CD3D11Decoder> m_pD3D11Decoder;
-#ifdef _LIB
+	// The application allocates this filter and the library constructs it.
+	// Keep the same layout even when the session type is incomplete.
 	struct BounceSnapshot;
 	std::shared_ptr<const BounceSnapshot> MakeBounceSnapshot();
 	std::shared_ptr<const BounceSnapshot> m_bounceSnapshot;
 	std::atomic_bool m_captureBounce{false};
-	std::unique_ptr<mpcnx::NativeBounceSession> m_nativeBounce;
-#endif
+	std::shared_ptr<mpcnx::NativeBounceSession> m_nativeBounce;
 
 	// === Private functions
 	void			Cleanup();

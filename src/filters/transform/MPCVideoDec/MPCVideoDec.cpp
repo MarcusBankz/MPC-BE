@@ -2022,7 +2022,7 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
                 (snap->params->extradata[4] & 3) + 1, snap->device, *snap->params,
                 snap->width, snap->height);
         }
-        auto session = std::make_unique<mpcnx::NativeBounceSession>(std::move(worker),
+        auto session = std::make_shared<mpcnx::NativeBounceSession>(std::move(worker),
             sink, a, b, generation, span, rate, slotLimit);
         if (m_nativeSessionEpoch != m_nativeSnapshotEpoch.load())
             return mpcnx::BounceError(generation, "snapshot changed", VFW_E_WRONG_STATE);
