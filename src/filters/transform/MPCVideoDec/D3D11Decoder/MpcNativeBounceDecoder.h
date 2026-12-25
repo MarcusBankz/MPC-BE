@@ -36,7 +36,7 @@ public:
     #ifdef _LIB
     // Worker-side bridge; no live graph delivery. Reader and codec stay on the same worker.
     Window<D3D11Pool::Lease> DecodeAt(BounceMp4Reader& reader, Tick mediaTime,
-        const WindowRequest& request, const std::atomic_bool& cancel);
+        const WindowRequest& request, const std::atomic_bool& cancel, Tick& groupStart);
     #endif
     // Creates a lease-backed sample; the graph coordinator owns delivery.
     static HRESULT CreateOutputSample(const Scheduled<D3D11Pool::Lease>& frame,
@@ -63,6 +63,8 @@ private:
     std::condition_variable wake_;
     std::atomic_bool cancel_{false};
     bool busy_ = false, queued_ = false, ready_ = false, failed_ = false;
+    ULONGLONG workMs_ = 0;
+    bool repeatedGroup_ = false;
     Tick target_ = 0;
     WindowRequest request_{};
     Result result_{WindowStatus::Cancelled, {}};
@@ -78,7 +80,7 @@ public:
     static constexpr HRESULT S_END = MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_ITF, 0x201);
     NativeBounceSession(std::unique_ptr<NativeBounceWorker> worker,
         IMpcBouncePresentation* sink, Tick a, Tick b, std::uint64_t generation,
-        Tick windowSpan, double rate);
+        Tick windowSpan, double rate, ULONGLONG slotLimit = 0);
     ~NativeBounceSession();
     NativeBounceSession(const NativeBounceSession&) = delete;
     NativeBounceSession& operator=(const NativeBounceSession&) = delete;
@@ -95,6 +97,7 @@ private:
     Tick a_, hi_, span_, clock_ = 0, last_, pending_ = -1;
     std::uint64_t generation_;
     double rate_;
+    ULONGLONG slotLimit_;
     // Fractional millisecond deadlines preserve source cadence across callbacks.
     double deadline_ = 0;
     ULONGLONG submittedAt_ = 0, requestedAt_ = 0, pendingAt_ = 0;

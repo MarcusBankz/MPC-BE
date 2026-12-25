@@ -1918,6 +1918,7 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
         std::unique_ptr<mpcnx::NativeBounceWorker> worker;
         CComQIPtr<IMpcBouncePresentation> sink;
         REFERENCE_TIME span = 0;
+        ULONGLONG slotLimit = 0;
         {
             // Do not block on the DirectShow receive lock. All decoder mutations
             // relevant to this snapshot serialize with the separate gate.
@@ -1961,6 +1962,8 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
             params->format = c->sw_pix_fmt;
             const auto charge = static_cast<ULONGLONG>(d.m_dwSurfaceWidth) * d.m_dwSurfaceHeight * 2;
             const auto slots = (std::min)(32ULL, 256ULL * 1024 * 1024 / charge);
+            slotLimit = slots;
+            if (auto* stats = mpcnx::BounceScope::Current()) stats->slots = slots;
             if (slots < 4) return mpcnx::BounceError(generation, "texture-budget", E_OUTOFMEMORY);
             // Leave room for the retained renderer frame and pending GPU fences.
             span = (std::min)(REFERENCE_TIME{10000000},
@@ -1972,7 +1975,7 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
                 d.m_dwSurfaceWidth, d.m_dwSurfaceHeight);
         }
         auto session = std::make_unique<mpcnx::NativeBounceSession>(std::move(worker),
-            sink, a, b, generation, span, rate);
+            sink, a, b, generation, span, rate, slotLimit);
         const auto hr = session->Begin();
         if (hr != S_OK) return mpcnx::BounceError(generation, "presenter-begin", hr);
         m_nativeBounce = std::move(session);
@@ -1988,6 +1991,7 @@ STDMETHODIMP CMPCVideoDecFilter::TickNativeBounce(ULONGLONG now, REFERENCE_TIME*
 #ifdef _LIB
     if (m_nativeBounce) {
         if (m_nativeSessionEpoch != m_nativeSnapshotEpoch.load()) {
+            if (auto* stats = mpcnx::BounceScope::Current()) stats->reason = "decoder reset";
             mpcnx::BounceTrace("[Bounce] native decoder snapshot invalidated\n");
             StopNativeBounce();
             return VFW_E_WRONG_STATE;

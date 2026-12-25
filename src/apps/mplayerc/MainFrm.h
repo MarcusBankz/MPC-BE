@@ -348,6 +348,9 @@ class CMainFrame : public CFrameWnd, public CDropTarget, public CDPI
 	BouncePath m_bouncePath = BouncePath::Waiting;
 	ULONGLONG m_bounceSampleStart = 0, m_bounceSampleCount = 0;
 	double m_bounceEventsPerSecond = -1;
+	mpcnx::BounceMetrics m_bounceMetrics;
+	bool m_bounceStatsValid = false, m_bounceRetried = false;
+	void UpdateBounceStatistics();
 	void SampleBounce(BouncePath path, ULONGLONG now, bool event);
 	BouncePhase m_bouncePhase = BouncePhase::Forward;
 	REFERENCE_TIME m_bounceCursor = 0, m_bounceFrame = 0;

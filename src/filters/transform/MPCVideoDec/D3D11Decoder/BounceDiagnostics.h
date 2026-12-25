@@ -1,8 +1,31 @@
 #pragma once
 #include <windows.h>
 #include <cstdio>
+#include <cstring>
 
 namespace mpcnx {
+// One snapshot per player. The internal decoder and host run the control
+// calls on the same thread. The worker publishes data only via its mailbox.
+struct BounceMetrics {
+    ULONGLONG slots = 0, queued = 0, windows = 0, stalls = 0;
+    ULONGLONG refillMs = 0, maxRefillMs = 0, maxWaitMs = 0;
+    ULONGLONG ackMs = 0, maxAckMs = 0, acknowledgements = 0;
+    ULONGLONG repeatedGroups = 0, retries = 0;
+    const char* reason = nullptr;
+    bool waiting = false, cacheMiss = false;
+};
+
+class BounceScope {
+    static inline thread_local BounceMetrics* current_ = nullptr;
+    BounceMetrics* previous_;
+public:
+    explicit BounceScope(BounceMetrics& metrics) noexcept : previous_(current_) { current_ = &metrics; }
+    ~BounceScope() { current_ = previous_; }
+    BounceScope(const BounceScope&) = delete;
+    BounceScope& operator=(const BounceScope&) = delete;
+    static BounceMetrics* Current() noexcept { return current_; }
+};
+
 // Enable before launching the player. No filenames or persistent log files.
 inline bool BounceTraceEnabled() noexcept
 {
@@ -24,6 +47,9 @@ inline void BounceTrace(const char* format, Args... args) noexcept
 
 inline HRESULT BounceError(ULONGLONG generation, const char* stage, HRESULT hr) noexcept
 {
+    if (auto* metrics = BounceScope::Current()) {
+        if (!metrics->reason) metrics->reason = stage;
+    }
     BounceTrace("[Bounce] generation=%llu stage=%s hr=0x%08lX\n",
         generation, stage, static_cast<unsigned long>(hr));
     return hr;

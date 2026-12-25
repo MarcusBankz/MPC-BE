@@ -85,7 +85,7 @@ Window<D3D11Pool::Lease> MpcNativeBounceDecoder::Decode(const IndexedGop& group,
  
 #ifdef _LIB
 Window<D3D11Pool::Lease> MpcNativeBounceDecoder::DecodeAt(BounceMp4Reader& reader,
-    Tick mediaTime, const WindowRequest& request, const std::atomic_bool& cancel)
+    Tick mediaTime, const WindowRequest& request, const std::atomic_bool& cancel, Tick& groupStart)
 {
     using W = Window<D3D11Pool::Lease>;
     if (cancel.load()) return W{WindowStatus::Cancelled, {}};
@@ -125,6 +125,7 @@ Window<D3D11Pool::Lease> MpcNativeBounceDecoder::DecodeAt(BounceMp4Reader& reade
             owners.push_back(std::move(p));
             std::vector<unsigned char>().swap(item.bytes);
         }
+        if (!source.packets.empty()) groupStart = source.packets.front().pts;
         return Decode(group, request, cancel);
     } catch (...) {
         return W{WindowStatus::DecodeError, {}};
@@ -149,6 +150,7 @@ NativeBounceWorker::NativeBounceWorker(const wchar_t* path, unsigned track,
             BounceMp4Reader reader(file.c_str(), track, nalLength);
             if (!reader.Ready()) throw std::runtime_error("unsupported Bounce MP4");
             MpcNativeBounceDecoder decoder(retained.get(), *params, width, height);
+            Tick previousGroup = -1;
             for (;;) {
                 Tick target;
                 WindowRequest request;
@@ -158,10 +160,16 @@ NativeBounceWorker::NativeBounceWorker(const wchar_t* path, unsigned track,
                     if (cancel_.load()) break;
                     target = target_; request = request_; queued_ = false;
                 }
-                auto result = decoder.DecodeAt(reader, target, request, cancel_);
+                Tick groupStart = -1;
+                const auto started = GetTickCount64();
+                auto result = decoder.DecodeAt(reader, target, request, cancel_, groupStart);
+                const auto elapsed = GetTickCount64() - started;
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
                     if (cancel_.load()) break;
+                    workMs_ = elapsed;
+                    repeatedGroup_ = groupStart >= 0 && groupStart == previousGroup;
+                    previousGroup = groupStart;
                     result_ = std::move(result);
                     ready_ = true;
                 }
@@ -201,6 +209,8 @@ bool NativeBounceWorker::Request(Tick target, const WindowRequest& request)
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (cancel_.load() || failed_ || busy_) return false;
+        workMs_ = 0;
+        repeatedGroup_ = false;
         target_ = target; request_ = request;
         busy_ = queued_ = true;
     }
@@ -215,6 +225,11 @@ bool NativeBounceWorker::Poll(Result& result)
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (cancel_.load() || !ready_) return false;
+        if (auto* stats = BounceScope::Current()) {
+            stats->refillMs = workMs_;
+            if (workMs_ > stats->maxRefillMs) stats->maxRefillMs = workMs_;
+            if (repeatedGroup_) ++stats->repeatedGroups;
+        }
         local = std::move(result_);
         ready_ = busy_ = false;
     }
@@ -224,9 +239,9 @@ bool NativeBounceWorker::Poll(Result& result)
 
 NativeBounceSession::NativeBounceSession(std::unique_ptr<NativeBounceWorker> worker,
     IMpcBouncePresentation* sink, Tick a, Tick b, std::uint64_t generation,
-    Tick windowSpan, double rate)
+    Tick windowSpan, double rate, ULONGLONG slotLimit)
     : worker_(std::move(worker)), sink_(sink), a_(a), hi_(b), span_(windowSpan),
-      last_(b), generation_(generation), rate_(rate)
+      last_(b), generation_(generation), rate_(rate), slotLimit_(slotLimit)
 {
     if (!worker_ || !sink_ || a < 0 || b <= a || !generation ||
         windowSpan <= 0 || windowSpan > 10000000 || !(rate >= 0.125 && rate <= 8.0))
@@ -295,6 +310,16 @@ HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
     if (!active_) return VFW_E_WRONG_STATE;
     if (ended_) return S_END;
     try {
+        auto* stats = BounceScope::Current();
+        // Leave two slots for presentation and fences plus the normal
+        // half-pool request. Start refilling sooner on larger pools.
+        const auto remaining = frames_.size() - index_;
+        const auto spare = slotLimit_ >= 4 ? slotLimit_ / 2 - 2 : 0;
+        if (!waiting_ && hi_ > a_ && remaining && index_ &&
+                (remaining <= spare || remaining <= frames_.size() / 2)) {
+            const HRESULT hr = RequestWindow(now);
+            if (FAILED(hr)) return hr;
+        }
         bool acknowledged = false;
         if (pending_ >= 0) {
             const HRESULT hr = sink_->PollBounce(generation_, pending_);
@@ -302,16 +327,15 @@ HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
                 return now - pendingAt_ > 500 ? Fail(BounceError(generation_, "ack-timeout", E_FAIL)) : S_FALSE;
             }
             if (hr != S_OK) return Fail(BounceError(generation_, "renderer-poll", hr));
+            if (stats) {
+                stats->ackMs = now - pendingAt_;
+                if (stats->ackMs > stats->maxAckMs) stats->maxAckMs = stats->ackMs;
+                ++stats->acknowledgements;
+            }
             last_ = pending_;
             pending_ = -1;
             *acknowledgedPts = last_;
             acknowledged = true;
-        }
-        // One mailbox, one shared pool. Start the next earlier window once
-        // at least half the current leases have left the queue.
-        if (!waiting_ && hi_ > a_ && index_ < frames_.size() && index_ >= (frames_.size() + 1) / 2) {
-            const HRESULT hr = RequestWindow(now);
-            if (FAILED(hr)) return hr;
         }
         const HRESULT idle = acknowledged ? S_OK : S_FALSE;
         if (index_ >= frames_.size()) {
@@ -328,14 +352,21 @@ HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
                 if (!blocked_) {
                     blocked_ = true;
                     blockedAt_ = prefetched_ ? now : requestedAt_;
-                    if (prefetched_) ++stalls_;
+                    if (clock_ != 0) ++stalls_;
+                    if (stats) {
+                        stats->waiting = true;
+                        stats->stalls = stalls_;
+                    }
                 }
+                if (stats && now - blockedAt_ > stats->maxWaitMs) stats->maxWaitMs = now - blockedAt_;
                 return now - blockedAt_ > 2000 ? Fail(BounceError(generation_, "window-timeout", E_FAIL)) : idle;
             }
             waiting_ = false;
+            if (stats) stats->waiting = false;
             if (prefetched_ && result.status == WindowStatus::BudgetExceeded) {
                 // Dense VFR output may exceed spare slots. Retry once with the
                 // old queue drained, without advancing the exclusive boundary.
+                if (stats) ++stats->retries;
                 blocked_ = false;
                 const HRESULT hr = RequestWindow(now);
                 return FAILED(hr) ? hr : idle;
@@ -353,6 +384,11 @@ HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
             refillMs_ += elapsed;
             if (elapsed > longestRefillMs_) longestRefillMs_ = elapsed;
             frames_ = std::move(result.frames);
+            if (stats) {
+                stats->windows = windows_;
+                if (longestRefillMs_ > stats->maxWaitMs) stats->maxWaitMs = longestRefillMs_;
+                stats->queued = frames_.size();
+            }
         }
         // Schedule the next descending source PTS, including across GOPs.
         // A completed redraw may share this tick with one new submission.
@@ -376,6 +412,7 @@ HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
             return S_END;
         }
         auto frame = std::move(frames_[index_++]);
+        if (stats) stats->queued = frames_.size() - index_;
         if (frame.pts < a_ || frame.pts >= last_ || frame.duration <= 0)
             return Fail(BounceError(generation_, "frame-order-or-duration", E_FAIL));
         const auto duration = static_cast<Tick>(frame.duration / rate_);

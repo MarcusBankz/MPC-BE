@@ -3640,6 +3640,10 @@ void CMainFrame::OnTimer(UINT_PTR nIDEvent)
 		case TIMER_STATS:
 			UpdateTitle();
 			if (m_wndStatsBar.IsWindowVisible()) {
+				UpdateBounceStatistics();
+				// Forward renderer counters freeze during reverse. Avoid polling
+				// the paused graph (including blocking quality queries).
+				if (m_bouncePhase == BouncePhase::Stepping) break;
 				if (m_pQP) {
 					CString rate;
 					rate.Format(L" (%sx)", Rate2String(m_PlaybackRate));
@@ -14642,9 +14646,17 @@ void CMainFrame::OpenSetupInfoBar()
 			filled = true;
 		}
 
-		if (filled) {
-			RecalcLayout();
+		if (!filled) {
+			CString title;
+			m_wndInfoBar.GetLine(ResStr(IDS_INFOBAR_TITLE), title);
+			if (title.IsEmpty()) {
+				const CString path = GetCurFileName();
+				title = !path.IsEmpty() && !::PathIsURLW(path) ? GetFileName(path) : CString();
+				if (title.IsEmpty()) title = L"No title metadata";
+				m_wndInfoBar.SetLine(ResStr(IDS_INFOBAR_TITLE), title);
+			}
 		}
+		RecalcLayout();
 	}
 	else if (GetPlaybackMode() == PM_DVD) {
 		CString info('-');
@@ -14655,6 +14667,66 @@ void CMainFrame::OpenSetupInfoBar()
 		m_wndInfoBar.SetLine(ResStr(IDS_INFOBAR_SUBTITLES), info);
 		RecalcLayout();
 	}
+}
+
+void CMainFrame::UpdateBounceStatistics()
+{
+	const wchar_t* labels[] = { L"Bounce", L"Delivery", L"Ack gap", L"GPU queue",
+		L"Refill", L"Waits", L"Fallback" };
+	CString old;
+	m_wndStatsBar.GetLine(labels[0], old);
+	if (!AfxGetAppSettings().abBounce || !m_bounceStatsValid || GetPlaybackMode() != PM_FILE) {
+		if (!old.IsEmpty()) {
+			for (auto label : labels) m_wndStatsBar.RemoveLine(label);
+			RecalcLayout();
+		}
+		return;
+	}
+
+	const bool live = m_bouncePhase == BouncePhase::Stepping;
+	const auto& metrics = m_bounceMetrics;
+	const wchar_t* path = L"Starting";
+	const wchar_t* unit = L"";
+	switch (m_bouncePath) {
+	case BouncePath::Native: path = L"GPU"; unit = L"acks/s"; break;
+	case BouncePath::Cache: path = L"Cache"; unit = L"requests/s"; break;
+	case BouncePath::Seek: path = L"Seek"; unit = L"seeks/s"; break;
+	default: break;
+	}
+	CString line;
+	line.Format(L"%s %s  %.2fx", live ? L"Reverse" : L"Last reverse", path, m_nativeBounceRate);
+	m_wndStatsBar.SetLine(labels[0], line);
+	line = live ? L"Sampling" : L"Short sample";
+	if (m_bounceEventsPerSecond >= 0) line.Format(L"%.1f %s", m_bounceEventsPerSecond, unit);
+	if (m_bounceFrame > 0) line.AppendFormat(L"  ~%.1f fps target", 10000000.0 * m_nativeBounceRate / m_bounceFrame);
+	m_wndStatsBar.SetLine(labels[1], line);
+	line = L"-";
+	if (m_bounceAcks.count > 1) {
+		const auto median = m_bounceAcks.Percentile(50);
+		line.Format(L"Median %u%s ms, max %llu ms", median, median == 250 ? L"+" : L"", m_bounceAcks.maxGap);
+	}
+	m_wndStatsBar.SetLine(labels[2], line);
+
+	line = L"-";
+	if (live && metrics.slots && m_bouncePath == BouncePath::Native)
+		line.Format(L"%llu queued, %llu slot limit%s", metrics.queued, metrics.slots, metrics.waiting ? L" (waiting)" : L"");
+	m_wndStatsBar.SetLine(labels[3], line);
+	line = L"-";
+	if (metrics.windows)
+		line.Format(L"%llu ms, max %llu ms, %llu GOP repeats", metrics.refillMs, metrics.maxRefillMs, metrics.repeatedGroups);
+	m_wndStatsBar.SetLine(labels[4], line);
+	line = L"-";
+	if (metrics.windows || metrics.waiting) {
+		line.Format(L"%llu waits, max %llu ms", metrics.stalls, metrics.maxWaitMs);
+		if (metrics.acknowledgements) line.AppendFormat(L", ack max %llu ms", metrics.maxAckMs);
+		if (metrics.retries) line.AppendFormat(L", %llu retries", metrics.retries);
+	}
+	m_wndStatsBar.SetLine(labels[5], line);
+	line = L"None";
+	if (metrics.reason) line.Format(L"%hs", metrics.reason);
+	if (metrics.cacheMiss) line += L" / cache miss";
+	m_wndStatsBar.SetLine(labels[6], line);
+	if (old.IsEmpty()) RecalcLayout();
 }
 
 void CMainFrame::OpenSetupStatsBar()
@@ -17485,7 +17557,7 @@ void CMainFrame::ShowControls(int nCS, bool fSave)
 
 	auto& s = AfxGetAppSettings();
 	// Compact toolbar provides its own timeline. Preserve standalone seek when toolbar is hidden.
-	if (s.bUseDarkTheme && (nCS & CS_TOOLBAR)) nCS &= ~(CS_SEEKBAR | CS_STATUSBAR);
+	if (s.bUseDarkTheme && (nCS & CS_TOOLBAR)) nCS &= ~CS_SEEKBAR;
 	int nCSprev = s.nCS;
 	int hbefore = 0, hafter = 0;
 
@@ -19060,6 +19132,7 @@ bool CMainFrame::DisplayChange()
 
 void CMainFrame::CloseMedia(BOOL bNextIsOpened/* = FALSE*/)
 {
+	m_bounceStatsValid = false;
 	ResetBounce(false);
 	if (m_eMediaLoadState == MLS_CLOSING || m_eMediaLoadState == MLS_CLOSED) {
 		return;
@@ -23218,13 +23291,21 @@ HRESULT CMainFrame::SetFilePlaybackRate(double rate)
 	m_bounceAnchor = m_bounceCursor;
 	m_bounceTick = m_bouncePendingSince = GetTickCount64();
 	m_nativeBounceRate = rate;
+	const auto prior = m_bounceMetrics;
 	SampleBounce(BouncePath::Waiting, m_bounceTick, false);
+	if (m_nativeBounceTried) m_bounceMetrics = prior;
 	mpcnx::BounceTrace("[Bounce] reverse rate=%.3f cursor=%lld\n", rate, m_bounceCursor);
 	return S_OK;
 }
 
 void CMainFrame::SampleBounce(BouncePath path, ULONGLONG now, bool event)
 {
+	if (path == BouncePath::Waiting) {
+		m_bounceStatsValid = true;
+		m_bounceRetried = false;
+		m_bounceMetrics = {};
+		m_bounceAcks = {};
+	}
 	if (path == BouncePath::Waiting || m_bouncePath != path) {
 		m_bouncePath = path;
 		m_bounceSampleStart = now;
@@ -23324,7 +23405,6 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 		if (m_PlaybackRate <= 0 || FAILED(m_pMC->Pause())) return false;
 		m_bouncePhase = BouncePhase::Stepping;
 		SampleBounce(BouncePath::Waiting, now, false);
-        m_bounceAcks = {};
         m_bounceCacheRequests = m_bounceSeeks = 0;
         m_nativeBounceRate = m_PlaybackRate;
         mpcnx::BounceTrace("[Bounce] reverse a=%lld b=%lld rate=%.3f cache_range=%d franky=%d\n",
@@ -23347,6 +23427,7 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 	OAFilterState state = State_Stopped;
 	const auto hr = m_pMC->GetState(0, &state);
 	if (hr == S_OK && state == State_Paused) {
+        mpcnx::BounceScope scope(m_bounceMetrics);
         if (!m_nativeBounceTried) {
             m_nativeBounceTried = true;
             m_nativeBounceA = a; m_nativeBounceB = b;
@@ -23367,13 +23448,24 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
                             m_nativeBounceGeneration);
                         m_nativeBounceControl = control;
                     } else {
+                        // A busy snapshot gate is transient. Retry once on the
+                        // next timer tick without blocking or discarding cache.
+                        if (!m_bounceRetried && m_bounceMetrics.reason &&
+                                std::strcmp(m_bounceMetrics.reason, "snapshot-busy") == 0) {
+                            m_bounceRetried = true;
+                            m_nativeBounceTried = false;
+                            m_bounceMetrics.reason = nullptr;
+                            return true;
+                        }
                         mpcnx::BounceError(m_nativeBounceGeneration, "native-start", start);
                     }
                     m_bounceTick = now;
                 } else {
+                    m_bounceMetrics.reason = "decoder control missing";
                     mpcnx::BounceTrace("[Bounce] native unavailable: decoder control missing\n");
                 }
             } else {
+                m_bounceMetrics.reason = "requires Franky presenter";
                 mpcnx::BounceTrace("[Bounce] native unavailable: requires Franky presenter\n");
             }
         }
@@ -23382,7 +23474,7 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
             const auto native = m_nativeBounceControl->TickNativeBounce(now, &pts);
             SampleBounce(BouncePath::Native, now, native == S_OK);
             if (pts >= a && pts <= m_bounceCursor) m_bounceCursor = pts;
-            if (native == S_OK && mpcnx::BounceTraceEnabled()) {
+            if (native == S_OK) {
                 if (!m_bounceAcks.count)
                     mpcnx::BounceTrace("[Bounce] first native acknowledgement generation=%llu pts=%lld\n",
                         m_nativeBounceGeneration, pts);
@@ -23433,8 +23525,13 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 			}
 			// A long range can outlive the rolling cache. Seek from the same
 			// media time, without restarting the reverse leg or counting a pass.
-			if (m_bounceCursor > a)
+			if (m_bounceCursor > a) {
+				// The cache excludes A. Hold the last cached frame for its
+				// final interval instead of flushing the graph twice near A.
+				if (m_bounceCacheRequests && m_bounceCursor - a <= m_bounceFrame) return true;
+				m_bounceMetrics.cacheMiss = true;
 				mpcnx::BounceTrace("[Bounce] cache unavailable target=%lld\n", m_bounceCursor);
+			}
 			ReleaseBounceCache();
 			m_bounceTick = now;
 		} else {
