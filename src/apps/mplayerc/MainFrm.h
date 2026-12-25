@@ -355,6 +355,9 @@ class CMainFrame : public CFrameWnd, public CDropTarget, public CDPI
 	bool m_nativeBounceTried = false;
 	REFERENCE_TIME m_nativeBounceA = -1, m_nativeBounceB = -1;
 	double m_nativeBounceRate = 0;
+	double m_bounceGraphRate = 1.0;
+	REFERENCE_TIME m_bounceAnchor = 0;
+	HRESULT SetFilePlaybackRate(double rate);
 	void StopNativeBounce();
 	void ReleaseBounceCache();
 	bool UpdateBounce(REFERENCE_TIME position, bool eof = false);

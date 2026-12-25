@@ -236,8 +236,8 @@ NativeBounceSession::NativeBounceSession(std::unique_ptr<NativeBounceWorker> wor
 NativeBounceSession::~NativeBounceSession()
 {
     mpcnx::BounceTrace("[Bounce] generation=%llu windows=%llu retained_frames=%llu "
-        "window_wait_ms=%llu max_window_wait_ms=%llu last_pts=%lld\n",
-        static_cast<ULONGLONG>(generation_), windows_, decoded_, refillMs_, longestRefillMs_, last_);
+        "demand_wait_ms=%llu max_demand_wait_ms=%llu last_pts=%lld overlaps=%llu stalls=%llu\n",
+        static_cast<ULONGLONG>(generation_), windows_, decoded_, refillMs_, longestRefillMs_, last_, overlapped_, stalls_);
     Cancel();
 }
 
@@ -281,6 +281,8 @@ HRESULT NativeBounceSession::RequestWindow(ULONGLONG now)
     request_ = {hi_ - (std::min)(hi_ - a_, span_), hi_, generation_,
                 512, 64ULL * 1024 * 1024};
     if (!worker_->Request(hi_ - 1, request_)) return Fail(BounceError(generation_, "worker-request", E_FAIL));
+    prefetched_ = index_ < frames_.size();
+    if (prefetched_) ++overlapped_;
     requestedAt_ = now;
     waiting_ = true;
     return S_FALSE;
@@ -293,6 +295,7 @@ HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
     if (!active_) return VFW_E_WRONG_STATE;
     if (ended_) return S_END;
     try {
+        bool acknowledged = false;
         if (pending_ >= 0) {
             const HRESULT hr = sink_->PollBounce(generation_, pending_);
             if (hr == S_FALSE) {
@@ -302,29 +305,75 @@ HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
             last_ = pending_;
             pending_ = -1;
             *acknowledgedPts = last_;
-            return S_OK;
+            acknowledged = true;
         }
-        if (now < due_) return S_FALSE;
+        // One mailbox, one shared pool. Start the next earlier window once
+        // at least half the current leases have left the queue.
+        if (!waiting_ && hi_ > a_ && index_ < frames_.size() && index_ >= (frames_.size() + 1) / 2) {
+            const HRESULT hr = RequestWindow(now);
+            if (FAILED(hr)) return hr;
+        }
+        const HRESULT idle = acknowledged ? S_OK : S_FALSE;
         if (index_ >= frames_.size()) {
             frames_.clear();
             index_ = 0;
-            if (!waiting_) return RequestWindow(now);
+            if (!waiting_) {
+                const HRESULT hr = RequestWindow(now);
+                return FAILED(hr) ? hr : idle;
+            }
             NativeBounceWorker::Result result;
-            if (!worker_->Poll(result))
-                return now - requestedAt_ > 2000 ? Fail(BounceError(generation_, "window-timeout", E_FAIL)) : S_FALSE;
+            if (!worker_->Poll(result)) {
+                // Slow playback may have queued a window seconds in advance.
+                // Only time out after its consumer actually needs it.
+                if (!blocked_) {
+                    blocked_ = true;
+                    blockedAt_ = prefetched_ ? now : requestedAt_;
+                    if (prefetched_) ++stalls_;
+                }
+                return now - blockedAt_ > 2000 ? Fail(BounceError(generation_, "window-timeout", E_FAIL)) : idle;
+            }
             waiting_ = false;
+            if (prefetched_ && result.status == WindowStatus::BudgetExceeded) {
+                // Dense VFR output may exceed spare slots. Retry once with the
+                // old queue drained, without advancing the exclusive boundary.
+                blocked_ = false;
+                const HRESULT hr = RequestWindow(now);
+                return FAILED(hr) ? hr : idle;
+            }
             if (!seal(result, request_)) return Fail(BounceError(generation_, "decode-or-seal", E_FAIL));
             // seal orders descending PTS. The lowest actual timestamp becomes
             // the exclusive upper limit of the next dependency window.
             if (result.frames.front().pts >= last_ ||
                 result.frames.back().pts >= hi_) return Fail(BounceError(generation_, "window-order", E_FAIL));
             hi_ = result.frames.back().pts;
-            const auto elapsed = now - requestedAt_;
+            const auto elapsed = blocked_ ? now - blockedAt_ : (prefetched_ ? 0ULL : now - requestedAt_);
+            blocked_ = false;
             ++windows_;
             decoded_ += result.frames.size();
             refillMs_ += elapsed;
             if (elapsed > longestRefillMs_) longestRefillMs_ = elapsed;
             frames_ = std::move(result.frames);
+        }
+        // Schedule the next descending source PTS, including across GOPs.
+        // A completed redraw may share this tick with one new submission.
+        const Tick next = frames_[index_].pts;
+        if (next < a_ || next >= last_) return Fail(BounceError(generation_, "next-pts", E_FAIL));
+        double target = double(now);
+        if (clock_ != 0) {
+            const double gap = double(last_ - next) / (rate_ * 10000.0);
+            target = deadline_ + gap;
+            // Limit catch-up after delayed callbacks without accumulating
+            // ordinary timer rounding error on every frame.
+            const double earliest = double(submittedAt_) + gap * 0.5;
+            if (double(now) < target || double(now) < earliest) return idle;
+            if (double(now) - target > gap) target = double(now);
+        }
+        // PerformABRepeat seeks to A on return. Let forward playback own
+        // that exact frame instead of presenting it twice at the turn.
+        if (next == a_) {
+            if (acknowledged) return idle;
+            ended_ = true;
+            return S_END;
         }
         auto frame = std::move(frames_[index_++]);
         if (frame.pts < a_ || frame.pts >= last_ || frame.duration <= 0)
@@ -341,11 +390,12 @@ HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
         const HRESULT submit = sink_->SubmitBounce(generation_, sample, pts);
         if (submit != S_OK && submit != S_FALSE) return Fail(BounceError(generation_, "submit", submit));
         clock_ = scheduled.stop;
-        due_ = now + static_cast<ULONGLONG>((std::max)(Tick{1}, duration / 10000));
+        deadline_ = target;
+        submittedAt_ = now;
         if (submit == S_FALSE) {
             pending_ = pts;
             pendingAt_ = now;
-            return S_FALSE;
+            return idle;
         }
         last_ = pts;
         *acknowledgedPts = last_;

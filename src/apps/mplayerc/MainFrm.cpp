@@ -4726,7 +4726,7 @@ bool CMainFrame::CancelLeftLongPressSpeed(bool bRestoreRate)
 		HRESULT hr = E_FAIL;
 		if (GetPlaybackMode() == PM_FILE) {
 			if (m_pMS) {
-				hr = m_pMS->SetRate(m_leftLongPressSpeedPreviousRate);
+				hr = SetFilePlaybackRate(m_leftLongPressSpeedPreviousRate);
 			}
 		} else if (GetPlaybackMode() == PM_DVD) {
 			if (m_pDVDC) {
@@ -9801,7 +9801,7 @@ void CMainFrame::OnUpdateGoto(CCmdUI* pCmdUI)
 
 void CMainFrame::SetPlayingRate(double rate)
 {
-	ResetBounce();
+	if (m_bouncePhase == BouncePhase::Forward) ResetBounce();
 	if (m_eMediaLoadState != MLS_LOADED || m_bIsLiveOnline) {
 		return;
 	}
@@ -9810,15 +9810,16 @@ void CMainFrame::SetPlayingRate(double rate)
 
 	if (GetPlaybackMode() == PM_FILE) {
 		if (rate < 0.125) {
+			if (m_bouncePhase == BouncePhase::Stepping) ResetBounce(false);
 			if (GetMediaState() != State_Paused) {
 				SendMessageW(WM_COMMAND, ID_PLAY_PAUSE);
 			}
 			return;
 		} else {
-			if (GetMediaState() != State_Running) {
+			if (m_bouncePhase != BouncePhase::Stepping && GetMediaState() != State_Running) {
 				SendMessageW(WM_COMMAND, ID_PLAY_PLAY);
 			}
-			hr = m_pMS->SetRate(rate);
+			hr = SetFilePlaybackRate(rate);
 		}
 	} else if (GetPlaybackMode() == PM_DVD) {
 		if (GetMediaState() != State_Running) {
@@ -9843,7 +9844,7 @@ void CMainFrame::SetPlayingRate(double rate)
 
 void CMainFrame::OnPlayChangeRate(UINT nID)
 {
-	ResetBounce();
+	if (m_bouncePhase == BouncePhase::Forward) ResetBounce();
 	if (m_eMediaLoadState != MLS_LOADED || m_bIsLiveOnline) {
 		return;
 	}
@@ -9862,7 +9863,7 @@ void CMainFrame::OnPlayChangeRate(UINT nID)
 		} else if (nID == ID_PLAY_DECRATE) {
 			PlaybackRate = GetPreviousRate(m_PlaybackRate, s.nSpeedStep);
 		}
-		hr = m_pMS->SetRate(PlaybackRate);
+		hr = SetFilePlaybackRate(PlaybackRate);
 	}
 	else if (GetPlaybackMode() == PM_DVD) {
 		if (nID == ID_PLAY_INCRATE) {
@@ -9915,7 +9916,7 @@ void CMainFrame::OnUpdatePlayChangeRate(CCmdUI* pCmdUI)
 
 void CMainFrame::OnPlayResetRate()
 {
-	ResetBounce();
+	if (m_bouncePhase == BouncePhase::Forward) ResetBounce();
 	if (m_eMediaLoadState != MLS_LOADED) {
 		return;
 	}
@@ -9924,7 +9925,7 @@ void CMainFrame::OnPlayResetRate()
 		HRESULT hr = E_FAIL;
 
 		if (GetPlaybackMode() == PM_FILE) {
-			hr = m_pMS->SetRate(1.0);
+			hr = SetFilePlaybackRate(1.0);
 		} else if (GetPlaybackMode() == PM_DVD) {
 			hr = m_pDVDC->PlayForwards(1.0, DVD_CMD_FLAG_Block, nullptr);
 		}
@@ -9942,13 +9943,13 @@ void CMainFrame::OnPlayResetRate()
 
 void CMainFrame::OnPlayResetLastRate()
 {
-	ResetBounce();
+	if (m_bouncePhase == BouncePhase::Forward) ResetBounce();
 	if (m_eMediaLoadState != MLS_LOADED || GetPlaybackMode() != PM_FILE || m_bIsLiveOnline || !m_pMS) return;
 	if (m_PlaybackRate != 1.0) {
 		const double previous = m_PlaybackRate;
 		OnPlayResetRate();
 		if (m_PlaybackRate == 1.0) m_lastNonDefaultRate = previous;
-	} else if (m_lastNonDefaultRate != 1.0 && SUCCEEDED(m_pMS->SetRate(m_lastNonDefaultRate))) {
+	} else if (m_lastNonDefaultRate != 1.0 && SUCCEEDED(SetFilePlaybackRate(m_lastNonDefaultRate))) {
 		m_PlaybackRate = m_lastNonDefaultRate;
 		CString msg;
 		msg.Format(ResStr(IDS_OSD_SPEED), Rate2String(m_PlaybackRate));
@@ -23187,14 +23188,33 @@ void CMainFrame::OnABRepeat(UINT nID)
 	m_wndSeekBar.Invalidate(); m_wndToolBar.Invalidate(FALSE);
 }
 
+// The reverse scheduler owns the rate while the graph is paused. Changing
+// DirectShow rate here would invalidate the renderer segment and its cache.
+HRESULT CMainFrame::SetFilePlaybackRate(double rate)
+{
+	if (!m_pMS) return E_POINTER;
+	if (m_bouncePhase != BouncePhase::Stepping) return m_pMS->SetRate(rate);
+	if (!(rate >= 0.125 && rate <= MAXRATE)) return E_INVALIDARG;
+	if (rate == m_PlaybackRate) return S_OK;
+
+	// A native session has a fixed rate. Restart at the last acknowledged
+	// timestamp (exclusive), keeping the original A/B markers and pass count.
+	if (m_nativeBounceControl && m_bounceCursor > m_abRepeatPositionA) {
+		StopNativeBounce();
+		m_nativeBounceTried = false;
+	}
+	m_bounceAnchor = m_bounceCursor;
+	m_bounceTick = m_bouncePendingSince = GetTickCount64();
+	m_nativeBounceRate = rate;
+	mpcnx::BounceTrace("[Bounce] reverse rate=%.3f cursor=%lld\n", rate, m_bounceCursor);
+	return S_OK;
+}
+
 void CMainFrame::ReleaseBounceCache()
 {
 	if (m_captureA < 0) return;
 	m_captureA = m_captureB = -1;
 	if (m_pCAP) m_pCAP->SetBounceRange(0, 0);
-	if (m_bouncePhase == BouncePhase::Stepping) {
-		SetTimer(TIMER_STREAMPOSPOLLER, 40, nullptr);
-	}
 }
 
 void CMainFrame::StopNativeBounce()
@@ -23202,8 +23222,6 @@ void CMainFrame::StopNativeBounce()
     if (m_nativeBounceControl) {
         m_nativeBounceControl->StopNativeBounce();
         m_nativeBounceControl.Release();
-        if (m_bouncePhase == BouncePhase::Stepping)
-            SetTimer(TIMER_STREAMPOSPOLLER, 40, nullptr);
     }
 }
 
@@ -23222,6 +23240,14 @@ void CMainFrame::ResetBounce(bool resume)
 	ReleaseBounceCache();
 	const bool stepping = m_bouncePhase == BouncePhase::Stepping;
 	m_bouncePhase = BouncePhase::Forward;
+	if (stepping) SetTimer(TIMER_STREAMPOSPOLLER, 40, nullptr);
+	if (stepping && m_bounceGraphRate != m_PlaybackRate && m_pMS && m_eMediaLoadState == MLS_LOADED) {
+		const HRESULT hr = m_pMS->SetRate(m_PlaybackRate);
+		if (FAILED(hr)) {
+			m_PlaybackRate = m_bounceGraphRate;
+			mpcnx::BounceError(m_nativeBounceGeneration, "restore-forward-rate", hr);
+		}
+	}
 	if (resume && stepping && m_pMC) m_pMC->Run();
 }
 
@@ -23263,8 +23289,11 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
         m_nativeBounceRate = m_PlaybackRate;
         mpcnx::BounceTrace("[Bounce] reverse a=%lld b=%lld rate=%.3f cache_range=%d franky=%d\n",
             a, b, m_PlaybackRate, int(m_captureA >= 0), int(m_clsidCAP == CLSID_FrankyAllocatorPresenter));
-		if (m_captureA >= 0) SetTimer(TIMER_STREAMPOSPOLLER, 10, nullptr);
-		m_bounceCursor = b;
+		m_bounceGraphRate = m_PlaybackRate;
+		// Keep one timer across native, cache and seek transitions. ResetBounce
+		// restores the forward interval when the reverse leg ends.
+		SetTimer(TIMER_STREAMPOSPOLLER, 10, nullptr);
+		m_bounceAnchor = m_bounceCursor = b;
 		m_bounceFrame = std::llround(GetAvgTimePerFrame() * 10000000.0);
 		if (m_bounceFrame <= 0) m_bounceFrame = 400000;
 		m_bounceTick = m_bouncePendingSince = now;
@@ -23289,14 +23318,13 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
                     // SetBounceRange after success would also cancel the new session.
 
                     if (++m_nativeBounceGeneration == 0) ++m_nativeBounceGeneration;
-                    const HRESULT start = control->StartNativeBounce(GetCurFileName(), a, b, m_bounceFrame,
+                    const HRESULT start = control->StartNativeBounce(GetCurFileName(), a, m_bounceCursor, m_bounceFrame,
                         m_PlaybackRate, m_nativeBounceGeneration);
                     if (start == S_OK) {
                         m_captureA = m_captureB = -1;
                         mpcnx::BounceTrace("[Bounce] native started generation=%llu awaiting frame\n",
                             m_nativeBounceGeneration);
                         m_nativeBounceControl = control;
-                        SetTimer(TIMER_STREAMPOSPOLLER, 10, nullptr);
                     } else {
                         mpcnx::BounceError(m_nativeBounceGeneration, "native-start", start);
                     }
@@ -23347,7 +23375,7 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 		const double ticksPerMs = 10000.0 * m_PlaybackRate;
 		if (m_captureA >= 0) {
 			// Use elapsed time, not timer count or an assumed constant frame rate.
-			m_bounceCursor = std::max(a, b - std::llround((now - m_bounceTick) * ticksPerMs));
+			m_bounceCursor = std::max(a, m_bounceAnchor - std::llround((now - m_bounceTick) * ticksPerMs));
 			if (m_bounceCursor > a && m_pCAP && m_pCAP->PresentBounce(m_bounceCursor)) {
 				if (++m_bounceCacheRequests == 1)
 					mpcnx::BounceTrace("[Bounce] cache accepted target=%lld\n", m_bounceCursor);

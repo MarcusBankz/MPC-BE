@@ -95,7 +95,11 @@ private:
     Tick a_, hi_, span_, clock_ = 0, last_, pending_ = -1;
     std::uint64_t generation_;
     double rate_;
-    ULONGLONG due_ = 0, requestedAt_ = 0, pendingAt_ = 0;
+    // Fractional millisecond deadlines preserve source cadence across callbacks.
+    double deadline_ = 0;
+    ULONGLONG submittedAt_ = 0, requestedAt_ = 0, pendingAt_ = 0;
+    ULONGLONG blockedAt_ = 0, stalls_ = 0, overlapped_ = 0;
+    bool prefetched_ = false, blocked_ = false;
     ULONGLONG windows_ = 0, refillMs_ = 0, longestRefillMs_ = 0, decoded_ = 0;
     std::size_t index_ = 0;
     bool active_ = false, waiting_ = false, ended_ = false;
