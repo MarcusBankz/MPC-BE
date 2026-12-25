@@ -85,7 +85,7 @@ Window<D3D11Pool::Lease> MpcNativeBounceDecoder::Decode(const IndexedGop& group,
  
 #ifdef _LIB
 Window<D3D11Pool::Lease> MpcNativeBounceDecoder::DecodeAt(BounceMp4Reader& reader,
-    Tick mediaTime, const WindowRequest& request, const std::atomic_bool& cancel, Tick& groupStart)
+    Tick mediaTime, const WindowRequest& request, const std::atomic_bool& cancel, Tick& groupStart, bool withCache)
 {
     using W = Window<D3D11Pool::Lease>;
     if (cancel.load()) return W{WindowStatus::Cancelled, {}};
@@ -126,6 +126,17 @@ Window<D3D11Pool::Lease> MpcNativeBounceDecoder::DecodeAt(BounceMp4Reader& reade
             std::vector<unsigned char>().swap(item.bytes);
         }
         if (!source.packets.empty()) groupStart = source.packets.front().pts;
+        // The first overlapping request shares 256 MiB and 32 slots with
+        // at most 64 MiB / 8 cached frames. Check actual indexed VFR counts
+        // before allocating any GPU output. Retry after release on pressure.
+        if (withCache) {
+            const auto limit = (std::min)(std::size_t{24}, std::size_t{192 * 1024 * 1024} / charge_);
+            std::size_t count = 0;
+            for (const auto& item : group.expected) {
+                if (item.first >= request.lo && item.first < request.hi && ++count > limit)
+                    return W{WindowStatus::BudgetExceeded, {}};
+            }
+        }
         return Decode(group, request, cancel);
     } catch (...) {
         return W{WindowStatus::DecodeError, {}};
@@ -153,16 +164,17 @@ NativeBounceWorker::NativeBounceWorker(const wchar_t* path, unsigned track,
             Tick previousGroup = -1;
             for (;;) {
                 Tick target;
+                bool withCache;
                 WindowRequest request;
                 {
                     std::unique_lock<std::mutex> lock(mutex_);
                     wake_.wait(lock, [this] { return cancel_.load() || queued_; });
                     if (cancel_.load()) break;
-                    target = target_; request = request_; queued_ = false;
+                    target = target_; request = request_; withCache = withCache_; queued_ = false;
                 }
                 Tick groupStart = -1;
                 const auto started = GetTickCount64();
-                auto result = decoder.DecodeAt(reader, target, request, cancel_, groupStart);
+                auto result = decoder.DecodeAt(reader, target, request, cancel_, groupStart, withCache);
                 const auto elapsed = GetTickCount64() - started;
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
@@ -200,7 +212,7 @@ void NativeBounceWorker::Cancel() noexcept
     wake_.notify_all();
 }
 
-bool NativeBounceWorker::Request(Tick target, const WindowRequest& request)
+bool NativeBounceWorker::Request(Tick target, const WindowRequest& request, bool withCache)
 {
     if (request.lo < 0 || request.hi <= request.lo || target < request.lo ||
         target >= request.hi || !request.generation || !request.maxFrames ||
@@ -211,7 +223,7 @@ bool NativeBounceWorker::Request(Tick target, const WindowRequest& request)
         if (cancel_.load() || failed_ || busy_) return false;
         workMs_ = 0;
         repeatedGroup_ = false;
-        target_ = target; request_ = request;
+        target_ = target; request_ = request; withCache_ = withCache;
         busy_ = queued_ = true;
     }
     wake_.notify_one();
@@ -261,6 +273,8 @@ HRESULT NativeBounceSession::Begin()
     if (active_ || ended_) return VFW_E_WRONG_STATE;
     const HRESULT hr = sink_->BeginBounce(generation_);
     if (hr != S_OK) return Fail(FAILED(hr) ? hr : E_FAIL);
+    CComQIPtr<IMpcBounceLead> lead(sink_.p);
+    lead_ = lead;
     active_ = true;
     return S_OK;
 }
@@ -275,6 +289,7 @@ void NativeBounceSession::Cancel() noexcept
     ended_ = true;
     frames_.clear();
     worker_.reset();
+    lead_.Release();
     sink_.Release();
 }
 
@@ -295,8 +310,14 @@ HRESULT NativeBounceSession::RequestWindow(ULONGLONG now)
     // only the intersection of this window and the selected GOP.
     request_ = {hi_ - (std::min)(hi_ - a_, span_), hi_, generation_,
                 512, 64ULL * 1024 * 1024};
-    if (!worker_->Request(hi_ - 1, request_)) return Fail(BounceError(generation_, "worker-request", E_FAIL));
-    prefetched_ = index_ < frames_.size();
+    if (!worker_->Request(hi_ - 1, request_, !!lead_)) {
+        if (lead_) {
+            leadRequestFailed_ = true;
+            return S_FALSE;
+        }
+        return Fail(BounceError(generation_, "worker-request", E_FAIL));
+    }
+    prefetched_ = lead_ || index_ < frames_.size();
     if (prefetched_) ++overlapped_;
     requestedAt_ = now;
     waiting_ = true;
@@ -311,6 +332,37 @@ HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
     if (ended_) return S_END;
     try {
         auto* stats = BounceScope::Current();
+        if (lead_) {
+            if (!leadStarted_) {
+                leadStart_ = now;
+                leadUpper_ = hi_;
+                leadStarted_ = true;
+            }
+            const double travel = double(now - leadStart_) * rate_ * 10000.0;
+            const Tick target = travel >= double(leadUpper_ - a_) ? a_ :
+                leadUpper_ - (std::max)(Tick{1}, static_cast<Tick>(travel));
+            REFERENCE_TIME confirmed = last_, boundary = -1;
+            const HRESULT hr = lead_->PlayBounceLead(generation_, target, &confirmed, &boundary);
+            if (confirmed < a_ || confirmed > last_)
+                return Fail(BounceError(generation_, "cache-order", E_FAIL));
+            *acknowledgedPts = last_ = confirmed;
+            if (stats) stats->cacheLead = hr == S_OK;
+            if (hr == S_OK) {
+                if (!waiting_ && !leadRequestFailed_ && boundary > a_ && boundary <= last_ && boundary < leadUpper_) {
+                    hi_ = boundary;
+                    return RequestWindow(now);
+                }
+                return S_FALSE;
+            }
+            lead_.Release();
+            if (hr != S_FALSE) return Fail(BounceError(generation_, "cache-transfer", hr));
+            if (target == a_) {
+                ended_ = true;
+                return S_END;
+            }
+            // Keep the final confirmed PTS exclusive even for VFR streams.
+            hi_ = last_;
+        }
         // Leave two slots for presentation and fences plus the normal
         // half-pool request. Start refilling sooner on larger pools.
         const auto remaining = frames_.size() - index_;
@@ -363,7 +415,9 @@ HRESULT NativeBounceSession::TickPlayback(ULONGLONG now, Tick* acknowledgedPts)
             }
             waiting_ = false;
             if (stats) stats->waiting = false;
-            if (prefetched_ && result.status == WindowStatus::BudgetExceeded) {
+            if (prefetched_ && (request_.hi != hi_ || result.status == WindowStatus::BudgetExceeded)) {
+                // Late cache redraws may miss the predicted boundary. Rebase
+                // on the last confirmed PTS instead of skipping the gap.
                 // Dense VFR output may exceed spare slots. Retry once with the
                 // old queue drained, without advancing the exclusive boundary.
                 if (stats) ++stats->retries;

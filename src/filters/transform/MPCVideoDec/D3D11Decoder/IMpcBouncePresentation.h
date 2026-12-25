@@ -25,3 +25,16 @@ interface __declspec(uuid("A75EB696-6E42-44EC-AB0D-AB22D10611E5")) IMpcBounceCon
     virtual HRESULT STDMETHODCALLTYPE TickNativeBounce(ULONGLONG now, REFERENCE_TIME* pts) = 0;
     virtual HRESULT STDMETHODCALLTYPE StopNativeBounce() = 0;
 };
+
+// Optional interfaces keep existing control and presentation vtables intact.
+interface __declspec(uuid("D06BA115-CE35-41C0-B747-E8903F9DE19E")) IMpcBounceCapture : public IUnknown
+{
+    virtual HRESULT STDMETHODCALLTYPE ArmBounceCapture(BOOL enable) = 0;
+};
+
+interface __declspec(uuid("1976E725-64E8-45D5-BBAA-3B17039890CB")) IMpcBounceLead : public IUnknown
+{
+    // S_OK: cache active. S_FALSE: released, resume strictly below *last.
+    virtual HRESULT STDMETHODCALLTYPE PlayBounceLead(ULONGLONG generation,
+        REFERENCE_TIME target, REFERENCE_TIME* last, REFERENCE_TIME* boundary) = 0;
+};

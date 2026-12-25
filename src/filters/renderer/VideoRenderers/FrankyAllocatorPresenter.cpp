@@ -56,6 +56,8 @@ CFrankyAllocatorPresenter::~CFrankyAllocatorPresenter()
 
 STDMETHODIMP CFrankyAllocatorPresenter::NonDelegatingQueryInterface(REFIID riid, void** ppv)
 {
+	if (riid == __uuidof(IMpcBounceLead))
+		return GetInterface(static_cast<IMpcBounceLead*>(this), ppv);
 	if (riid == __uuidof(IMpcBouncePresentation)) {
 		return GetInterface(static_cast<IMpcBouncePresentation*>(this), ppv);
 	}
@@ -143,12 +145,49 @@ STDMETHODIMP CFrankyAllocatorPresenter::BeginBounce(ULONGLONG generation)
     CAutoLock lock(&m_bounceLock);
     if (!generation || !m_device11 || FAILED(m_device11->GetDeviceRemovedReason()))
         return VFW_E_WRONG_STATE;
-    ClearBounce();
-    m_enabled = false;
+    if (!m_enabled || m_replaying || m_segment != g_tSegmentStart || m_rate != g_dRate) {
+        ClearBounce();
+        m_enabled = false;
+    } else {
+        ClearNativeBounce();
+    }
     m_segment = g_tSegmentStart;
     m_rate = g_dRate;
     m_nativeGeneration = generation;
     return S_OK;
+}
+
+STDMETHODIMP CFrankyAllocatorPresenter::PlayBounceLead(ULONGLONG generation,
+    REFERENCE_TIME target, REFERENCE_TIME* last, REFERENCE_TIME* boundary)
+{
+    if (!last || !boundary) return E_POINTER;
+    *boundary = -1;
+    {
+        CAutoLock lock(&m_bounceLock);
+        if (!generation || generation != m_nativeGeneration || m_nativeSample ||
+            m_segment != g_tSegmentStart || m_rate != g_dRate) return VFW_E_WRONG_STATE;
+        if (!m_enabled) return S_FALSE;
+        if (m_replaying && !m_pendingSince) *last = m_displayTime;
+    }
+
+    // Paint can re-enter ProcessBounce. Only advance the exclusive boundary
+    // after the callback confirms transfer, never on redraw acceptance.
+    const bool accepted = PresentBounce(target);
+    CAutoLock lock(&m_bounceLock);
+    if (generation != m_nativeGeneration || m_segment != g_tSegmentStart ||
+        m_rate != g_dRate) return VFW_E_WRONG_STATE;
+    if (m_replaying && !m_pendingSince) *last = m_displayTime;
+    if (accepted) {
+        if (m_replaying) *boundary = m_frames.leadBoundary(m_frameBytes);
+        return S_OK;
+    }
+
+    // Release remaining cache leases before switching presentation.
+    m_frames.clear();
+    m_current = {};
+    m_pendingSince = m_frameBytes = 0;
+    m_replaying = m_enabled = false;
+    return S_FALSE;
 }
 
 STDMETHODIMP CFrankyAllocatorPresenter::SubmitBounce(ULONGLONG generation,
@@ -188,7 +227,10 @@ STDMETHODIMP CFrankyAllocatorPresenter::PollBounce(ULONGLONG generation, REFEREN
 STDMETHODIMP CFrankyAllocatorPresenter::EndBounce(ULONGLONG generation)
 {
     CAutoLock lock(&m_bounceLock);
-    if (generation == m_nativeGeneration) ClearNativeBounce();
+    if (generation == m_nativeGeneration) {
+        ClearBounce();
+        m_enabled = false;
+    }
     return S_OK;
 }
 

@@ -36,7 +36,7 @@ public:
     #ifdef _LIB
     // Worker-side bridge; no live graph delivery. Reader and codec stay on the same worker.
     Window<D3D11Pool::Lease> DecodeAt(BounceMp4Reader& reader, Tick mediaTime,
-        const WindowRequest& request, const std::atomic_bool& cancel, Tick& groupStart);
+        const WindowRequest& request, const std::atomic_bool& cancel, Tick& groupStart, bool withCache);
     #endif
     // Creates a lease-backed sample; the graph coordinator owns delivery.
     static HRESULT CreateOutputSample(const Scheduled<D3D11Pool::Lease>& frame,
@@ -55,7 +55,7 @@ public:
     ~NativeBounceWorker();
     NativeBounceWorker(const NativeBounceWorker&) = delete;
     NativeBounceWorker& operator=(const NativeBounceWorker&) = delete;
-    bool Request(Tick target, const WindowRequest& request);
+    bool Request(Tick target, const WindowRequest& request, bool withCache);
     bool Poll(Result& result);
     void Cancel() noexcept;
 private:
@@ -64,7 +64,7 @@ private:
     std::atomic_bool cancel_{false};
     bool busy_ = false, queued_ = false, ready_ = false, failed_ = false;
     ULONGLONG workMs_ = 0;
-    bool repeatedGroup_ = false;
+    bool repeatedGroup_ = false, withCache_ = false;
     Tick target_ = 0;
     WindowRequest request_{};
     Result result_{WindowStatus::Cancelled, {}};
@@ -92,6 +92,10 @@ private:
     HRESULT Fail(HRESULT hr) noexcept;
     std::unique_ptr<NativeBounceWorker> worker_;
     CComPtr<IMpcBouncePresentation> sink_;
+    CComPtr<IMpcBounceLead> lead_;
+    ULONGLONG leadStart_ = 0;
+    Tick leadUpper_ = 0;
+    bool leadStarted_ = false, leadRequestFailed_ = false;
     std::vector<Frame<D3D11Pool::Lease>> frames_;
     WindowRequest request_{};
     Tick a_, hi_, span_, clock_ = 0, last_, pending_ = -1;

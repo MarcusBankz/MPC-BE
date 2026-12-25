@@ -36,6 +36,7 @@ namespace DSObjects
 		, ISubRenderCallback4
 		, ISubRender11Callback
 		, public IMpcBouncePresentation
+		, public IMpcBounceLead
 	{
 		CComPtr<IUnknown> m_pFrankyRenderer;
 		bool m_bFrankyFullscreenControl = false;
@@ -71,6 +72,7 @@ namespace DSObjects
 		REFERENCE_TIME ProcessBounce(REFERENCE_TIME time);
 
 	public:
+		STDMETHODIMP PlayBounceLead(ULONGLONG generation, REFERENCE_TIME target, REFERENCE_TIME* last, REFERENCE_TIME* boundary) override;
 		STDMETHODIMP BeginBounce(ULONGLONG generation) override;
 		STDMETHODIMP SubmitBounce(ULONGLONG generation, IMediaSample* sample, REFERENCE_TIME mediaPts) override;
 		STDMETHODIMP PollBounce(ULONGLONG generation, REFERENCE_TIME mediaPts) override;

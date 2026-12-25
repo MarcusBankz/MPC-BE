@@ -359,6 +359,7 @@ class CMainFrame : public CFrameWnd, public CDropTarget, public CDPI
 	ULONGLONG m_bounceCacheRequests = 0, m_bounceSeeks = 0;
 	REFERENCE_TIME m_captureA = -1, m_captureB = -1;
 	CComPtr<IMpcBounceControl> m_nativeBounceControl;
+	CComPtr<IMpcBounceCapture> m_bounceCapture;
 	ULONGLONG m_nativeBounceGeneration = 0;
 	bool m_nativeBounceTried = false;
 	REFERENCE_TIME m_nativeBounceA = -1, m_nativeBounceB = -1;

@@ -36,6 +36,7 @@ namespace mpcnx { class NativeBounceSession; }
 #include <d3d11.h>
 #include <mutex>
 #include <atomic>
+#include <memory>
 
 #include "./MSDKDecoder/MSDKDecoder.h"
 
@@ -57,6 +58,7 @@ class __declspec(uuid("008BAC12-FBAF-497b-9670-BC6F6FBAE2C4"))
 	, public CExFilterConfigImpl
 	, public ISpecifyPropertyPages2
 	, public IMpcBounceControl
+	, public IMpcBounceCapture
 {
 private:
 	enum class HwType {
@@ -218,6 +220,10 @@ private:
 	ULONGLONG m_nativeSessionEpoch = 0;
 	std::unique_ptr<CD3D11Decoder> m_pD3D11Decoder;
 #ifdef _LIB
+	struct BounceSnapshot;
+	std::shared_ptr<const BounceSnapshot> MakeBounceSnapshot();
+	std::shared_ptr<const BounceSnapshot> m_bounceSnapshot;
+	std::atomic_bool m_captureBounce{false};
 	std::unique_ptr<mpcnx::NativeBounceSession> m_nativeBounce;
 #endif
 
@@ -265,6 +271,7 @@ public:
 	DECLARE_IUNKNOWN
 	STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void** ppv);
 
+	STDMETHODIMP ArmBounceCapture(BOOL enable) override;
 	STDMETHODIMP StartNativeBounce(LPCWSTR path, REFERENCE_TIME a, REFERENCE_TIME b,
 		REFERENCE_TIME frameDuration, double rate, ULONGLONG generation) override;
 	STDMETHODIMP TickNativeBounce(ULONGLONG now, REFERENCE_TIME* pts) override;

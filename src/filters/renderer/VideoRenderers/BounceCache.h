@@ -32,6 +32,14 @@ public:
 		capacity = 0;
 	}
 
+	// Once replay starts, sample() removes only newer frames. The
+	// oldest retained timestamp is the next window's exclusive end.
+	Time leadBoundary(std::size_t bytes) const {
+		if (!bytes || frames.empty() || frames.size() > 8 ||
+				frames.size() > (64u * 1024 * 1024) / bytes) return -1;
+		return frames.front().pts;
+	}
+
 	bool accepts(Time pts) const {
 		return start < pts && pts < end && (frames.empty() || pts > frames.back().pts);
 	}

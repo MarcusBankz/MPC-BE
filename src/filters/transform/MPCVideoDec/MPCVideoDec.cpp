@@ -1868,6 +1868,9 @@ void CMPCVideoDecFilter::CleanupFFmpeg()
 {
 	std::lock_guard<std::recursive_mutex> nativeSnapshot(m_nativeSnapshotGate);
 	++m_nativeSnapshotEpoch;
+#ifdef _LIB
+	std::atomic_store(&m_bounceSnapshot, std::shared_ptr<const BounceSnapshot>{});
+#endif
 	m_pAVCodec = nullptr;
 
 	if (m_pParser) {
@@ -1899,10 +1902,69 @@ STDMETHODIMP CMPCVideoDecFilter::NonDelegatingQueryInterface(REFIID riid, void**
 	return
 		QI(IMPCVideoDecFilter)
 		QI(IMpcBounceControl)
+		QI(IMpcBounceCapture)
 		QI(IExFilterConfig)
 		QI(ISpecifyPropertyPages)
 		QI(ISpecifyPropertyPages2)
 		__super::NonDelegatingQueryInterface(riid, ppv);
+}
+
+#ifdef _LIB
+// An owned copy of the decoder configuration. Never expose the live codec or
+// hold the decoder gate across pin queries, thread creation or presentation.
+struct CMPCVideoDecFilter::BounceSnapshot {
+    ULONGLONG epoch = 0;
+    UINT width = 0, height = 0;
+    AVBufferRef* device = nullptr;
+    AVCodecParameters* params = nullptr;
+    const char* reject = nullptr;
+    ~BounceSnapshot() {
+        avcodec_parameters_free(&params);
+        av_buffer_unref(&device);
+    }
+};
+
+std::shared_ptr<const CMPCVideoDecFilter::BounceSnapshot> CMPCVideoDecFilter::MakeBounceSnapshot()
+{
+    // Caller owns m_nativeSnapshotGate.
+    auto snap = std::make_shared<BounceSnapshot>();
+    snap->epoch = m_nativeSnapshotEpoch.load();
+    if (m_hwType != HwType::D3D11 || !m_pD3D11Decoder || !m_pAVCtx || m_bSendMediaType) {
+        snap->reject = "decoder-state";
+        return snap;
+    }
+    auto& d = *m_pD3D11Decoder;
+    const auto* c = m_pAVCtx;
+    snap->width = d.m_dwSurfaceWidth;
+    snap->height = d.m_dwSurfaceHeight;
+    if (!d.m_pDevCtx || !snap->width || !snap->height) snap->reject = "D3D11 surface unavailable";
+    else if (c->codec_id != AV_CODEC_ID_H264) snap->reject = "requires H.264";
+    else if (d.m_SurfaceFormat != DXGI_FORMAT_NV12) snap->reject = "requires NV12";
+    else if (c->sw_pix_fmt != AV_PIX_FMT_YUV420P) snap->reject = "requires 8-bit 4:2:0";
+    else if (c->field_order != AV_FIELD_PROGRESSIVE) snap->reject = "progressive unconfirmed";
+    else if (c->colorspace != AVCOL_SPC_BT709) snap->reject = "BT.709 unconfirmed";
+    else if (c->color_range != AVCOL_RANGE_MPEG) snap->reject = "limited range unconfirmed";
+    else if (!c->extradata || c->extradata_size < 7 || c->extradata[0] != 1) snap->reject = "invalid AVC config";
+    else {
+        snap->device = av_buffer_ref(d.m_pDevCtx);
+        snap->params = avcodec_parameters_alloc();
+        if (!snap->device || !snap->params || avcodec_parameters_from_context(snap->params, c) < 0)
+            snap->reject = "snapshot allocation";
+        else snap->params->format = c->sw_pix_fmt;
+    }
+    return snap;
+}
+#endif
+
+STDMETHODIMP CMPCVideoDecFilter::ArmBounceCapture(BOOL enable)
+{
+#ifdef _LIB
+    m_captureBounce.store(enable != FALSE);
+    if (!enable) std::atomic_store(&m_bounceSnapshot, std::shared_ptr<const BounceSnapshot>{});
+    return S_OK;
+#else
+    return E_NOTIMPL;
+#endif
 }
 
 STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME a,
@@ -1920,26 +1982,16 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
         REFERENCE_TIME span = 0;
         ULONGLONG slotLimit = 0;
         {
-            // Do not block on the DirectShow receive lock. All decoder mutations
-            // relevant to this snapshot serialize with the separate gate.
-            std::unique_lock<std::recursive_mutex> lock(m_nativeSnapshotGate, std::try_to_lock);
-            if (!lock.owns_lock()) return mpcnx::BounceError(generation, "snapshot-busy", VFW_E_WRONG_STATE);
-            m_nativeSessionEpoch = m_nativeSnapshotEpoch.load();
-            mpcnx::BounceTrace("[Bounce] generation=%llu hw=%d d3d11=%d pending_type=%d\n",
-                generation, int(m_hwType), int(m_hwType == HwType::D3D11), int(m_bSendMediaType));
-            if (m_hwType != HwType::D3D11 || !m_pD3D11Decoder || !m_pAVCtx ||
-                m_bSendMediaType) return mpcnx::BounceError(generation, "decoder-state", VFW_E_WRONG_STATE);
-            auto& d = *m_pD3D11Decoder;
-            auto* c = m_pAVCtx;
-            mpcnx::BounceTrace("[Bounce] codec=%d pix=%d field=%d color=%d range=%d dxgi=%d surface=%ux%u\n",
-                int(c->codec_id), int(c->sw_pix_fmt), int(c->field_order), int(c->colorspace),
-                int(c->color_range), int(d.m_SurfaceFormat), unsigned(d.m_dwSurfaceWidth), unsigned(d.m_dwSurfaceHeight));
-            if (!d.m_pDevCtx || d.m_SurfaceFormat != DXGI_FORMAT_NV12 ||
-                !d.m_dwSurfaceWidth || !d.m_dwSurfaceHeight ||
-                c->codec_id != AV_CODEC_ID_H264 || c->sw_pix_fmt != AV_PIX_FMT_YUV420P ||
-                c->field_order != AV_FIELD_PROGRESSIVE || c->colorspace != AVCOL_SPC_BT709 ||
-                c->color_range != AVCOL_RANGE_MPEG || c->extradata_size < 7 ||
-                !c->extradata || c->extradata[0] != 1) return mpcnx::BounceError(generation, "format", E_NOINTERFACE);
+            auto snap = std::atomic_load(&m_bounceSnapshot);
+            if (!snap || snap->epoch != m_nativeSnapshotEpoch.load()) {
+                std::unique_lock<std::recursive_mutex> lock(m_nativeSnapshotGate, std::try_to_lock);
+                if (!lock.owns_lock()) return mpcnx::BounceError(generation, "snapshot-busy", VFW_E_WRONG_STATE);
+                snap = MakeBounceSnapshot();
+            } else if (auto* stats = mpcnx::BounceScope::Current()) {
+                stats->usedSnapshot = true;
+            }
+            if (snap->reject) return mpcnx::BounceError(generation, snap->reject, E_NOINTERFACE);
+            m_nativeSessionEpoch = snap->epoch;
             CComQIPtr<IMpcBounceTrack> track(m_pInput->GetConnected());
             DWORD id = 0;
             if (!track || track->GetBounceTrackId(&id) != S_OK || !id) return mpcnx::BounceError(generation, "mp4-track", E_NOINTERFACE);
@@ -1956,11 +2008,7 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
                 }
             }
             if (!sink) return mpcnx::BounceError(generation, "presentation-interface", E_NOINTERFACE);
-            struct FreeParams { void operator()(AVCodecParameters* p) const { avcodec_parameters_free(&p); } };
-            std::unique_ptr<AVCodecParameters, FreeParams> params(avcodec_parameters_alloc());
-            if (!params || avcodec_parameters_from_context(params.get(), c) < 0) return mpcnx::BounceError(generation, "codec-parameters", E_FAIL);
-            params->format = c->sw_pix_fmt;
-            const auto charge = static_cast<ULONGLONG>(d.m_dwSurfaceWidth) * d.m_dwSurfaceHeight * 2;
+            const auto charge = static_cast<ULONGLONG>(snap->width) * snap->height * 2;
             const auto slots = (std::min)(32ULL, 256ULL * 1024 * 1024 / charge);
             slotLimit = slots;
             if (auto* stats = mpcnx::BounceScope::Current()) stats->slots = slots;
@@ -1971,11 +2019,13 @@ STDMETHODIMP CMPCVideoDecFilter::StartNativeBounce(LPCWSTR path, REFERENCE_TIME 
             mpcnx::BounceTrace("[Bounce] track=%lu slots=%llu bytes_per_slot=%llu span_100ns=%lld\n",
                 id, slots, charge, span);
             worker = std::make_unique<mpcnx::NativeBounceWorker>(path, id,
-                (c->extradata[4] & 3) + 1, d.m_pDevCtx, *params,
-                d.m_dwSurfaceWidth, d.m_dwSurfaceHeight);
+                (snap->params->extradata[4] & 3) + 1, snap->device, *snap->params,
+                snap->width, snap->height);
         }
         auto session = std::make_unique<mpcnx::NativeBounceSession>(std::move(worker),
             sink, a, b, generation, span, rate, slotLimit);
+        if (m_nativeSessionEpoch != m_nativeSnapshotEpoch.load())
+            return mpcnx::BounceError(generation, "snapshot changed", VFW_E_WRONG_STATE);
         const auto hr = session->Begin();
         if (hr != S_OK) return mpcnx::BounceError(generation, "presenter-begin", hr);
         m_nativeBounce = std::move(session);
@@ -3903,6 +3953,19 @@ HRESULT CMPCVideoDecFilter::DecodeInternal(AVPacket *avpkt, REFERENCE_TIME rtSta
 			av_frame_unref(frame);
 			continue;
 		} else if (UseD3D11()) {
+#ifdef _LIB
+			// Paused delivery can wait for Run while still owning the gate.
+			// Publish before that wait, scoped to an armed forward segment.
+			if (m_captureBounce.load()) {
+				try {
+					std::atomic_store(&m_bounceSnapshot, MakeBounceSnapshot());
+				} catch (...) {
+					std::atomic_store(&m_bounceSnapshot, std::shared_ptr<const BounceSnapshot>{});
+				}
+				if (!m_captureBounce.load())
+					std::atomic_store(&m_bounceSnapshot, std::shared_ptr<const BounceSnapshot>{});
+			}
+#endif
 			hr = m_pD3D11Decoder->DeliverFrame();
 			av_frame_unref(frame);
 			continue;

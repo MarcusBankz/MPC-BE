@@ -14695,6 +14695,8 @@ void CMainFrame::UpdateBounceStatistics()
 	}
 	CString line;
 	line.Format(L"%s %s  %.2fx", live ? L"Reverse" : L"Last reverse", path, m_nativeBounceRate);
+	if (live && metrics.cacheLead) line += L" (GPU warming)";
+	if (metrics.usedSnapshot) line += L" [snapshot]";
 	m_wndStatsBar.SetLine(labels[0], line);
 	line = live ? L"Sampling" : L"Short sample";
 	if (m_bounceEventsPerSecond >= 0) line.Format(L"%.1f %s", m_bounceEventsPerSecond, unit);
@@ -23346,6 +23348,10 @@ void CMainFrame::ResetBounce(bool resume)
             m_bounceCacheRequests, m_bounceSeeks, m_bounceCursor);
     }
     StopNativeBounce();
+    if (m_bounceCapture) {
+        m_bounceCapture->ArmBounceCapture(FALSE);
+        m_bounceCapture.Release();
+    }
     m_nativeBounceTried = false;
     m_nativeBounceA = m_nativeBounceB = -1;
 	ReleaseBounceCache();
@@ -23394,6 +23400,10 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
 				&& m_pCAP->SetBounceRange(a, b)) {
 			m_captureA = a;
 			m_captureB = b;
+			if (m_clsidCAP == CLSID_FrankyAllocatorPresenter && !m_bounceCapture) {
+				CComQIPtr<IMpcBounceCapture> capture(FindFilter(__uuidof(CMPCVideoDecFilter), m_pGB));
+				if (capture && capture->ArmBounceCapture(TRUE) == S_OK) m_bounceCapture = capture;
+			}
 		}
 		if (position < b || (!eof && GetMediaState() != State_Running)) return false;
 		// Only finite passes and failed reverse attempts hand B back to
@@ -23436,8 +23446,7 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
             if (m_pCAP && m_clsidCAP == CLSID_FrankyAllocatorPresenter) {
                 CComQIPtr<IMpcBounceControl> control(FindFilter(__uuidof(CMPCVideoDecFilter), m_pGB));
                 if (control) {
-                    // BeginBounce owns cache invalidation after eligibility checks.
-                    // SetBounceRange after success would also cancel the new session.
+                    // A successful session owns the cache until native handoff.
 
                     if (++m_nativeBounceGeneration == 0) ++m_nativeBounceGeneration;
                     const HRESULT start = control->StartNativeBounce(GetCurFileName(), a, m_bounceCursor, m_bounceFrame,
@@ -23472,7 +23481,10 @@ bool CMainFrame::UpdateBounce(REFERENCE_TIME position, bool eof)
         if (m_nativeBounceControl) {
             REFERENCE_TIME pts = m_bounceCursor;
             const auto native = m_nativeBounceControl->TickNativeBounce(now, &pts);
-            SampleBounce(BouncePath::Native, now, native == S_OK);
+            if (native == S_FALSE && m_bounceMetrics.cacheLead)
+                SampleBounce(BouncePath::Cache, now, true);
+            else
+                SampleBounce(BouncePath::Native, now, native == S_OK);
             if (pts >= a && pts <= m_bounceCursor) m_bounceCursor = pts;
             if (native == S_OK) {
                 if (!m_bounceAcks.count)

@@ -12,7 +12,7 @@ struct BounceMetrics {
     ULONGLONG ackMs = 0, maxAckMs = 0, acknowledgements = 0;
     ULONGLONG repeatedGroups = 0, retries = 0;
     const char* reason = nullptr;
-    bool waiting = false, cacheMiss = false;
+    bool waiting = false, cacheMiss = false, cacheLead = false, usedSnapshot = false;
 };
 
 class BounceScope {
